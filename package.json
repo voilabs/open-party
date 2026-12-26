@@ -5,7 +5,7 @@
     "dev:web": "bun --cwd apps/web run dev",
     "dev:site": "bun --cwd apps/site run dev",
     "dev:server": "bun --cwd apps/server run dev",
-    "typecheck": "bun --cwd apps/web x tsc --noEmit && bun --cwd apps/server x tsc --noEmit",
+    "typecheck": "bun --cwd apps/web x next typegen && bun --cwd apps/web x tsc --noEmit && bun --cwd apps/server x tsc --noEmit",
     "up": "docker compose up -d --build",
     "smoke": "bun scripts/smoke.ts"
   }
