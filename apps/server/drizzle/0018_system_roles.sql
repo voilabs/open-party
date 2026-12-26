@@ -1,0 +1,1 @@
+ALTER TABLE "roles" ADD COLUMN IF NOT EXISTS "system" text DEFAULT '' NOT NULL;

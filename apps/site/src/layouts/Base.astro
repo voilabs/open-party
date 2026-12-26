@@ -1,0 +1,443 @@
+---
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/gabarito';
+import '../styles/global.css';
+import { Icon } from 'astro-icon/components';
+import TR from 'country-flag-icons/string/3x2/TR';
+import GB from 'country-flag-icons/string/3x2/GB';
+import Logo from '../components/Logo.astro';
+import Critter from '../components/Critter.astro';
+import { CATS } from '../data/cats';
+import { lang, t, LEGAL } from '../lib/i18n';
+import share from '../assets/app-room.jpg';
+
+interface Props {
+  title?: string;
+  description?: string;
+  path?: string;
+  /** The colour field the page opens on; the bar on top takes it too. */
+  /** What the page is, for search engines (schema.org), next to the site itself. */
+  schema?: Record<string, unknown>;
+  /** Keep the page out of search results. */
+  hide?: boolean;
+  tint?: 'sky' | 'sun' | 'leaf' | 'rose' | 'lilac' | 'none';
+}
+
+const {
+  title = t.title,
+  description = t.description,
+  path = '/',
+  tint = 'none',
+  schema,
+  hide = false,
+} = Astro.props;
+
+// Pages built ahead of time do not know their address yet: server.mjs puts it in.
+const origin = Astro.isPrerendered ? '__ORIGIN__' : (process.env.SITE_URL || 'http://openparty.localhost:8080').trim().replace(/\/$/, '');
+const enUrl = `${origin}${path}`, trUrl = `${enUrl}?lang=tr`, here = lang === 'tr' ? trUrl : enUrl;
+const graph = { '@context': 'https://schema.org', '@graph': [
+  { '@type': 'WebSite', name: 'open party', url: `${origin}/`, inLanguage: ['en', 'tr'], publisher: { '@type': 'Organization', name: 'VoiLabs', url: 'https://voilabs.com' } },
+  ...(schema ? [schema] : []),
+] };
+
+const currentFlag = lang === 'en' ? GB : TR;
+const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#cfe6f6" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:url" content={here} />
+    <meta property="og:site_name" content="open party" />
+    <meta property="og:locale" content={lang === 'tr' ? 'tr_TR' : 'en_GB'} />
+    <meta property="og:image" content={`${origin}${share.src}`} />
+    <meta property="og:image:alt" content={t.a11y.heroAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {hide ? <meta name="robots" content="noindex" /> : (
+      <Fragment>
+        <link rel="canonical" href={here} />
+        <link rel="alternate" hreflang="en" href={enUrl} />
+        <link rel="alternate" hreflang="tr" href={trUrl} />
+        <link rel="alternate" hreflang="x-default" href={enUrl} />
+        <script is:inline type="application/ld+json" set:html={JSON.stringify(graph).replace(/</g, '\\u003c')} />
+      </Fragment>
+    )}
+    <script is:inline src="/anim.js"></script>
+  </head>
+  <body data-tint={tint}>
+    <a class="skip" href="#main">{t.a11y.skip}</a>
+
+    <header class="nav" data-nav>
+      <div class="wrap">
+        <div class="nav-bar" data-nav-bar>
+          <div class="nav-brand">
+            <a class="vl-parent" href="https://voilabs.com" rel="noopener">
+              <img class="vl-word" src="/voilabs-family/voilabs.png" alt="VoiLabs" width="84" height="13" />
+              <img class="vl-mark" src="/voilabs-family/voilabs-mark.png" alt="VoiLabs" width="15" height="15" />
+            </a>
+            <span class="vl-divider" aria-hidden="true"></span>
+            <a href="/" class="nav-logo" aria-label="open party">
+              <Logo />
+            </a>
+          </div>
+
+          <nav class="nav-links" aria-label={t.nav.main} data-hover-group>
+            <span class="nav-pill" aria-hidden="true" data-pill></span>
+            <a
+              href="/features"
+              class="nav-link"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-current={path.startsWith('/features') ? 'page' : undefined}
+              data-mega-trigger="product"
+            >
+              {t.nav.product}
+              <svg class="chev" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <a href="/how-it-works" class="nav-link" aria-current={path === '/how-it-works' ? 'page' : undefined}>{t.nav.how}</a>
+            <a href="/pricing" class="nav-link" aria-current={path === '/pricing' ? 'page' : undefined}>{t.nav.pricing}</a>
+          </nav>
+
+          <div class="nav-end">
+            <details class="lang" data-pop>
+              <summary aria-label={`${t.nav.lang}: ${currentLangName}`}>
+                <span class="flag" aria-hidden="true" set:html={currentFlag} />
+                <span class="lang-name">{currentLangName}</span>
+                <svg class="chev" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </summary>
+              <div class="lang-pop" role="menu">
+                <button type="button" role="menuitemradio" data-set-lang="tr" aria-checked={lang === 'tr' ? 'true' : 'false'} lang="tr">
+                  <span class="flag" aria-hidden="true" set:html={TR} />
+                  Türkçe
+                  {lang === 'tr' && (
+                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  )}
+                </button>
+                <button type="button" role="menuitemradio" data-set-lang="en" aria-checked={lang === 'en' ? 'true' : 'false'} lang="en">
+                  <span class="flag" aria-hidden="true" set:html={GB} />
+                  English
+                  {lang === 'en' && (
+                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </details>
+
+            <a class="nav-login" href="/login">{t.nav.login}</a>
+            <a class="btn btn-main btn-sm" href="/register">{t.nav.cta}</a>
+
+            <button
+              type="button"
+              class="nav-burger"
+              aria-expanded="false"
+              aria-controls="nav-sheet"
+              aria-label={t.nav.open}
+              data-label-open={t.nav.open}
+              data-label-close={t.nav.close}
+              data-burger
+            >
+              <i></i>
+              <i></i>
+            </button>
+          </div>
+
+          <div class="mega" data-mega="product" hidden>
+            <ul class="tiles">
+              {CATS.map((c) => (
+                <li><a class="tile" href={`/features/${c.id}`} style={`--field: var(--${c.field})`}>
+                  <strong>{t.cats[c.key]}</strong><small>{t.catText[c.key]}</small><Critter id={c.who} />
+                </a></li>
+              ))}
+            </ul>
+            <a class="mega-all" href="/features">{t.nav.all}<Icon name="ph:arrow-right-bold" /></a>
+          </div>
+
+          <div class="sheet" id="nav-sheet" data-sheet hidden>
+            <details class="sheet-group">
+              <summary>
+                {t.nav.product}
+                <svg class="chev" width="13" height="13" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </summary>
+              <div class="sheet-sub">
+                <a href="/features" class="sheet-all">{t.nav.all}</a>
+                {CATS.map((c) => <a href={`/features/${c.id}`} style={`--field: var(--${c.field})`}><Critter id={c.who} />{t.cats[c.key]}</a>)}
+              </div>
+            </details>
+
+            <a href="/how-it-works" class="sheet-link">{t.nav.how}<Icon name="ph:arrow-right" /></a>
+            <a href="/pricing" class="sheet-link">{t.nav.pricing}<Icon name="ph:arrow-right" /></a>
+            <a href="/login" class="sheet-link">{t.nav.login}<Icon name="ph:arrow-right" /></a>
+
+            <div class="lang-list" role="group" aria-label={t.nav.lang}>
+              <button type="button" data-set-lang="tr" aria-pressed={lang === 'tr' ? 'true' : 'false'} lang="tr">
+                <span class="flag" aria-hidden="true" set:html={TR} />
+                Türkçe
+              </button>
+              <button type="button" data-set-lang="en" aria-pressed={lang === 'en' ? 'true' : 'false'} lang="en">
+                <span class="flag" aria-hidden="true" set:html={GB} />
+                English
+              </button>
+            </div>
+
+            <a class="btn btn-main" href="/register">{t.nav.cta}</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="foot">
+      <div class="wrap">
+        <div class="foot-top">
+          <p class="foot-made" data-words>{t.footer.made}</p>
+          <div class="foot-col">
+            <h3>{t.nav.product}</h3>
+            <ul>
+              <li><a href="/features">{t.nav.all}</a></li>
+              <li><a href="/how-it-works">{t.nav.how}</a></li>
+              <li><a href="/pricing">{t.nav.pricing}</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h3>{t.nav.features}</h3>
+            <ul>
+              {CATS.map((c) => <li><a href={`/features/${c.id}`} class="with" style={`--on: var(--${c.field})`} data-hop><span class="mini" aria-hidden="true"><Critter id={c.who} /></span>{t.cats[c.key]}</a></li>)}
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h3>{t.footer.account}</h3>
+            <ul>
+              <li><a href="/login">{t.nav.login}</a></li>
+              <li><a href="/register">{t.footer.register}</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h3>{t.footer.legal}</h3>
+            <ul>
+              <li><a href={LEGAL.privacy}>{t.footer.privacy}</a></li>
+              <li><a href={LEGAL.terms}>{t.footer.terms}</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="foot-bot">
+          <details class="lang up" data-pop>
+              <summary aria-label={`${t.nav.lang}: ${currentLangName}`}>
+                <span class="flag" aria-hidden="true" set:html={currentFlag} />
+                <span class="lang-name">{currentLangName}</span>
+                <svg class="chev" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </summary>
+              <div class="lang-pop" role="menu">
+                <button type="button" role="menuitemradio" data-set-lang="tr" aria-checked={lang === 'tr' ? 'true' : 'false'} lang="tr">
+                  <span class="flag" aria-hidden="true" set:html={TR} />
+                  Türkçe
+                  {lang === 'tr' && (
+                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  )}
+                </button>
+                <button type="button" role="menuitemradio" data-set-lang="en" aria-checked={lang === 'en' ? 'true' : 'false'} lang="en">
+                  <span class="flag" aria-hidden="true" set:html={GB} />
+                  English
+                  {lang === 'en' && (
+                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </details>
+          <span>© {new Date().getFullYear()} open party</span>
+          <span class="foot-by">
+            {t.footer.by[0]}
+            <a href="https://voilabs.com" rel="noopener">
+              <img src="/voilabs-family/voilabs.png" alt="VoiLabs" width="76" height="13" />
+            </a>
+            {t.footer.by[1]}
+          </span>
+        </div>
+
+        <div class="foot-big">
+          {([[1, 40], [4, 55.4], [2, 71.4], [5, 81.6]] as const).map(([id, at], i) => (
+            <span class="sitter" style={`left: ${at}%`} data-hop aria-hidden="true"><span data-peek={String(0.35 + i * 0.12)}><Critter id={id} /></span></span>
+          ))}
+          <a href="/" aria-label="open party"><Logo /></a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      import { animate, stagger } from 'motion';
+      import { calm, spring } from '../scripts/motion';
+
+      const dropIn = (el: HTMLElement, items: string) => {
+        if (calm) return;
+        animate(el, { opacity: [0, 1], y: [-14, 0], scale: [0.97, 1] }, { type: 'spring', stiffness: 380, damping: 28 });
+        animate(el.querySelectorAll(items), { opacity: [0, 1], y: [10, 0] }, { ...spring, delay: stagger(0.025) });
+      };
+
+      const pops = [...document.querySelectorAll<HTMLDetailsElement>('details[data-pop]')];
+      const closePops = (except?: EventTarget | null) => {
+        pops.forEach((p) => {
+          if (p !== except && !p.contains((except as Node) ?? null)) p.open = false;
+        });
+      };
+
+      function setLocale(code: string) {
+        if (document.documentElement.lang === code) {
+          closePops();
+          return;
+        }
+        const host = location.hostname.replace(/^app\./, '');
+        const isLocal = /^[\d.]+$|:|^localhost$/.test(host);
+        document.cookie = `OPENPARTY_LOCALE=${code}; path=/; max-age=31536000; samesite=lax${isLocal ? '' : `; domain=${host}`}${location.protocol === 'https:' ? '; secure' : ''}`;
+        // An address that names its language would win over the cookie.
+        const url = new URL(location.href);
+        if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); location.replace(url); } else location.reload();
+      }
+
+      document.querySelectorAll<HTMLButtonElement>('[data-set-lang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.setLang) setLocale(btn.dataset.setLang);
+        });
+      });
+
+      const nav = document.querySelector<HTMLElement>('[data-nav]');
+      const mega = document.querySelector<HTMLElement>('[data-mega]');
+      const trigger = document.querySelector<HTMLElement>('[data-mega-trigger]');
+      const burger = document.querySelector<HTMLButtonElement>('[data-burger]');
+      const sheet = document.querySelector<HTMLElement>('[data-sheet]');
+
+      const syncNav = () => {
+        nav?.toggleAttribute('data-solid', scrollY > 8 || !mega?.hidden || !sheet?.hidden);
+      };
+      addEventListener('scroll', syncNav, { passive: true });
+      syncNav();
+
+      let megaTimer: number | undefined;
+      const toggleMega = (open: boolean) => {
+        if (!mega || !trigger) return;
+        clearTimeout(megaTimer);
+        if (open && mega.hidden) { mega.hidden = false; dropIn(mega, '.tile'); }
+        mega.hidden = !open;
+        trigger.setAttribute('aria-expanded', String(open));
+        syncNav();
+      };
+      const scheduleCloseMega = () => {
+        clearTimeout(megaTimer);
+        megaTimer = window.setTimeout(() => toggleMega(false), 160);
+      };
+
+      if (mega && trigger) {
+        trigger.addEventListener('pointerenter', () => toggleMega(true));
+        trigger.addEventListener('focus', () => toggleMega(true));
+        trigger.addEventListener('click', (ev) => {
+          if (matchMedia('(hover: none)').matches && mega.hidden) {
+            ev.preventDefault();
+            toggleMega(true);
+          }
+        });
+        document.querySelector('[data-nav-bar]')?.addEventListener('pointerleave', scheduleCloseMega);
+        mega.addEventListener('pointerenter', () => clearTimeout(megaTimer));
+        mega.addEventListener('focusout', (ev) => {
+          if (!mega.contains(ev.relatedTarget as Node) && ev.relatedTarget !== trigger) toggleMega(false);
+        });
+        document.querySelectorAll('.nav-link:not([data-mega-trigger])').forEach((el) => {
+          el.addEventListener('pointerenter', scheduleCloseMega);
+        });
+      }
+
+      const group = document.querySelector<HTMLElement>('[data-hover-group]');
+      const pill = group?.querySelector<HTMLElement>('[data-pill]');
+      if (group && pill) {
+        group.querySelectorAll<HTMLElement>('.nav-link').forEach((link) => {
+          link.addEventListener('pointerenter', () => {
+            pill.style.width = `${link.offsetWidth}px`;
+            pill.style.transform = `translateX(${link.offsetLeft}px)`;
+            pill.style.opacity = '1';
+          });
+        });
+        group.addEventListener('pointerleave', () => {
+          pill.style.opacity = '0';
+        });
+      }
+
+      const toggleSheet = (open: boolean) => {
+        if (!sheet || !burger) return;
+        sheet.hidden = !open;
+        if (open) dropIn(sheet, ':scope > *');
+        burger.setAttribute('aria-expanded', String(open));
+        burger.setAttribute('aria-label', open ? (burger.dataset.labelClose ?? '') : (burger.dataset.labelOpen ?? ''));
+        syncNav();
+      };
+
+      burger?.addEventListener('click', () => toggleSheet(!!sheet?.hidden));
+      sheet?.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => toggleSheet(false)));
+      matchMedia('(min-width: 961px)').addEventListener('change', (ev) => {
+        if (ev.matches) toggleSheet(false);
+      });
+
+      addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          if (mega && !mega.hidden) {
+            toggleMega(false);
+            trigger?.focus();
+          }
+          if (sheet && !sheet.hidden) {
+            toggleSheet(false);
+            burger?.focus();
+          }
+          const openPop = pops.filter((p) => p.open).pop();
+          if (openPop) {
+            openPop.open = false;
+            openPop.querySelector('summary')?.focus();
+          }
+        }
+      });
+
+      addEventListener('click', (ev) => {
+        const target = ev.target as Node;
+        if (sheet && !sheet.hidden && !sheet.contains(target) && !burger?.contains(target)) {
+          toggleSheet(false);
+        }
+        pops.forEach((p) => {
+          if (p.open && !p.contains(target)) p.open = false;
+        });
+      });
+
+      pops.forEach((p) => {
+        p.addEventListener('toggle', () => {
+          if (!p.open) return;
+          closePops(p);
+          const pop = p.querySelector<HTMLElement>('.lang-pop');
+          if (pop) dropIn(pop, 'button');
+        });
+      });
+    </script>
+  </body>
+</html>

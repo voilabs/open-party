@@ -1,98 +1,173 @@
+<div align="center">
+
+<img src="apps/site/public/favicon.svg" alt="" width="112">
+
 # Open Party
 
-Kendi sunucunuzda çalışan, birlikte kullanılan bir uzak tarayıcı. Her oda sunucuda Tor ağına bağlı kendi Firefox ESR'sini açar; odadaki
-herkes aynı ekranı canlı izler, sohbet eder ve izin verilenler tarayıcıyı sırayla kullanır.
+**One browser, everyone on the couch.**
 
-> **Önce okuyun:** Tor yalnızca *uzak tarayıcının* internete çıkışını korur. Sizin sunucuya olan bağlantınız Tor'dan geçmez
-> ve sunucu işletmecisi tarayıcıda olan her şeyi görebilecek konumdadır. **Anonimlik garantisi verilmez.**
-> Ayrıntılar: [docs/SECURITY.md](docs/SECURITY.md).
+Open a room, send the link, and use the same browser together: live picture and sound, chat, voice,
+and a mouse you can hand to a friend. It runs on your own server.
 
-## Neler var
+[What you can do](#what-you-can-do) · [Desktop app](#desktop-app) · [Run it yourself](#run-it-yourself) · [Development](#development) · [Security](docs/SECURITY.md)
 
-- **Ortak tarayıcı:** WebRTC ile düşük gecikmeli görüntü ve ses (yalnızca TURN relay). WebRTC olmazsa, tarayıcı WebCodecs
-  destekliyorsa WebSocket yoluna kendiliğinden geçer.
-- **Kontrol:** aynı anda tek kişi kullanır, diğerleri "Kontrol iste" der. Oda sahibi ve moderatörler yetki verir, alır ve
-  her an devralabilir. Oda sahipliği başka bir üyeye devredilebilir (alıcı onaylar).
-- **Birlikte izleme:** oylamalı izleme sırası, emoji tepkileri, "buraya bak" imleç işaretleri (izleyici: tık, sürücü: Alt+tık),
-  resim içinde resim.
-- **Oda:** sohbet, katılımcılar, son 24 saatin etkinlik akışı, davet bağlantıları (isteğe bağlı süre ve kullanım sınırı), şifreli odalar,
-  hareketsizlik ve azami süre uyarıları.
-- **Mobil:** alttan açılan çekmeceler, dokunmatik kontrol ve isteğe bağlı dokunmatik yüzey modu (göreceli imleç, iki parmakla
-  kaydırma, çift dokun-sürükle).
-- **Klavye:** `?` kısayol listesi, `P` panel, `M` ses, `F` tam ekran, `Shift+Esc` klavyeyi uzak tarayıcıdan geri al.
-- **Yönetim (`/admin`):** kullanıcılar, odalar, bildirimler (bekleyen bildirimi olan herkese açık odayı katılmadan izleme: canlı görüntü ve sohbet), canlı oturumlar, worker'lar; oda özelliklerini (sohbet, sıra, anket, mola, pano…) tek tek kapatma, yayın ayarlarını sabitleme, sınırlar, kayıt ve oda açmayı durdurma, yasal bilgiler, duyuru ve yönetici işlem kaydı.
-- **Tarayıcı:** Firefox ESR + uBlock Origin Lite, tüm trafik Tor üzerinden. Geçmiş ve indirme kapalı. İstisna: tarayıcı hareketsizlikten kapanırsa açık sekmeler (ve her sekmenin geri/ileri sayfaları) "kaldığı yerden aç" için Redis'te en fazla 1 saat tutulur; yeniden açılınca, oda sonlandırılınca ya da süre dolunca silinir. Veritabanına veya diske yazılmaz. Başka eklenti kurulamaz. Varsayılan ana sayfa ve arama: Encriva.
+<img src="apps/site/public/avatars/1.svg" alt="" width="48">&nbsp;
+<img src="apps/site/public/avatars/2.svg" alt="" width="48">&nbsp;
+<img src="apps/site/public/avatars/3.svg" alt="" width="48">&nbsp;
+<img src="apps/site/public/avatars/4.svg" alt="" width="48">&nbsp;
+<img src="apps/site/public/avatars/5.svg" alt="" width="48">
 
-## Mimari
+</div>
 
-```
-apps/web_old   React + Vite + Tailwind + Radix/vaul arayüzü
-apps/site      Astro tanıtım sitesi: ana sayfa ve yasal sayfalar (/, /gizlilik, /kosullar, /privacy, /terms)
-apps/server    Bun + Elysia API, WebSocket hub, Better Auth, Drizzle (PostgreSQL), Redis
-apps/worker    Xvfb + PulseAudio + Firefox ESR (oda başına bir süreç), internete yalnızca tor üzerinden çıkar (kontrol ağıyla backend/streamer'a ulaşır)
-apps/streamer  GStreamer (H.264/VP8 + Opus), webrtcbin, girdi enjeksiyonu
-infra/         tor, nginx, turn yapılandırmaları
-```
+<br>
 
-Ayrıntılı akış: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+<img src="docs/images/desktop.png" alt="The Open Party desktop app, showing the home page with a new room button and a field for invite links">
 
-## Kurulum
+Every room starts its own Firefox ESR on the server, connected through the Tor network. Everyone in the room watches
+that one screen live, and whoever holds control drives it.
 
-Gereken: Docker + Docker Compose, ayrı bir makinede TURN sunucusu ([infra/turn](infra/turn)), önünde HTTPS sonlandıran bir
-edge proxy.
+> [!IMPORTANT]
+> Tor covers only what the **remote browser** sends to the internet. Your own connection to the server does not go through
+> Tor, and whoever runs the server is able to see everything that happens in the browser. **Open Party does not promise
+> anonymity.** Read [docs/SECURITY.md](docs/SECURITY.md) (in Turkish) before you rely on it.
+
+## What you can do
+
+**Watch and browse together**
+- Low-latency picture and sound over WebRTC, with a WebSocket fallback when WebRTC cannot connect
+- One person drives at a time. Others ask for control, and owners and moderators can give it or take it back
+- A shared queue with votes, emoji reactions, and "look here" pointers on the picture
+- Picture in picture, theatre mode and full screen
+
+**Hang out**
+- Chat with replies, pinned and saved messages, pictures, GIFs and stickers
+- Voice and camera, sent through your TURN server
+- Polls, a spin-the-wheel, breaks, and planned nights with reminders
+- Friends, invite links with an expiry and a use limit, and rooms with a password
+
+**Run it your way**
+- An admin panel for users, rooms, reports, limits and individual features
+- Free and Premium plans, with optional payments through [Polar](https://polar.sh)
+- English and Turkish, on the web, on phones and in the desktop app
+
+## Desktop app
+
+A native app written in Rust with [GPUI](https://www.gpui.rs). There is no web view inside: it draws the interface, decodes
+the video and plays the sound itself. It does what the web app does, except for the admin panel.
+
+It can also lend your **home internet** to your own room. The room's browser then goes out through your connection instead of
+Tor, and websites see your home IP address. It is off until you turn it on.
+
+| System | State |
+|---|---|
+| Windows 10 and 11 | Used and tested |
+| Linux | Compiles and passes its tests; not yet tried on a real desktop |
+| macOS | Not tried yet |
+
+The tray icon, starting with the computer and the camera are Windows only for now.
+
+[GitHub Actions](.github/workflows/desktop.yml) builds it for all three systems whenever it changes, and each run keeps the files as downloads.
+They are not signed yet, so Windows and macOS ask before the first start.
+
+To build it you need [Rust](https://rustup.rs) 1.97 or newer:
 
 ```bash
-cp .env.example .env
-# .env: tüm change-me değerlerini değiştirin (openssl rand -hex 32), PUBLIC_URL ve TURN_URLS'i gerçek adreslerle
-# doldurun. SMTP_URL ayarlıysa e-posta doğrulaması zorunlu olur; kullanmayacaksanız örnek değeri silin.
+cd apps/desktop
+cargo build --release        # target/release/openparty
+```
+
+<details>
+<summary>Libraries needed on Linux (Debian and Ubuntu names)</summary>
+
+```bash
+sudo apt install build-essential clang cmake nasm pkg-config libasound2-dev libdbus-1-dev libfontconfig-dev \
+  libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+```
+
+</details>
+
+The app connects to `https://api.openparty.me`. Set `OPENPARTY_API` to the address of your own API to use another server.
+
+## Run it yourself
+
+You need Docker with Docker Compose, a TURN server on a separate machine ([infra/turn](infra/turn)), and a reverse proxy
+in front that handles HTTPS.
+
+```bash
+cp .env.example .env         # then edit it, see below
 docker compose up -d --build
 ```
 
-Arayüz `HTTP_BIND:HTTP_PORT` adresinde açılır (varsayılan `127.0.0.1:8080`); edge proxy'nizi buraya yönlendirin.
-`ADMIN_EMAILS` içindeki hesaplar kayıt olunca yönetici olur.
+In `.env`, replace every `change-me` value (`openssl rand -hex 32` makes a good one), and set the public addresses and
+`TURN_URLS` to your own. If `SMTP_URL` is set, new accounts must confirm their e-mail, so clear the example value if you do
+not send mail.
 
-### Önemli ayarlar
+Everything is served on `HTTP_BIND:HTTP_PORT`, which is `127.0.0.1:8080` by default. Point your proxy there. Accounts listed in
+`ADMIN_EMAILS` become admins when they sign up.
 
-| Değişken | Anlamı |
+| Setting | What it does |
 |---|---|
-| `MAX_ROOMS_PER_USER`, `MAX_SESSIONS_PER_USER`, `ROOM_MAX_MEMBERS` | Hesap ve oda sınırları |
-| `SESSION_IDLE_MIN`, `SESSION_MAX_MIN` | Hareketsizlik ve azami oturum süresi (dakika) |
-| `WORKER_MAX_SESSIONS` | Bir worker'daki oda sayısı. Güçlü izolasyon için `1` |
-| `LOCK_QUALITY`, `LOCK_FPS`, `LOCK_CODEC`, `LOCK_VIEWPORT`, `LOCK_RESOLUTION` | Tüm odalarda sabit yayın ayarının başlangıç değeri (panelde kaydedilen değer önceliklidir); oda ayarlarından gizlenir, Hesap sayfasında kilitli olarak görünür. Mobil görünüm çözünürlüğü kendi belirler. |
-| `ENCODER` | `auto`, donanım kodlayıcı varsa onu kullanır |
-| `POLAR_ACCESS_TOKEN`, `POLAR_PRODUCT_ID`, `POLAR_WEBHOOK_SECRET`, `POLAR_SERVER` | Premium aboneliği için Polar. Üçü de yoksa ödeme kapalıdır, yönetici Premium'u elle verebilir. `POLAR_SERVER=sandbox` (varsayılan) test ortamıdır; gerçek ödeme için `production` |
+| `PUBLIC_URL`, `API_URL`, `SITE_URL`, `COOKIE_DOMAIN` | Addresses of the app, the API and the public site, and the domain they share |
+| `MAX_ROOMS_PER_USER`, `MAX_SESSIONS_PER_USER`, `ROOM_MAX_MEMBERS` | Limits per account and per room |
+| `SESSION_IDLE_MIN`, `SESSION_MAX_MIN` | When an idle or long-running browser closes, in minutes |
+| `WORKER_MAX_SESSIONS` | Rooms per worker. Use `1` for the strongest isolation |
+| `LOCK_QUALITY`, `LOCK_FPS`, `LOCK_CODEC`, `LOCK_VIEWPORT`, `LOCK_RESOLUTION` | Fix a stream setting for every room and hide it from room settings |
+| `ENCODER` | `auto` uses a hardware encoder when there is one |
 
-### Planlar ve ödeme
+<details>
+<summary>Taking payments with Polar</summary>
 
-İki plan var: **Ücretsiz** ve **Premium**. Bir odanın sınırlarını (en yüksek kalite, FPS, katılımcı sayısı, yalnızca Premium'a açık özellikler) oda sahibinin planı belirler, izleyenlerin planı değil. Sınırlar `/admin/plans` sayfasından değişir; `/admin/stream` sayfasındaki üst sınırlar ve sabit değerler her zaman önce gelir. Ücretsiz bir oda sahibi 1080p veya 60 FPS isterse sunucu planın sınırına indirir.
+Without these settings payments are off, and an admin can still give Premium by hand.
 
-Ödemeyi [Polar](https://polar.sh) satıcı (merchant of record) olarak alır: vergiyi ve faturayı o üstlenir, Türkiye'deki satıcılara Stripe Connect Express ile ödeme yapar. Kurulum:
+1. Create a monthly subscription product in Polar and put its id in `POLAR_PRODUCT_ID`. Start with [sandbox.polar.sh](https://sandbox.polar.sh).
+2. Create an organization access token with `checkouts:write`, `customer_sessions:write` and `subscriptions:write`, and put it in `POLAR_ACCESS_TOKEN`.
+3. Add a webhook to `https://<your API host>/api/billing/webhook` for the `subscription.*` events, and put its secret in `POLAR_WEBHOOK_SECRET`.
+4. Set `POLAR_SERVER=production` when you are ready for real payments. The default is `sandbox`.
 
-1. Polar'da (test için [sandbox.polar.sh](https://sandbox.polar.sh)) aylık bir abonelik ürünü açın; kimliğini `POLAR_PRODUCT_ID` yapın.
-2. `checkouts:write`, `customer_sessions:write` ve `subscriptions:write` izinli bir Organization Access Token'ı `POLAR_ACCESS_TOKEN` yapın.
-3. Webhook olarak `https://<alan-adınız>/api/billing/webhook` adresini ekleyin, `subscription.*` olaylarını seçin ve verilen `whsec_…` sırrını `POLAR_WEBHOOK_SECRET` yapın.
+The server never sees card details. A plan changes only after a webhook with a valid signature.
 
-Plan yalnızca imzası doğrulanan webhook ile açılıp kapanır. Bu sunucu kart bilgisi görmez; yalnızca Polar müşteri ve abonelik numarasını, abonelik durumunu ve dönem sonunu saklar (`user_plans` tablosu). Hesap silinince abonelik de Polar'da sonlandırılır. Polar'a hesabı tanımak için yalnızca hesap numarası ve e-posta gönderilir.
+</details>
 
-Yerelde gerçek Polar olmadan akışı denemek için: `docker compose exec backend bun scripts/polar-webhook-test.ts <e-posta> [active|canceled|revoked]` sahte imzalı bir webhook gönderir (`.env` içindeki `POLAR_WEBHOOK_SECRET` ile).
+## How it fits together
 
-## Geliştirme
-
-```bash
-bun install --cwd apps/web_old && bun install --cwd apps/server
-bun run typecheck
-docker compose up -d --build backend frontend   # yalnızca değişen servisleri yeniden kur
+```mermaid
+flowchart LR
+  you([Web and desktop apps]) -- HTTPS, WebSocket --> nginx --> api[API]
+  api --> db[(PostgreSQL, Redis)]
+  api --> worker[Worker: Firefox ESR]
+  api --> streamer[Streamer: GStreamer]
+  worker <-- screen, sound, input --> streamer
+  worker --> tor --> web((Internet))
+  streamer -- WebRTC --> turn[TURN] --> you
 ```
 
-Çalışan bir kurulumu uçtan uca denemek için (iki geçici hesap açar, oda kurar, davet eder, gerçek H.264 karelerini
-bekler, kontrol/sahiplik devrini, Tor devresini ve profil resmini dener, sonra her şeyi siler):
+| Folder | What is inside |
+|---|---|
+| [`apps/web`](apps/web) | The web app: Next.js, React, Tailwind |
+| [`apps/desktop`](apps/desktop) | The desktop app: Rust, GPUI |
+| [`apps/site`](apps/site) | The public site: Astro |
+| [`apps/server`](apps/server) | API and room hub: Bun, Elysia, Better Auth, Drizzle |
+| [`apps/worker`](apps/worker) | One Firefox ESR per room, with no way out except Tor |
+| [`apps/streamer`](apps/streamer) | Encodes the screen and passes input on: GStreamer |
+| [`infra`](infra) | nginx, Tor and TURN settings |
+
+More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Turkish).
+
+## Development
 
 ```bash
-bun run smoke                      # varsayılan http://localhost:8080
-bun scripts/smoke.ts https://cloud.example.com
+bun install --cwd apps/web && bun install --cwd apps/server
+bun run typecheck                                # web and server
+bun run dev:web                                  # the web app on its own
+docker compose up -d --build backend web         # rebuild only what changed
+(cd apps/desktop && cargo test)
 ```
 
-## Lisans
+`bun run smoke` tries a running server from end to end. It makes two temporary accounts and a room, waits for real video
+frames, passes control around, and deletes everything afterwards. Give another address with `bun scripts/smoke.ts https://…`.
 
-AGPL-3.0. Ayrıntılar: [LICENSE](LICENSE). Değiştirilmiş bir sürümü ağ üzerinden sunuyorsanız kaynak kodunu kullanıcılarınıza
-açmanız gerekir.
+Every text in the interface lives in two languages. Add new ones through [`scripts/i18n.ts`](scripts/i18n.ts), English first.
+
+## License
+
+[AGPL-3.0](LICENSE). If you offer a changed version over a network, you have to give its users the source code.

@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #ffffff; color: #161616; font-family: system-ui, "Noto Sans", sans-serif; display: grid; place-items: center; }
+main { width: min(640px, 90vw); display: flex; flex-direction: column; align-items: center; gap: 28px; margin-top: -8vh; }
+.logo { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.logo img { width: min(460px, 80vw); height: auto; }
+form { width: 100%; display: flex; align-items: center; gap: 10px; background: #f4f5f7; border-radius: 999px; padding: 8px 8px 8px 22px; box-shadow: 0 0 0 1px #e3e5e8; }
+form:focus-within { box-shadow: 0 0 0 2px #4F97C8; }
+.icon { width: 20px; height: 20px; fill: none; stroke: #7a818b; stroke-width: 2; stroke-linecap: round; flex: none; }
+input[name=q] { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent; color: inherit; font-size: 18px; }
+input[name=q]::placeholder { color: #8a9099; }
+input[type=search]::-webkit-search-cancel-button { display: none; }
+button { width: 44px; height: 44px; border: 0; border-radius: 999px; background: #4F97C8; display: grid; place-items: center; cursor: pointer; flex: none; }
+button:hover { background: #3A7FB0; }
+button svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+a { color: inherit; text-decoration: none; }
+.powered { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: #8a9099; line-height: 1; }
+.powered img { width: 16px; height: 16px; border-radius: 4px; }
+.powered b { color: #161616; font-weight: 600; }
+.powered:hover b { color: #4F97C8; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; }
+.tiles a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px 12px; border-radius: 16px; font-size: 13px; color: #3b4048; transition: background .15s; }
+.tiles a:hover { background: #f4f5f7; }
+.tiles img { width: 40px; height: 40px; padding: 8px; border-radius: 12px; background: #f4f5f7; box-shadow: 0 0 0 1px #e3e5e8; object-fit: contain; }

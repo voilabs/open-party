@@ -1,0 +1,193 @@
+# Open Party. `cp .env.example .env`, fill it in, then: docker compose up -d --build
+x-hardening: &hardening
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: { driver: local, options: { max-size: 5m, max-file: "2" } }
+
+services:
+  nginx:
+    <<: *hardening
+    image: nginx:1.27-alpine
+    ports: ["${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"]   # bind to localhost: only the edge proxy/tunnel reaches it
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx/proxy.inc:/etc/nginx/proxy.inc:ro
+      - ./infra/nginx/edge.conf:/etc/nginx/edge.conf:ro
+    tmpfs: [/var/cache/nginx, /var/run]
+    read_only: true
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    networks: [public]
+    depends_on: [backend, site, web]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"], interval: 30s }
+
+  frontend:
+    profiles: [old]  # the old React app, off while the app moves to Next.js: docker compose --profile old up -d frontend
+    <<: *hardening
+    build: ./apps/web_old
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [public]
+
+  web:
+    <<: *hardening
+    build: ./apps/web   # the Next.js app on app.<domain>; it calls the API on api.<domain> from the browser
+    environment:
+      API_URL: ${API_URL:-http://api.openparty.localhost:8080}
+      API_INTERNAL_URL: http://backend:3000
+      SITE_URL: ${SITE_URL:-http://openparty.localhost:8080}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+    read_only: true
+    tmpfs: [/tmp, /app/.next/cache]
+    networks: [public]
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 30s }
+
+  site:
+    <<: *hardening
+    build: ./apps/site
+    environment:
+      API_INTERNAL_URL: http://backend:3000   # prices and the operator's details, read by the site's own server
+      SITE_URL: ${SITE_URL:-http://openparty.localhost:8080}   # the public address, for canonical links and the sitemap
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [public]
+
+  backend:
+    <<: *hardening
+    build: ./apps/server
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-encriva}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-encriva}
+      REDIS_URL: redis://redis:6379
+      WORKERS: ${WORKERS:-w1=http://worker:9400|http://streamer:9500}
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: [uploads:/data/uploads]
+    networks: [public, data, ctl]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 30s }
+
+  postgres:
+    <<: *hardening
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-encriva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-encriva}
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    volumes: [pg:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"], interval: 10s }
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb"]   # ephemeral state only
+    user: "999:999"
+    read_only: true
+    networks: [data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s }
+
+  tor:
+    <<: *hardening
+    build: ./infra/tor
+    volumes: [tor:/var/lib/tor]
+    networks: [egress-tor, tor-out]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
+
+  # Holds the IPC namespace the worker and the streamer share, so either can be recreated on its own.
+  ipc:
+    <<: *hardening
+    image: alpine:3.22
+    command: ["sleep", "infinity"]
+    ipc: shareable
+    network_mode: none
+    read_only: true
+
+  # Tor Browser worker: NO route to the internet. Only `ctl` (backend/streamer) and `egress-tor` (tor:9050).
+  worker:
+    <<: *hardening
+    build: ./apps/worker
+    environment:
+      WORKER_SECRET: ${WORKER_SECRET:?}
+      WORKER_MAX_SESSIONS: ${WORKER_MAX_SESSIONS:-4}
+      TOR_SOCKS_HOST: tor
+      TOR_SOCKS_PORT: 9050
+      HOMEPAGE: ${HOMEPAGE:-https://encriva.com/?spyView=0}
+    read_only: true
+    tmpfs: ["/tmp:size=${WORKER_TMP:-2g},mode=1777", "/home/ow:size=64m,uid=1000,gid=1000"]
+    volumes: [ow-run:/tmp/.X11-unix]
+    cap_add: [SYS_CHROOT]
+    security_opt: [no-new-privileges:true, "seccomp=./apps/worker/seccomp.json"]
+    shm_size: 1g
+    ipc: "service:ipc"      # shared with the streamer: it reads the displays through MIT-SHM (fast capture)
+    mem_limit: ${WORKER_MEMORY:-6g}
+    cpus: ${WORKER_CPUS:-4}
+    pids_limit: 2048
+    networks: [ctl, egress-tor]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
+    depends_on: { tor: { condition: service_healthy }, ipc: { condition: service_started } }
+
+  # Streaming engine: reads the worker's displays/audio over unix sockets, encodes, sends to TURN.
+  streamer:
+    <<: *hardening
+    build: ./apps/streamer
+    environment:
+      STREAMER_SECRET: ${WORKER_SECRET:?}
+      # The streamer reaches TURN from inside Docker; with the dev coturn below that address differs from the browsers' one.
+      TURN_URLS: ${STREAMER_TURN_URLS:-${TURN_URLS:?}}
+      TURN_SECRET: ${TURN_SECRET:?}
+      HB_DEBUG: ${HB_DEBUG:-}
+      GST_DEBUG: ${GST_DEBUG:-}
+      ENCODER: ${ENCODER:-auto}      # auto | nvh264 | vaapi | x264 | vp8
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: [ow-run:/tmp/.X11-unix]
+    ipc: "service:ipc"
+    depends_on: { ipc: { condition: service_started } }
+    mem_limit: ${STREAMER_MEMORY:-3g}
+    cpus: ${STREAMER_CPUS:-4}
+    networks: [ctl, media]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
+    # GPU: uncomment for NVENC (see docs/DEPLOYMENT.md)
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu, video] }] } } }
+
+  # LOCAL TESTING ONLY (profile "devturn"): a relay-only TURN so WebRTC works on one machine.
+  # Production keeps TURN on a separate host (see .env.example): this one has no TLS and shares the origin's IP.
+  coturn:
+    image: coturn/coturn:4.6
+    profiles: [devturn]
+    command:
+      - -n
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=65535
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?}
+      - --realm=openparty.local
+      - --no-tls
+      - --no-dtls
+      - --no-cli
+      - --no-multicast-peers
+      - --fingerprint
+      - --allowed-peer-ip=172.16.0.0-172.31.255.255
+      - --log-file=stdout
+    ports: ["127.0.0.1:3478:3478/udp", "127.0.0.1:3478:3478/tcp"]
+    networks: [media]
+    restart: unless-stopped
+
+networks:
+  public: {}
+  data: { internal: true }
+  ctl: { internal: true }
+  egress-tor: { internal: true }
+  tor-out: {}            # only tor joins it: the only container with an internet route besides streamer->TURN
+  media: {}
+
+volumes:
+  pg: {}
+  tor: {}
+  uploads: {}
+  ow-run: {}

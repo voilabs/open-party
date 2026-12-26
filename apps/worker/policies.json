@@ -1,0 +1,135 @@
+{
+  "policies": {
+    "DisableDeveloperTools": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableFeedbackCommands": true,
+    "CaptivePortal": false,
+    "NetworkPrediction": false,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "UserMessaging": {
+      "WhatsNew": false,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false
+    },
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "SponsoredPocket": false,
+      "Snippets": false
+    },
+    "DNSOverHTTPS": {
+      "Enabled": false,
+      "Locked": true
+    },
+    "EncryptedMediaExtensions": {
+      "Enabled": false
+    },
+    "DisableAppUpdate": true,
+    "DisableProfileImport": true,
+    "DisableFirefoxAccounts": true,
+    "DontCheckDefaultBrowser": true,
+    "SearchEngines": {
+      "Add": [
+        {
+          "Name": "Encriva",
+          "URLTemplate": "https://encriva.com/search?spyView=0&q={searchTerms}",
+          "Method": "GET",
+          "IconURL": "https://encriva.com/favicon.ico",
+          "Alias": "@encriva"
+        }
+      ],
+      "Default": "Encriva",
+      "PreventInstalls": true
+    },
+    "WebsiteFilter": {
+      "Block": [
+        "about:preferences*",
+        "about:settings*",
+        "about:firefoxview*",
+        "about:logins*",
+        "about:addons*",
+        "about:debugging*",
+        "about:profiles*",
+        "about:support*",
+        "about:config*",
+        "about:policies*",
+        "about:telemetry*",
+        "about:processes*",
+        "about:protections*",
+        "about:downloads*",
+        "about:profiling*",
+        "about:serviceworkers*",
+        "about:networking*",
+        "about:memory*",
+        "about:performance*",
+        "about:sync*",
+        "about:importedbookmarks*",
+        "about:welcome*",
+        "about:privatebrowsing*",
+        "about:studies*",
+        "about:certificate*",
+        "about:crashes*",
+        "about:unloads*",
+        "about:webrtc*",
+        "about:url-classifier*",
+        "about:translations*"
+      ]
+    },
+    "PromptForDownloadLocation": false,
+    "DisableFormHistory": true,
+    "PasswordManagerEnabled": false,
+    "ExtensionSettings": {
+      "*": {
+        "installation_mode": "blocked",
+        "blocked_install_message": "Eklenti kurulumu bu ortamda kapalıdır."
+      },
+      "newtab@openparty.local": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///opt/ow/newtab.xpi",
+        "private_browsing": true
+      },
+      "uBOLiteRedux@raymondhill.net": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///opt/ow/ubol.xpi",
+        "private_browsing": true
+      }
+    },
+    "BlockAboutAddons": true,
+    "DisablePrivateBrowsing": true,
+    "PrintingEnabled": false,
+    "BlockAboutConfig": true,
+    "BlockAboutProfiles": true,
+    "BlockAboutSupport": true,
+    "DisableSafeMode": true,
+    "DisableSetDesktopBackground": true,
+    "DisableProfileRefresh": true,
+    "DisableMasterPasswordCreation": true,
+    "DisablePasswordReveal": true,
+    "OfferToSaveLogins": false,
+    "DisableFirefoxScreenshots": true,
+    "DisableSystemAddonUpdate": true,
+    "NoDefaultBookmarks": true,
+    "3rdparty": {
+      "Extensions": {
+        "uBOLiteRedux@raymondhill.net": {
+          "defaultFiltering": "optimal",
+          "rulesets": [
+            "+default",
+            "+annoyances-cookies",
+            "+annoyances-overlays"
+          ],
+          "disableFirstRunPage": true
+        }
+      }
+    }
+  }
+}

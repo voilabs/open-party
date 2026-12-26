@@ -1,0 +1,64 @@
+[package]
+name = "openparty-desktop"
+version = "0.2.0"
+edition = "2024"
+publish = false
+description = "Open Party on the desktop: your rooms, watched and driven natively, and your own internet connection for your room's browser."
+
+[[bin]]
+name = "openparty"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.2.2"   # 0.3 needs a newer Rust than 1.97
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "signal"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
+open = "5"
+sys-locale = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+anyhow = "1"
+async-trait = "0.1"
+# The room's picture and sound. Everything here is plain Rust: no C toolchain is needed.
+webrtc = "0.21.5"
+rtc = "0.21.5"
+log = "0.4"
+bytes = "1"
+unsafe-libopus = "0.2"   # libopus itself, translated to Rust
+cpal = "0.18"
+sonora = "0.3"           # what a browser does to a microphone: echo, noise, level
+yuv = "0.8"
+image = "0.25"           # the version GPUI draws with
+smallvec = "1"
+unicode-segmentation = "1"
+qrcodegen = "1.8"        # the picture an authenticator app scans
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+resvg = { version = "0.45", features = ["text"], default-features = false }   # the version GPUI already builds
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.21", default-features = false }
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell", "UI_Notifications", "Data_Xml_Dom", "Foundation"] }
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+[profile.release]
+lto = "thin"
+strip = true
+
+[target.'cfg(not(windows))'.dependencies]
+openh264 = "0.9"   # built from its sources; Windows uses its own decoder
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"         # the program's icon; GPUI already builds it
+
+[patch.crates-io]
+xattr = { path = "vendor/xattr" }   # GPUI needs this old version, which no longer builds on Linux with today's libc

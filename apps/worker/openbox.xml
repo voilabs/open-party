@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <!-- Undecorated, at the top-left. The size comes from the streamer, which keeps every window at the room's
+       viewport (desktop or mobile): not maximizing here, or the window would be the whole X screen, not the viewport. -->
+  <applications><application class="*"><decor>no</decor><focus>yes</focus><position force="yes"><x>0</x><y>0</y></position></application></applications>
+  <!-- No 1 px frame border around an undecorated window: it showed as a dark line along the picture's top and left. -->
+  <theme><keepBorder>no</keepBorder></theme>
+  <desktops><number>1</number></desktops>
+  <!-- No window-manager keys or mouse bindings: no Alt+drag moving, no resize handles. -->
+  <keyboard></keyboard><mouse></mouse>
+</openbox_config>

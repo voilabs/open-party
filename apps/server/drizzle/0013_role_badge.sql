@@ -1,0 +1,1 @@
+ALTER TABLE "roles" ADD COLUMN "badge" text DEFAULT '' NOT NULL;

@@ -1,0 +1,24 @@
+---
+// Who runs this site, as they filled it in on the panel: their details, their email, and the sign-in services in use.
+import { operator, signIns } from '../lib/api';
+import { lang } from '../lib/i18n';
+interface Props { show: 'who' | 'mail' | 'social' }
+const { show } = Astro.props;
+const isTr = lang === 'tr';
+const op = show === 'social' ? null : await operator();
+const services = show === 'social' ? await signIns() : [];
+const rows = ([
+  [isTr ? 'Siteyi işleten' : 'Run by', op?.name], [isTr ? 'Adres' : 'Address', op?.address], [isTr ? 'E-posta' : 'Email', op?.email],
+  ['KEP', op?.kep], [isTr ? 'Sicil numarası' : 'Registration', op?.registry],
+] as [string, string | undefined][]).filter(([, v]) => v);
+---
+{show === 'who' && <div class="who">{
+  op === null ? (isTr ? 'Bilgiler şu an yüklenemedi.' : 'Could not load these details right now.')
+  : op.name && op.email ? rows.map(([k, v]) => <span>{k}: {v}</span>)
+  : (isTr ? 'Bu siteyi işleten kişi kimlik ve iletişim bilgilerini henüz eklemedi. Bilgiler eklenene kadar kişisel verini paylaşmamanı öneririz.'
+    : 'Whoever runs this site has not added their name and contact details yet. Until they do, we suggest not sharing personal data.')
+}</div>}
+{show === 'mail' && (op?.email ? <a href={`mailto:${op.email}`}>{op.email}</a> : <slot />)}
+{show === 'social' && services.length > 0 && <li>{isTr
+  ? `${services.join(' ya da ')} ile giriş yaparsan adın, e-postan ve profil fotoğrafın o hizmetten alınır; o hizmet de buraya giriş yaptığını öğrenir. İstemezsen e-posta ile üye olabilirsin.`
+  : `If you sign in with ${services.join(' or ')}, we get your name, email and profile photo from it, and it learns that you signed in here. You can sign up with email instead.`}</li>}

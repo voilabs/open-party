@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Open Party
+Comment=Browse and watch together
+Comment[tr]=Birlikte gezin ve izleyin
+Exec=openparty
+Icon=openparty
+Terminal=false
+Categories=Network;AudioVideo;

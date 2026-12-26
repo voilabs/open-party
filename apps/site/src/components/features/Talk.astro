@@ -1,0 +1,57 @@
+---
+// TALK: the page is a chat. The friends tell what it can do; the pin really stays on top and the search really searches.
+import { Icon } from 'astro-icon/components';
+import Critter from '../Critter.astro';
+import { FEATURES, t } from '../../lib/i18n';
+const [beside, pin, save, missed] = FEATURES.filter(([c]) => c === 'Talk');
+const s = t.scenes, face = { Mira: 1, Jonas: 2, Sam: 4 } as const;
+---
+<section class="thread" data-thread>
+  <div class="wrap in">
+    <p class="pinned"><Icon name="ph:push-pin-fill" />{t.big.chat[3][0].replace('📌 ', '')}</p>
+    <div class="msgs">
+      <div class="m" data-m><span class="f"><Critter id={2} /></span><div class="b sm"><p>{s.small[0][1]}</p></div></div>
+      <div class="m" data-m><span class="f"><Critter id={1} /></span><div class="b big"><h2>{beside[1]}</h2><p>{beside[2]}.</p><em aria-hidden="true">🍿 3</em></div></div>
+      <div class="m me" data-m><div class="b sm"><q>{beside[1]}</q><p>{t.hero.chat[1][1]}</p></div><span class="f"><Critter id={3} /></span></div>
+      <div class="m" data-m><span class="f"><Critter id={4} /></span><div class="b big sun"><h2>{pin[1]}</h2><p>{pin[2]}.</p></div></div>
+      <div class="m" data-m><span class="f"><Critter id={1} /></span><div class="b sm"><p>{s.small[1][1]}</p></div></div>
+      <div class="m me" data-m><div class="b big ink"><h2>{save[1]}</h2><p>{save[2]}.</p><em aria-hidden="true">😂 4</em></div><span class="f"><Critter id={3} /></span></div>
+      <div class="m" data-m><span class="f"><Critter id={4} /></span><div class="b sm"><p>{s.small[2][1]}</p></div></div>
+      <div class="away" data-m>
+        <h2>{missed[1]}</h2><p>{missed[2]}.</p>
+        <ul aria-hidden="true">{s.missed.map(([who, what]) => <li><span class="f"><Critter id={face[who as keyof typeof face]} /></span><b>{who}</b> {what}</li>)}</ul>
+      </div>
+      <p class="none" data-none hidden>{s.none}</p>
+    </div>
+    <label class="find"><Icon name="ph:magnifying-glass-bold" /><input type="search" placeholder={s.find} aria-label={s.find} data-find autocomplete="off" /></label>
+  </div>
+</section>
+<script>import '../../scripts/rooms';</script>
+<style>
+  .thread { background: #fff; }
+  .in { max-width: 1000px; padding: 0 0 clamp(40px, 5vw, 72px); }
+  .pinned { position: sticky; z-index: 3; top: calc(var(--nav-h) + 12px); display: flex; align-items: center; gap: 14px; margin: -34px 0 0; padding: 18px 26px; border-radius: 26px; background: var(--ink); color: #fff; font-family: var(--font-display); font-weight: 600; font-size: clamp(18px, 1.8vw, 25px); }
+  .pinned svg { width: 25px; height: 25px; color: #f472b6; flex: none; }
+  .msgs { display: grid; gap: clamp(20px, 2.6vw, 36px); padding: clamp(8px, 2vw, 30px) 0 clamp(36px, 5vw, 70px); }
+  .m { display: flex; align-items: end; gap: 14px; max-width: 86%; } .me { justify-self: end; }
+  .f { flex: none; width: clamp(52px, 6.6vw, 88px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; display: grid; align-items: end; justify-items: center; background: var(--rose); } .f :global(.critter) { width: 88%; height: auto; display: block; }
+  .b { position: relative; border-radius: 34px 34px 34px 8px; background: var(--rose); } .me .b { border-radius: 34px 34px 8px; }
+  .sm { padding: 15px 24px; font-size: clamp(17px, 1.5vw, 21px); } .b p { margin: 0; }
+  .big { padding: clamp(24px, 3vw, 42px) clamp(24px, 3.4vw, 48px) clamp(26px, 3.2vw, 44px); }
+  .big h2, .away h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(31px, 4.6vw, 66px); line-height: 0.98; letter-spacing: -0.035em; text-wrap: balance; }
+  .big p, .away > p { margin: 14px 0 0; font-size: clamp(17px, 1.6vw, 22px); line-height: 1.45; max-width: 36ch; }
+  .f:has(:global([data-critter='1'])) { background: var(--sun); }
+  .sun { background: var(--sun); } .ink { background: var(--ink); color: #fff; }
+  .me .sm { background: var(--sky); }
+  .b em { position: absolute; right: 26px; bottom: -17px; padding: 5px 14px; border-radius: 99px; background: #fff; color: var(--ink); box-shadow: 0 3px 14px rgba(27, 36, 48, 0.16); font-style: normal; font-weight: 600; font-size: 17px; }
+  q { display: block; margin-bottom: 7px; padding-left: 12px; border-left: 4px solid #4f97c8; font-size: 0.82em; quotes: none; color: var(--ink-2); }
+  .away { justify-self: center; text-align: center; padding: clamp(28px, 4vw, 56px) 0 0; } .away > p { margin-inline: auto; }
+  .away ul { list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 30px; font-size: 18px; } .away li { display: flex; align-items: center; gap: 9px; } .away .f { width: 46px; }
+  .find { position: sticky; z-index: 3; bottom: 18px; display: flex; align-items: center; gap: 14px; padding: 0 26px; border-radius: 99px; background: #fff; box-shadow: 0 10px 40px -8px rgba(27, 36, 48, 0.32); }
+  .find:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .find svg { width: 24px; height: 24px; flex: none; } .find input { flex: 1; min-width: 0; height: 68px; border: 0; background: none; outline: none; color: inherit; font: inherit; font-size: 19px; }
+  .none { margin: 0; text-align: center; font-size: 19px; color: var(--ink-2); }
+  [data-m][hidden] { display: none; }
+  .thread :global(mark) { padding: 0 0.08em; border-radius: 0.2em; background: #4ade80; color: var(--ink); }
+  @media (max-width: 640px) { .m { max-width: 96%; gap: 9px; } .b { border-radius: 26px 26px 26px 7px; } }
+</style>

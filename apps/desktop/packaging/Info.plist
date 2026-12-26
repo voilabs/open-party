@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Open Party</string>
+  <key>CFBundleDisplayName</key><string>Open Party</string>
+  <key>CFBundleIdentifier</key><string>me.openparty.desktop</string>
+  <key>CFBundleExecutable</key><string>openparty</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Open Party uses your microphone when you join a room's voice chat.</string>
+  <key>NSCameraUsageDescription</key><string>Open Party uses your camera when you turn it on in a room.</string>
+</dict>
+</plist>

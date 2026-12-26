@@ -1,0 +1,49 @@
+---
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import { t } from '../lib/i18n';
+---
+<Base hide title={`404 — ${t.notFound.title}`} description={t.notFound.text} path="/404" tint="none">
+  <section class="nf">
+    <div class="wrap nf-in">
+      <div class="nf-birds" data-hop aria-hidden="true">
+        <Critter id={5} />
+      </div>
+      <span class="nf-code">404</span>
+      <h1>{t.notFound.title}</h1>
+      <p>{t.notFound.text}</p>
+      <a class="btn btn-main" href="/">{t.notFound.home}</a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .nf {
+    min-height: 68svh;
+    display: grid;
+    place-items: center;
+    padding: 72px 0;
+  }
+  .nf-in {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 440px;
+  }
+  .nf-birds { width: 150px; margin-bottom: 18px; }
+  .nf-code { font-size: 18px; font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
+  .nf h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(38px, 6vw, 60px);
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+  .nf p {
+    margin: 10px 0 26px;
+    font-size: 15.5px;
+    color: var(--ink-2);
+  }
+</style>

@@ -1,0 +1,223 @@
+---
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import Demo from '../components/Demo.astro';
+import Shot from '../components/Shot.astro';
+import HeroSky from '../components/HeroSky.astro';
+import { t, FEATURES } from '../lib/i18n';
+
+const crew = [1, 3, 4, 2] as const;
+const steps = [t.demo.room, t.hero.link, t.hero.url];
+---
+<Base path="/" tint="sky">
+  <section class="page-top hero">
+    <HeroSky />
+    <div class="wrap">
+      <h1 class="hero-h" data-words><span>{t.hero.l1}</span> <span>{t.hero.l2}</span></h1>
+      <div class="hero-row">
+        <div class="hero-copy" data-stagger>
+          <p>{t.hero.sub}</p>
+          <div class="hero-actions">
+            <a class="btn btn-main btn-lg" href="/register">{t.hero.cta}</a>
+            <a class="more" href="/how-it-works">{t.nav.how}<Icon name="ph:arrow-right-bold" /></a>
+          </div>
+        </div>
+        <div class="crew" aria-hidden="true">
+          {crew.map((id, i) => <span data-crew={id} data-name={{ 1: 'Mira', 2: 'Jonas', 3: t.demo.you, 4: 'Sam' }[id]} data-hop data-peek={String(0.55 + i * 0.1)}><Critter id={id} /></span>)}
+        </div>
+      </div>
+    </div>
+    <div class="wrap"><Shot /></div>
+  </section>
+
+  <section class="sec how" id="how" data-how data-at="0">
+    <div class="wrap">
+      <div class="feats-head"><h2 class="h2" data-words>{t.how.title}</h2><a class="more" href="/how-it-works">{t.howPage.link}<Icon name="ph:arrow-right-bold" /></a></div>
+      <div class="stage" aria-hidden="true">
+        <div class="guests">{crew.map((id) => <span data-guest><Critter id={id} /></span>)}</div>
+        <div class="bar">
+          <span class="bar-ic"><Icon name="ph:door-open-fill" /><Icon name="ph:link-simple-bold" /><Icon name="ph:magnifying-glass-bold" /></span>
+          <span class="bar-text" data-bar-text>{steps[0]}</span><i class="caret"></i>
+        </div>
+      </div>
+      <ol class="steps">
+        {t.how.steps.map(([title, desc], i) => (
+          <li><button type="button" data-step={steps[i]} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <strong>{title}</strong><span>{desc}</span>
+          </button></li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <section class="feats" id="features">
+    <div class="wrap feats-head">
+      <h2 class="h2" data-words>{t.big.title}</h2>
+      <a class="more" href="/features">{t.all.count.replace('{0}', String(FEATURES.length))}<Icon name="ph:arrow-right-bold" /></a>
+    </div>
+
+    <div class="wrap panels">
+      <article class="panel" data-panel style="--field: var(--sky)">
+        <div class="panel-copy"><h3>{t.big.drive[1]}</h3><p>{t.big.drive[2]}</p></div>
+        <Demo kind="drive" />
+      </article>
+
+      <article class="panel" data-panel style="--field: var(--sun)">
+        <div class="panel-copy"><h3>{t.big.queue[1]}</h3><p>{t.big.queue[2]}</p></div>
+        <Demo kind="queue" />
+      </article>
+
+      <article class="panel" data-panel style="--field: var(--leaf)">
+        <div class="panel-copy"><h3>{t.big.point[1]}</h3><p>{t.big.point[2]}</p></div>
+        <Demo kind="point" />
+      </article>
+
+      <article class="panel" data-panel style="--field: var(--rose)">
+        <div class="panel-copy"><h3>{t.big.chat[1]}</h3><p>{t.big.chat[2]}</p></div>
+        <Demo kind="chat" />
+      </article>
+    </div>
+  </section>
+
+  <section class="uses" id="uses" data-uses>
+    <div class="wrap uses-head">
+      <h2 class="h2" data-words>{t.usesSec.title}</h2>
+      <p class="lead">{t.usesSec.text}</p>
+    </div>
+    {[t.uses.slice(0, 4), t.uses.slice(4)].map((row, r) => (
+      <div class="slide" data-slide>
+        {[0, 1].map((copy) => (
+          <ul aria-hidden={copy ? 'true' : undefined}>
+            {row.map((u, i) => <li>{u}<Critter id={([1, 3, 4, 2, 5] as const)[(i + r * 2) % 5]} /></li>)}
+          </ul>
+        ))}
+      </div>
+    ))}
+  </section>
+
+  <section class="sec duo">
+    <div class="wrap duo-in">
+      <article class="break">
+        <div class="dial" aria-hidden="true">
+          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" /><circle cx="50" cy="50" r="44" pathLength="1" data-arc /></svg>
+          <span data-clock>5:00</span>
+        </div>
+        <h3>{t.tiles.polls[0]}</h3><p>{t.tiles.polls[1]}</p>
+      </article>
+      <article class="door">
+        <Demo kind="door" />
+        <h3>{t.lock.title}</h3><p>{t.lock.text}</p>
+        <Demo kind="locks" />
+      </article>
+    </div>
+  </section>
+
+  <section class="price">
+    <div class="wrap price-in">
+      <h2 class="h2" data-words>{t.demo.pricing}</h2>
+      <div data-stagger><p class="lead">{t.demo.pricingText}</p><a class="btn btn-main btn-lg" href="/pricing">{t.demo.pricingCta}</a></div>
+    </div>
+  </section>
+
+  <section class="end">
+    <div class="wrap">
+      <h2 class="end-h" data-words>{t.end.a} {t.end.b}</h2>
+      <p>{t.end.text}</p>
+      <a class="btn btn-main btn-lg" href="/register">{t.end.cta}</a>
+    </div>
+    <div class="end-crew">
+      {([1, 3, 2, 4] as const).map((id, i) => (
+        <button type="button" data-poke={t.demo.chirp[i]} aria-label={t.demo.poke}><span data-peek={String(i * 0.09)}><Critter id={id} /></span></button>
+      ))}
+    </div>
+  </section>
+</Base>
+
+<script>import '../scripts/demos';</script>
+
+<style>
+  /* Hero */
+  .hero { position: relative; padding-bottom: 0; background: linear-gradient(var(--sky) calc(100% - clamp(90px, 16vw, 230px)), #fff 0); }
+  .hero .wrap { position: relative; }
+  .hero-h { max-width: 8em; margin: 0 0 0 -0.045em; font-family: var(--font-display); font-weight: 700; font-size: clamp(46px, 8.3vw, 122px); line-height: 0.93; letter-spacing: -0.035em; }
+  .hero-h > span { display: block; }
+  .hero-row { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); gap: 32px; align-items: end; margin-top: clamp(20px, 2.6vw, 36px); }
+  .hero-copy { padding-bottom: clamp(32px, 4vw, 56px); }
+  .hero-copy p { margin: 0; max-width: 44ch; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; }
+  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 26px; }
+  .crew { display: flex; justify-content: flex-end; padding-right: 4%; overflow: clip; overflow-clip-margin: 0; padding-top: 44px; }
+  .crew > span { width: 25%; max-width: 170px; margin-left: -1.2%; }
+  .crew > span:nth-child(2n) { margin-bottom: -1.8%; }
+
+  /* Three steps */
+  .stage { margin-top: clamp(28px, 4vw, 56px); }
+  .guests { display: flex; gap: 4px; padding: 30px 0 0 clamp(28px, 5vw, 64px); overflow: clip; }
+  .guests span { width: clamp(56px, 8vw, 104px); transform-origin: 50% 100%; }
+  .bar { position: relative; display: flex; align-items: center; gap: clamp(12px, 2vw, 26px); height: clamp(72px, 10vw, 136px); padding: 0 clamp(20px, 4vw, 52px); border-radius: 999px; background: var(--ink); color: #fff; font-family: var(--font-display); font-weight: 600; font-size: clamp(19px, 4.3vw, 58px); letter-spacing: -0.02em; overflow: hidden; }
+  .bar-text { white-space: nowrap; overflow: hidden; }
+  .bar-ic { position: relative; width: 1.05em; height: 1.05em; flex: none; color: var(--sun); }
+  .bar-ic svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; scale: 0.3; rotate: -60deg; transition: opacity 0.2s, scale 0.5s var(--spring), rotate 0.5s var(--spring); }
+  [data-at="0"] .bar-ic svg:nth-child(1), [data-at="1"] .bar-ic svg:nth-child(2), [data-at="2"] .bar-ic svg:nth-child(3) { opacity: 1; scale: 1; rotate: 0deg; }
+  .caret { width: 3px; height: 1em; margin-left: calc(-1 * clamp(8px, 1.6vw, 22px)); background: var(--sun); flex: none; animation: blink 1s steps(2, jump-none) infinite; }
+  @keyframes blink { to { opacity: 0; } }
+  .steps { list-style: none; margin: clamp(20px, 3vw, 36px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .steps button { width: 100%; height: 100%; display: block; text-align: left; padding: 22px 26px 26px; border-radius: 28px; transition: background-color 0.3s; }
+  .steps button:hover { background: var(--surface); }
+  .steps button[aria-pressed="true"] { background: var(--sun); }
+  .steps strong { display: block; font-family: var(--font-display); font-size: clamp(23px, 2.2vw, 30px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+  .steps span { display: block; margin-top: 8px; font-size: 16px; line-height: 1.5; }
+
+  /* Stacked panels */
+  .feats { padding-bottom: clamp(72px, 9vw, 130px); }
+  .feats-head { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: clamp(24px, 3.4vw, 48px); }
+  .panels { display: grid; gap: 24px; }
+  .panel { position: sticky; top: 84px; min-height: min(620px, calc(100svh - 108px)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(28px, 5vw, 80px); align-items: center; padding: clamp(28px, 4.6vw, 72px); border-radius: clamp(28px, 3.4vw, 48px); background: var(--field); transform-origin: 50% 0; }
+  .panel h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(34px, 4.7vw, 66px); line-height: 0.98; letter-spacing: -0.03em; text-wrap: balance; }
+  .panel-copy p { margin: 18px 0 0; font-size: clamp(16px, 1.4vw, 19px); line-height: 1.55; max-width: 42ch; }
+  /* What for */
+  .uses { overflow: clip; padding: 0 0 clamp(40px, 5vw, 70px); }
+  .uses-head { margin-bottom: clamp(28px, 4vw, 56px); }
+  .slide { display: flex; width: max-content; }
+  .slide ul { list-style: none; margin: 0; padding: 0; display: flex; }
+  .slide li { display: flex; align-items: center; gap: 0.3em; padding-right: 0.3em; font-family: var(--font-display); font-weight: 700; font-size: clamp(44px, 8vw, 118px); line-height: 1.16; letter-spacing: -0.035em; white-space: nowrap; }
+  .slide :global(.critter) { width: 0.86em; flex: none; }
+
+  /* Breaks and the door */
+  .duo-in { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px; }
+  .duo article { padding: clamp(28px, 3.4vw, 48px); border-radius: clamp(28px, 3.4vw, 48px); display: flex; flex-direction: column; }
+  .duo h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 3.2vw, 44px); line-height: 1.02; letter-spacing: -0.025em; }
+  .duo p { margin: 12px 0 0; font-size: 17px; line-height: 1.55; max-width: 48ch; }
+  .break { background: var(--leaf); }
+  .dial { position: relative; width: min(230px, 80%); aspect-ratio: 1; margin: 0 auto auto; display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: clamp(46px, 5vw, 68px); font-variant-numeric: tabular-nums; }
+  .dial svg { position: absolute; inset: 0; rotate: -90deg; }
+  .dial circle { fill: none; stroke: #fff; stroke-width: 9; }
+  .dial [data-arc] { stroke: var(--ink); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1s linear; }
+  .break h3 { margin-top: 30px; }
+  .door { background: var(--lilac); }
+  .price { background: var(--sun); padding: clamp(56px, 7vw, 100px) 0; }
+  .price-in { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: end; }
+  .price .lead { margin: 0 0 24px; color: var(--ink); }
+
+  .end { background: var(--sky); text-align: center; padding-top: clamp(64px, 8vw, 120px); overflow: clip; }
+  .end-h { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(76px, 17vw, 260px); line-height: 0.86; letter-spacing: -0.045em; }
+  .end p { margin: clamp(26px, 4vw, 60px) 0 26px; font-size: clamp(18px, 1.7vw, 23px); }
+  .end-crew { display: flex; justify-content: center; margin-top: clamp(28px, 4vw, 56px); padding-top: 70px; overflow: clip; }
+  .end-crew button { position: relative; width: clamp(80px, 17vw, 236px); margin: 0 -0.6vw; }
+  .end-crew button > span:first-child { display: block; }
+  :global(.say) { position: absolute; left: 50%; top: -34px; translate: -50% 0; padding: 7px 16px; border-radius: 18px 18px 18px 4px; background: var(--ink); color: #fff; font-weight: 600; font-size: 16px; white-space: nowrap; }
+
+  @media (max-width: 900px) {
+    .steps, .duo-in, .price-in, .panel { grid-template-columns: minmax(0, 1fr); }
+    .steps { gap: 4px; }
+    .panel { position: relative; top: 0; min-height: 0; padding: 32px 22px; }
+    .panels { gap: 14px; }
+    }
+  @media (max-width: 640px) {
+    .hero-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .hero-copy { padding-bottom: 0; }
+    .crew { justify-content: center; padding: 40px 0 0; }
+    .crew > span { width: 23%; }
+    .duo article { padding: 28px 22px; }
+  }
+</style>

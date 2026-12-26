@@ -1,0 +1,49 @@
+---
+// What floats behind the hero: clouds, and the things a movie night needs, drawn the way the characters are.
+---
+<div class="sky" data-sky aria-hidden="true">
+  {[1, 2, 3].map((n) => <svg class={`cloud c${n}`} viewBox="-2 -14 206 94"><path d="M30 80a28 28 0 0 1-2-56 46 46 0 0 1 84-8 34 34 0 0 1 50 20 22 22 0 0 1 8 44z" fill="#fff" /></svg>)}
+
+  <span class="thing bucket" data-depth="46" data-bucket><i>
+    <svg class="critter" data-critter="0" viewBox="0 0 160 196">
+      <g fill="#fff4d6"><circle cx="40" cy="62" r="24" /><circle cx="120" cy="62" r="24" /><circle cx="62" cy="40" r="25" /><circle cx="99" cy="38" r="26" /></g>
+      <g fill="#ffe3a0"><circle cx="80" cy="64" r="24" /><circle cx="49" cy="72" r="13" /><circle cx="114" cy="72" r="13" /><circle cx="72" cy="30" r="8" /><circle cx="108" cy="46" r="8" /></g>
+      <clipPath id="tub"><path d="M18 78H142L126 186Q124 196 114 196H46Q36 196 34 186Z" /></clipPath>
+      <g clip-path="url(#tub)"><path d="M0 70H160V196H0z" fill="#fff" /><path d="M14 70H42L52 200H34zM66 70H94L90 200H70zM118 70H146L126 200H108z" fill="#f472b6" /></g>
+      <g class="eyes"><g class="lids"><ellipse cx="62" cy="126" rx="6" ry="7.4" fill="#1b2430" /><circle cx="64" cy="123" r="2.2" fill="#fff" /><ellipse cx="98" cy="126" rx="6" ry="7.4" fill="#1b2430" /><circle cx="100" cy="123" r="2.2" fill="#fff" /></g></g>
+      <path d="M73 138q7 7 14 0" fill="none" stroke="#1b2430" stroke-width="3" stroke-linecap="round" />
+    </svg></i></span>
+
+  <span class="thing glasses" data-depth="70"><i>
+    <svg viewBox="0 0 180 84"><path d="M12 8H168Q178 8 177 18L171 62Q168 80 150 80H122Q106 80 101 64L97 50Q90 42 83 50L79 64Q74 80 58 80H30Q12 80 9 62L3 18Q2 8 12 8Z" fill="#fff" /><path d="M22 22H76L69 58Q66 67 56 67H34Q25 67 23 58Z" fill="#f472b6" /><path d="M104 22H158L157 58Q155 67 146 67H124Q114 67 111 58Z" fill="#4f97c8" /><path d="M30 28H46L34 50Z M112 28H128L118 48Z" fill="#fff" opacity=".45" /></svg></i></span>
+
+  <span class="thing bubble" data-depth="34"><i>
+    <svg viewBox="0 0 120 108"><path d="M30 4H90A28 28 0 0 1 118 32V52A28 28 0 0 1 90 80H52L28 104Q24 106 24 100V80A28 28 0 0 1 2 52V32A28 28 0 0 1 30 4Z" fill="#fff" /><path d="M60 64C34 47 36 26 49 25Q57 25 60 33Q63 25 71 25C84 26 86 47 60 64Z" fill="#f472b6" /></svg></i></span>
+
+  <span class="thing remote" data-depth="58"><i>
+    <svg viewBox="0 0 64 170"><rect width="64" height="170" rx="26" fill="#1b2430" /><circle cx="32" cy="34" r="15" fill="#fbbf24" /><g fill="#fff"><circle cx="20" cy="70" r="6" /><circle cx="44" cy="70" r="6" /><circle cx="20" cy="92" r="6" /><circle cx="44" cy="92" r="6" /></g><rect x="14" y="112" width="36" height="14" rx="7" fill="#4ade80" /><rect x="14" y="134" width="36" height="14" rx="7" fill="#f472b6" /></svg></i></span>
+
+  <span class="thing ticket" data-depth="40"><i>
+    <svg viewBox="0 0 150 82"><path d="M12 0H138Q150 0 150 12V28A13 13 0 0 0 150 54V70Q150 82 138 82H12Q0 82 0 70V54A13 13 0 0 0 0 28V12Q0 0 12 0Z" fill="#fbbf24" /><path d="M108 10V72" stroke="#fff" stroke-width="4" stroke-dasharray="6 7" stroke-linecap="round" /><path d="M46 24L76 41L46 58Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round" /></svg></i></span>
+</div>
+
+<style>
+  .sky { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+  .cloud { position: absolute; opacity: 0.6; animation: drift 26s ease-in-out infinite alternate; }
+  .c1 { width: clamp(120px, 15vw, 270px); left: 56%; top: 84px; }
+  .c2 { width: clamp(90px, 11vw, 200px); left: -3%; top: 40%; animation-duration: 34s; animation-direction: alternate-reverse; }
+  .c3 { width: clamp(80px, 9vw, 170px); right: -2%; top: 33%; animation-duration: 30s; }
+  @keyframes drift { from { transform: translateX(-34px); } to { transform: translateX(46px); } }
+  .thing { position: absolute; transition: transform 0.7s var(--ease); }
+  .thing i { display: block; animation: bob 5s ease-in-out infinite alternate; }
+  .thing svg { width: 100%; height: auto; overflow: visible; }
+  @keyframes bob { from { transform: translateY(-7px) rotate(var(--a)); } to { transform: translateY(9px) rotate(calc(var(--a) + 5deg)); } }
+  .bucket { --a: 4deg; width: clamp(110px, 10.6vw, 190px); left: 76%; top: 130px; }
+  .glasses { --a: -14deg; width: clamp(90px, 8.4vw, 150px); left: 60%; top: 132px; } .glasses i { animation-duration: 6.2s; }
+  .bubble { --a: -4deg; width: clamp(60px, 5.6vw, 100px); left: 70%; top: clamp(290px, 23vw, 410px); } .bubble i { animation-duration: 4.4s; }
+  .remote { --a: 18deg; width: clamp(34px, 3.2vw, 58px); left: 92%; top: clamp(260px, 21vw, 390px); } .remote i { animation-duration: 5.6s; }
+  .ticket { --a: -16deg; width: clamp(80px, 6.6vw, 118px); left: 4%; top: clamp(420px, 34vw, 640px); } .ticket i { animation-duration: 6.8s; }
+  .bucket :global(.kernel) { position: absolute; left: 44%; top: 12%; width: 17px; height: 17px; border-radius: 50%; background: #fff4d6; box-shadow: 9px 4px 0 #ffe3a0, 2px 10px 0 #fff4d6; }
+  @media (max-width: 1500px) { .ticket { display: none; } }
+  @media (max-width: 900px) { .thing { display: none; } .c1 { left: 62%; top: 70px; } .c2 { top: 52%; } }
+</style>

@@ -1,0 +1,70 @@
+---
+// DECIDE: one evening, from "what are we watching" to "look, there", along a line that draws itself as you scroll.
+import { Icon } from 'astro-icon/components';
+import Critter from '../Critter.astro';
+import Demo from '../Demo.astro';
+import { FEATURES, t } from '../../lib/i18n';
+const [queue, polls, breaks, point] = FEATURES.filter(([c]) => c === 'Decide');
+const stops = [['20:45', polls, 'poll'], ['21:00', queue, 'queue'], ['22:10', breaks, 'break'], ['22:20', point, 'point']] as const;
+const votes = [3, 5, 2];
+---
+<section class="night" data-night>
+  <div class="wrap">
+    <ol>
+      {stops.map(([time, f, kind], i) => (
+        <li class={`at-${kind}`}>
+          {i > 0 && <svg class="path" data-path viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path d={i % 2 ? 'M240 0 C240 120 760 60 760 200' : 'M760 0 C760 120 240 60 240 200'} /></svg>}
+          <div class="stop">
+            <div class="words"><time>{time}</time><h2>{f[1]}</h2><p>{f[2]}</p></div>
+            <div class="thing">
+              {kind === 'poll' && (
+                <div class="poll" data-poll>
+                  <p>{t.scenes.question}</p>
+                  {t.uses.slice(0, 3).map((x, n) => <button type="button" data-votes={votes[n]} aria-pressed="false"><i></i><span>{x}</span><b>{votes[n]}</b></button>)}
+                </div>
+              )}
+              {kind === 'queue' && <Demo kind="queue" />}
+              {kind === 'break' && (
+                <div class="pause" data-pause>
+                  <div class="cup" aria-hidden="true"><span class="steam"></span><span class="steam"></span><Critter id={3} /></div>
+                  <strong data-left>5:00</strong>
+                  <div>{[2, 5, 10, 15].map((m) => <button type="button" data-min={m} aria-pressed={m === 5 ? 'true' : 'false'}>{t.scenes.minutes.replace('{0}', String(m))}</button>)}</div>
+                </div>
+              )}
+              {kind === 'point' && <div class="pointing"><Demo kind="point" /><Icon name="ph:hand-pointing-fill" /></div>}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+<script>import '../../scripts/rooms';</script>
+<style>
+  .night { background: linear-gradient(#fff, #fff 12%, var(--sky) 45%, #a9b8e8 78%, #8c9be0); padding: clamp(48px, 6vw, 96px) 0 clamp(64px, 8vw, 128px); overflow: clip; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  .stop { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(28px, 6vw, 100px); align-items: center; }
+  li:nth-child(even) .stop { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); } li:nth-child(even) .words { order: 2; }
+  time { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(64px, 9.5vw, 148px); line-height: 0.85; letter-spacing: -0.055em; font-variant-numeric: tabular-nums; }
+  .words h2 { margin: clamp(16px, 1.8vw, 26px) 0 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(27px, 2.7vw, 40px); line-height: 1.04; letter-spacing: -0.025em; }
+  .words p { margin: 10px 0 0; font-size: clamp(17px, 1.45vw, 20px); line-height: 1.5; max-width: 34ch; }
+  .path { display: block; width: 100%; height: clamp(90px, 13vw, 190px); margin: 14px 0; overflow: visible; }
+  .path path { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .poll { display: grid; gap: 12px; padding: clamp(20px, 2.6vw, 36px); border-radius: clamp(28px, 3vw, 44px); background: var(--leaf); }
+  .poll p { margin: 0 0 6px; font-family: var(--font-display); font-weight: 700; font-size: clamp(23px, 2.3vw, 33px); letter-spacing: -0.02em; }
+  .poll button { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; min-height: 66px; padding: 0 24px; border-radius: 24px; background: #fff; color: var(--ink); font-size: 19px; font-weight: 600; text-align: left; }
+  .poll button i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); background: var(--sun); } .poll button[aria-pressed="true"] i { background: #4ade80; }
+  .poll button span, .poll button b { position: relative; } .poll b { font-family: var(--font-display); font-size: 25px; font-variant-numeric: tabular-nums; }
+  .pause { text-align: center; }
+  .pause strong { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(72px, 9vw, 140px); line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+  .pause > div:last-child { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+  .pause button { min-height: 48px; padding: 0 20px; border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; font-size: 16px; transition: background-color 0.2s, color 0.2s, transform 0.4s var(--spring); } .pause button:hover { transform: scale(1.05); }
+  .pause button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .cup { position: relative; width: clamp(130px, 15vw, 210px); margin: 0 auto 18px; clip-path: inset(-60px -30px 0); } .cup :global(.critter) { display: block; }
+  .steam { position: absolute; left: 34%; top: -16%; width: 9px; height: 34px; border-radius: 9px; background: #fff; opacity: 0; animation: steam 2.8s ease-in infinite; } .steam + .steam { left: 60%; animation-delay: 1.3s; }
+  @keyframes steam { 30% { opacity: 0.9; } to { opacity: 0; transform: translateY(-34px) rotate(14deg); } }
+  .pointing { position: relative; } .pointing > svg { position: absolute; right: 7%; bottom: -26px; width: clamp(64px, 7.5vw, 108px); height: auto; color: #fff; filter: drop-shadow(0 6px 14px rgba(27, 36, 48, 0.4)); rotate: -14deg; pointer-events: none; }
+  @media (max-width: 800px) {
+    .stop, li:nth-child(even) .stop { grid-template-columns: minmax(0, 1fr); } li:nth-child(even) .words { order: 0; }
+  }
+</style>

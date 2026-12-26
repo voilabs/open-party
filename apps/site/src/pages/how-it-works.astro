@@ -1,0 +1,103 @@
+---
+// One room, three steps: the room stays in view while the steps scroll past and change it (scripts/demos.ts, STORY).
+import { Image } from 'astro:assets';
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import appRoom from '../assets/app-room.jpg';
+import { t } from '../lib/i18n';
+const typed = [t.demo.room, t.hero.link, t.hero.url];
+const seats = [3, 1, 4, 2] as const;
+---
+<Base title={`${t.nav.how} — open party`} description={t.howPage.sub} path="/how-it-works" tint="leaf">
+  <section class="page-top">
+    <div class="wrap">
+      <h1 class="page-h1" data-words>{t.how.title}</h1>
+      <p class="lead">{t.howPage.sub}</p>
+    </div>
+  </section>
+
+  <section class="story" data-story data-at="0">
+    <div class="wrap grid">
+      <div class="hold" aria-hidden="true">
+        <div class="room">
+          <div class="bar">
+            <span class="ic"><Icon name="ph:door-open-fill" /><Icon name="ph:link-simple-bold" /><Icon name="ph:magnifying-glass-bold" /></span>
+            <span class="typed" data-story-text>{typed[0]}</span><i class="caret"></i>
+          </div>
+          <div class="inside">
+            <div class="screen" data-screen><Image src={appRoom} alt="" widths={[1024]} quality={90} loading="eager" /></div>
+            <div class="sofa">
+              {seats.map((id, i) => (
+                <span class="seat">
+                  {i > 0 && <b data-say>{t.howPage.coming[i - 1]}</b>}
+                  <span class="clip"><span data-seat><Critter id={id} /></span></span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <ol class="chapters">
+        {t.how.steps.map(([title, text], i) => <li data-chapter={typed[i]}><h2 class="h2">{title}</h2><p>{text}</p></li>)}
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec know">
+    <div class="wrap">
+      <h2 class="h2" data-words>{t.howPage.know}</h2>
+      <ul data-stagger>{t.howPage.facts.map(([h, p]) => <li><h3>{h}</h3><p>{p}</p></li>)}</ul>
+    </div>
+  </section>
+
+  <section class="last">
+    <div class="wrap last-in"><h2 class="h2" data-words>{t.end.text}</h2><a class="btn btn-main btn-lg" href="/register">{t.end.cta}</a></div>
+  </section>
+</Base>
+
+<script>import '../scripts/demos';</script>
+
+<style>
+  .lead { color: var(--ink); }
+  .page-top { padding-bottom: 0; }
+  .story { margin-top: -1px; background: var(--leaf); transition: background-color 0.7s; }
+  .story[data-at="1"] { background: var(--rose); }
+  .story[data-at="2"] { background: var(--sun); }
+  .grid { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 84px); }
+  .hold { order: 2; position: sticky; top: var(--nav-h); height: calc(100svh - var(--nav-h)); display: grid; align-items: center; }
+  .room { border-radius: clamp(24px, 2.6vw, 40px); background: var(--ink); padding: clamp(8px, 0.9vw, 14px); box-shadow: 0 30px 60px -30px rgba(27, 36, 48, 0.5); }
+  .bar { display: flex; align-items: center; gap: 0.55em; height: 2.5em; padding: 0 0.7em; color: #fff; font-family: var(--font-display); font-weight: 600; font-size: clamp(18px, 2.3vw, 34px); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; }
+  .ic { flex: none; width: 1em; height: 1em; color: var(--sun); }
+  .ic svg { display: none; width: 1em; height: 1em; }
+  .story[data-at="0"] .ic svg:nth-child(1), .story[data-at="1"] .ic svg:nth-child(2), .story[data-at="2"] .ic svg:nth-child(3) { display: block; }
+  .caret { width: 3px; height: 1.05em; margin-left: -0.35em; border-radius: 2px; background: var(--sun); animation: blink 1.1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .inside { position: relative; aspect-ratio: 16 / 10.5; max-height: 62svh; width: 100%; border-radius: clamp(17px, 1.9vw, 28px); background: #fff; overflow: hidden; }
+  /* The film alone, cut out of the picture of the app. */
+  .screen { position: absolute; inset: 0; overflow: hidden; transform: translateY(-106%); }
+  .screen :global(img) { position: absolute; max-width: none; width: 164%; height: auto; left: -21%; top: 0; margin-top: -7%; }
+  .sofa { position: absolute; inset: auto 5% 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2%; }
+  .seat { position: relative; display: block; }
+  .clip { display: block; overflow: clip; padding-top: 24px; }
+  .clip > span { display: block; } .seat:not(:first-child) .clip > span { transform: translateY(110%); }
+  .seat b { position: absolute; z-index: 1; left: 50%; bottom: 100%; translate: -50% 0; padding: 8px 15px; border-radius: 18px 18px 18px 5px; background: var(--ink); color: #fff; font-weight: 600; font-size: clamp(12px, 1.15vw, 16px); white-space: nowrap; transform: scale(0); transform-origin: 20% 100%; }
+  .chapters { list-style: none; margin: 0; padding: 0; }
+  .chapters li { min-height: calc(100svh - var(--nav-h)); display: flex; flex-direction: column; justify-content: center; }
+  .chapters p { margin: 16px 0 0; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; max-width: 38ch; }
+  .know ul { list-style: none; margin: clamp(28px, 4vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(24px, 3.6vw, 56px); }
+  .know li { border-top: 2px solid var(--line); padding: 22px 0 0; }
+  .know h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(23px, 2vw, 29px); line-height: 1.08; letter-spacing: -0.02em; }
+  .know li p { margin: 10px 0 0; font-size: 16.5px; line-height: 1.55; color: var(--ink-2); }
+  .last { background: var(--sky); padding: clamp(56px, 7vw, 100px) 0; }
+  .last-in { display: grid; justify-items: start; gap: 28px; }
+  @media (max-width: 600px) { .seat:nth-child(3) b { bottom: calc(100% + 30px); } }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    /* The room holds the top of the screen; the steps pass below it. */
+    .hold { order: 0; z-index: 1; height: auto; padding: 18px 0 14px; background: inherit; }
+    .story, .grid { background-color: inherit; } .story { background: var(--leaf); }
+    .chapters li { min-height: 52svh; justify-content: flex-start; padding-top: 22px; }
+    .know ul { grid-template-columns: minmax(0, 1fr); } .know li { padding-bottom: 28px; }
+  }
+</style>

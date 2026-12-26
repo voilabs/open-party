@@ -1,0 +1,63 @@
+---
+import Base from '../../layouts/Base.astro';
+import { Icon } from 'astro-icon/components';
+import Critter from '../../components/Critter.astro';
+import { CATS } from '../../data/cats';
+import { t, FEATURES } from '../../lib/i18n';
+
+---
+<Base title={`${t.nav.features} — open party`} description={t.featuresPage.sub} path="/features" tint="sun">
+  <section class="page-top">
+    <div class="wrap">
+      <h1 class="page-h1" data-words>{t.featuresPage.title}</h1>
+      <p class="lead">{t.featuresPage.sub}</p>
+      <nav class="jump" aria-label={t.nav.features} data-stagger>
+        {CATS.map((g) => <a href={`/features/${g.id}`} data-hop style={`--field: var(--${g.field})`}><span><Critter id={g.who} /></span>{t.cats[g.key]}</a>)}
+      </nav>
+    </div>
+  </section>
+
+  {CATS.map((g, i) => (
+    <a class:list={['band', i % 2 && 'flip']} id={g.id} href={`/features/${g.id}`} style={`background: var(--${g.field})`} data-hop>
+      <span class="wrap band-in">
+        <span class="band-who" aria-hidden="true"><span data-peek="0.05"><Critter id={g.who} /></span></span>
+        <span class="band-text">
+          <span class="band-t" role="heading" aria-level="2">{t.cats[g.key]}<Icon name="ph:arrow-right-bold" /></span>
+          <span class="band-p">{t.catText[g.key]}</span>
+          <span class="names">{FEATURES.filter(([cat]) => cat === g.key).map(([, title]) => title).join(' · ')}</span>
+        </span>
+      </span>
+    </a>
+  ))}
+
+  <section class="last">
+    <div class="wrap last-in">
+      <h2 class="h2" data-words>{t.end.a} {t.end.b}</h2>
+      <div><p class="lead">{t.end.text}</p><a class="btn btn-main btn-lg" href="/register">{t.featuresPage.cta}</a></div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .lead { color: var(--ink); }
+  .jump { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .jump a { display: inline-flex; align-items: center; gap: 10px; padding: 6px 22px 6px 6px; border-radius: 999px; background: #fff; font-weight: 600; font-size: 17px; }
+  .jump a > span { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; align-items: end; background: var(--field); }
+  .page-top { padding-bottom: clamp(36px, 5vw, 72px); }
+  .band { display: block; overflow: clip; scroll-margin-top: var(--nav-h); }
+  .band-in { display: grid; grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr); gap: clamp(24px, 7vw, 120px); align-items: end; }
+  .flip .band-in { grid-template-columns: minmax(0, 1fr) minmax(0, 0.6fr); } .flip .band-who { order: 2; }
+  .band-who { display: block; padding-top: clamp(36px, 5vw, 80px); overflow: clip; } .band-who > span { display: block; max-width: 380px; margin: 0 auto; }
+  .band-text { align-self: center; padding: clamp(40px, 5.5vw, 84px) 0; }
+  .band-t { display: flex; align-items: center; gap: 0.28em; font-family: var(--font-display); font-weight: 700; font-size: clamp(56px, 9.5vw, 146px); line-height: 0.9; letter-spacing: -0.045em; }
+  .band-t svg { width: 0.5em; height: 0.5em; transition: transform 0.5s var(--spring); } .band:hover .band-t svg { transform: translateX(0.22em); }
+  .band-p { display: block; margin-top: 18px; font-size: clamp(18px, 1.7vw, 23px); }
+  .names { display: block; margin-top: 14px; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.6; color: var(--ink-2); max-width: 52ch; text-wrap: pretty; }
+  .last { background: #fff; padding: clamp(56px, 7vw, 100px) 0; }
+  .last-in { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 28px; }
+  .last .h2 { font-size: clamp(64px, 11vw, 160px); line-height: 0.9; }
+  .last .lead { margin: 0 0 18px; }
+  @media (max-width: 760px) {
+    .band-in, .flip .band-in { grid-template-columns: minmax(0, 1fr); gap: 0; } .band-text, .flip .band-text { order: -1; padding-bottom: 0; } .band-who { width: 58%; margin-left: auto; padding-top: 20px; } .flip .band-who { margin-left: 0; }
+  }
+</style>

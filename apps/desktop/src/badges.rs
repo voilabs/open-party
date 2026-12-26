@@ -1,0 +1,72 @@
+//! The small filled icons beside a name; the keys match the server's list (plans.ts).
+use gpui::{Svg, prelude::*};
+
+use crate::kit::{c, css, ic};
+
+/// key, icon, its own colour
+pub const BADGES: [(&str, &str, u32); 59] = [
+    ("crown", "ph-crown-fill", 0xf5b301),
+    ("star", "ph-star-fill", 0xf5b301),
+    ("shield", "ph-shield-star-fill", 0x3b82f6),
+    ("diamond", "ph-diamond-fill", 0x22d3ee),
+    ("fire", "ph-fire-fill", 0xf97316),
+    ("heart", "ph-heart-fill", 0xf43f5e),
+    ("flash", "ph-lightning-fill", 0xeab308),
+    ("rocket", "ph-rocket-launch-fill", 0x8b5cf6),
+    ("wand", "ph-magic-wand-fill", 0xa855f7),
+    ("sparkles", "ph-sparkle-fill", 0xec4899),
+    ("award", "ph-medal-military-fill", 0xf59e0b),
+    ("medal", "ph-medal-fill", 0xf59e0b),
+    ("trophy", "ph-trophy-fill", 0xeab308),
+    ("leaf", "ph-leaf-fill", 0x22c55e),
+    ("music", "ph-music-notes-fill", 0x06b6d4),
+    ("game", "ph-game-controller-fill", 0x6366f1),
+    ("film", "ph-film-slate-fill", 0x64748b),
+    ("coffee", "ph-coffee-fill", 0xa16207),
+    ("ghost", "ph-ghost-fill", 0x94a3b8),
+    ("moon", "ph-moon-fill", 0x818cf8),
+    ("sun", "ph-sun-fill", 0xf59e0b),
+    ("puzzle", "ph-puzzle-piece-fill", 0x10b981),
+    ("cap", "ph-graduation-cap-fill", 0x0ea5e9),
+    ("brush", "ph-paint-brush-fill", 0xec4899),
+    ("code", "ph-code-fill", 0x14b8a6),
+    ("bug", "ph-bug-fill", 0x84cc16),
+    ("wrench", "ph-wrench-fill", 0x78716c),
+    ("verified", "ph-seal-check-fill", 0x4f97c8),
+    ("police", "ph-siren-fill", 0x2563eb),
+    ("flag", "ph-flag-fill", 0xef4444),
+    ("gem", "ph-diamonds-four-fill", 0xd946ef),
+    ("target", "ph-target-fill", 0xef4444),
+    ("mic", "ph-microphone-fill", 0xf43f5e),
+    ("camera", "ph-camera-fill", 0x64748b),
+    ("balloons", "ph-balloon-fill", 0xf472b6),
+    ("thumb", "ph-thumbs-up-fill", 0x3b82f6),
+    ("headphones", "ph-headphones-fill", 0x8b5cf6),
+    ("ticket", "ph-ticket-fill", 0xf97316),
+    ("clover", "ph-clover-fill", 0x22c55e),
+    ("snow", "ph-snowflake-fill", 0x38bdf8),
+    ("cupcake", "ph-cake-fill", 0xf472b6),
+    ("pizza", "ph-pizza-fill", 0xf97316),
+    ("popcorn", "ph-popcorn-fill", 0xeab308),
+    ("cat", "ph-cat-fill", 0xf59e0b),
+    ("dog", "ph-dog-fill", 0xa16207),
+    ("paw", "ph-paw-print-fill", 0x78716c),
+    ("butterfly", "ph-butterfly-fill", 0xa855f7),
+    ("planet", "ph-planet-fill", 0x6366f1),
+    ("skull", "ph-skull-fill", 0x94a3b8),
+    ("alien", "ph-alien-fill", 0x22c55e),
+    ("robot", "ph-robot-fill", 0x64748b),
+    ("bulb", "ph-lightbulb-fill", 0xeab308),
+    ("flower", "ph-flower-fill", 0xec4899),
+    ("cherries", "ph-cherries-fill", 0xe11d48),
+    ("gift", "ph-gift-fill", 0xef4444),
+    ("smiley", "ph-smiley-fill", 0xf5b301),
+    ("sword", "ph-sword-fill", 0x94a3b8),
+    ("anchor", "ph-anchor-fill", 0x0ea5e9),
+    ("feather", "ph-feather-fill", 0x14b8a6),
+];
+/// A stored badge is "crown" (its own colour) or "crown:#rrggbb" (a colour the admin chose).
+pub fn badge(v: &str, at: f32) -> Option<Svg> { let (k, col) = v.split_once(':').map_or((v, None), |(k, c)| (k, Some(c))); let b = BADGES.iter().find(|b| b.0 == k)?; Some(ic(b.1, at).text_color(col.map_or(c(b.2), css))) }
+
+#[cfg(test)]
+mod tests { #[test] fn every_badge_has_its_picture() { for b in super::BADGES { assert!(crate::kit::icon(b.1).is_some(), "{}", b.1) } } }

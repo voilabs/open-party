@@ -1,0 +1,190 @@
+---
+export const prerender = false;  // plans and prices come from the API, on this server: they are in the HTML
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import { freePlan, plansForSale, type Limits, type Plan, type Product } from '../lib/api';
+import { FEATURES, lang, t } from '../lib/i18n';
+
+const p = t.pricing;
+const [free, sale] = await Promise.all([freePlan(), plansForSale()]);
+if (!sale) { Astro.response.status = 503; Astro.response.headers.set('retry-after', '60'); }
+
+const fill = (text: string, ...words: (string | number)[]) => text.replace(/\{(\d)\}/g, (_, i) => String(words[Number(i)]));
+const money = (cents: number, currency: string) => new Intl.NumberFormat(lang === 'tr' ? 'tr-TR' : 'en-US', {
+  style: 'currency', currency: currency.toUpperCase(), currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents % 100 ? 2 : 0,
+}).format(cents / 100);
+
+type Priced = Product & { amount: number; currency: string };
+const priced = (plan: Plan) => plan.products.filter((x): x is Priced => x.amount != null && !!x.currency);
+const plans = (sale ?? []).filter((plan) => priced(plan).length);
+const of = (plan: Plan, every: 'month' | 'year') => priced(plan).find((x) => (x.interval ?? 'month') === every);
+const best = plans.reduce<Plan | undefined>((a, b) => (!a || b.limits.maxQuality > a.limits.maxQuality ? b : a), undefined);
+const currency = plans[0] ? priced(plans[0])[0].currency : 'usd';
+/** Both ways of paying are on sale: show the switch, with what a year saves. */
+const both = plans.some((x) => of(x, 'month')) && plans.some((x) => of(x, 'year'));
+const saves = Math.max(0, ...plans.map((x) => { const m = of(x, 'month'), y = of(x, 'year'); return m && y && m.currency === y.currency ? Math.round((1 - y.amount / (m.amount * 12)) * 100) : 0; }));
+
+const rowsOf = (l: Limits) => {
+  const inf = (key: string) => !!l.unlimited?.includes(key), hours = Math.round(l.monthlySeconds / 3600);
+  return [
+    inf('monthlyHours') ? p.rows.timeInf : fill(p.rows.time, hours ? fill(p.hours, hours) : fill(p.minutes, Math.round(l.monthlySeconds / 60))),
+    inf('roomMaxMembers') ? p.rows.membersInf : fill(p.rows.members, l.maxMembers),
+    inf('maxSessionsPerUser') ? p.rows.browsersInf : fill(p.rows.browsers, l.maxBrowsers),
+  ];
+};
+// What every plan gives is said once, below; a plan's own panel says only what is different about it.
+const all = [...(free ? [rowsOf(free)] : []), ...plans.map((x) => rowsOf(x.limits))];
+const shared = (all[0] ?? []).filter((row) => all.every((rows) => rows.includes(row)));
+const own = (l: Limits) => rowsOf(l).filter((row) => !shared.includes(row));
+
+const priceWords = (x: Priced) => `${money(x.amount, x.currency)} / ${x.interval === 'year' ? p.perYear : p.perMonth}`;
+const description = best ? fill(p.meta, best.name, best.limits.maxQuality, best.limits.maxFps, priced(best).map(priceWords).join(', ')) : p.sub;
+const schema = {
+  '@type': 'SoftwareApplication', name: 'open party', applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', description,
+  offers: [
+    { '@type': 'Offer', name: p.free, price: '0', priceCurrency: currency.toUpperCase() },
+    ...plans.flatMap((plan) => priced(plan).map((x) => ({
+      '@type': 'Offer', name: `${plan.name} (${x.interval === 'year' ? p.yearly : p.monthly})`, price: (x.amount / 100).toFixed(2), priceCurrency: x.currency.toUpperCase(),
+    }))),
+  ],
+};
+const crew = [3, 1, 4, 2] as const;
+---
+<Base title={`${t.nav.pricing} — open party`} description={description} path="/pricing" tint="lilac" schema={schema}>
+  <section class="page-top top">
+    <div class="wrap">
+      <h1 class="page-h1" data-words>{p.title}</h1>
+      <p class="lead">{p.sub}</p>
+    </div>
+  </section>
+
+  <section class="plans" data-plans data-show="month">
+    <div class="wrap">
+      {both && (
+        <div class="cycle" role="group" aria-label={t.nav.pricing}>
+          <button type="button" data-every="month" aria-pressed="true">{p.monthly}</button>
+          <button type="button" data-every="year" aria-pressed="false">{p.yearly}{saves > 0 && <b>-{saves}%</b>}</button>
+        </div>
+      )}
+      <div class="panels" data-stagger>
+        <article class="panel free" data-hop>
+          <h2>{p.free}</h2>
+          <p class="tag">{p.freeTag}</p>
+          <p class="price"><strong>{money(0, currency)}</strong></p>
+          {free && <p class="sharp">{free.maxQuality}p{free.maxQuality >= 720 && ' HD'} <span>{free.maxFps} FPS</span></p>}
+          <ul><li><a href="/features">{p.freeAll}</a></li>{free && own(free).map((x) => <li>{x}</li>)}</ul>
+          <a class="btn btn-lg btn-white" href="/register">{p.freeCta}</a>
+          <span class="sit" aria-hidden="true"><span data-peek="0.3"><Critter id={1} /></span></span>
+        </article>
+
+        {plans.map((plan) => (
+          <article class="panel paid" data-hop>
+            <h2>{plan.name}</h2>
+            <p class="tag">{p.paidTag}</p>
+            {(['month', 'year'] as const).map((every) => {
+              const x = of(plan, every) ?? priced(plan)[0];
+              return (
+                <p class="price" data-price={every}>
+                  <strong>{money(x.amount, x.currency)}</strong> / {x.interval === 'year' ? p.perYear : p.perMonth}
+                  {x.interval === 'year' && <small>{fill(p.yearlyNote, money(Math.round(x.amount / 12), x.currency))}</small>}
+                </p>
+              );
+            })}
+            <p class="sharp">{plan.limits.maxQuality}p <span>{plan.limits.maxFps} FPS</span></p>
+            {(() => {
+              const extra = [...own(plan.limits), ...new Set(priced(plan).flatMap((x) => (x.extras ?? []).map((e) => fill(p.rows.badge, e.name))))];
+              return extra.length > 0 && <ul>{extra.map((x) => <li>{x}</li>)}</ul>;
+            })()}
+            <a class="btn btn-lg btn-sun" href="/register">{fill(p.paidCta, plan.name)}</a>
+            <span class="sit" aria-hidden="true"><span data-peek="0.42"><Critter id={3} /></span></span>
+          </article>
+        ))}
+        {!plans.length && <article class="panel none"><p>{sale ? p.off : p.down}</p></article>}
+      </div>
+
+      {shared.length > 0 && (
+        <div class="shared">
+          <h2>{p.both}</h2>
+          <ul>{shared.map((x) => <li><Icon name="ph:check-bold" />{x}</li>)}<li><Icon name="ph:check-bold" /><a href="/features">{fill(t.all.count, FEATURES.length)}</a></li></ul>
+        </div>
+      )}
+    </div>
+  </section>
+
+  {best && (
+    <section class="one">
+      <div class="wrap one-in">
+        <div><h2 class="h2" data-words>{p.ownerTitle}</h2><p>{fill(p.owner, best.name, best.limits.maxQuality)}</p></div>
+        <div class="crew" aria-hidden="true">
+          {crew.map((id, i) => <span data-hop>{i === 0 && <Icon name="ph:crown-simple-fill" />}<span class="clip"><span data-peek={String(i * 0.12)}><Critter id={id} /></span></span></span>)}
+        </div>
+      </div>
+    </section>
+  )}
+  {plans.length > 0 && <p class="wrap fine">{p.fine}</p>}
+</Base>
+
+<script>
+  // Everything is already on the page; this only switches between month and year.
+  import { animate } from 'motion';
+  import { $, $$, calm, spring } from '../scripts/motion';
+
+  const plans = $('[data-plans]');
+  if (plans) for (const b of $$('[data-every]', plans)) b.addEventListener('click', () => {
+    plans.dataset.show = b.dataset.every;
+    $$('[data-every]', plans).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    if (!calm) for (const price of $$(`[data-price="${b.dataset.every}"]`, plans)) animate(price, { y: [18, 0], opacity: [0, 1] }, spring);
+  });
+</script>
+
+<style>
+  .top { padding-bottom: clamp(28px, 3vw, 44px); }
+  .top .lead { color: var(--ink); }
+  .plans { margin-top: -1px; background: linear-gradient(var(--lilac) 380px, #fff 0); }
+  .cycle { display: inline-flex; gap: 4px; padding: 5px; margin-bottom: 22px; border-radius: 999px; background: rgba(255, 255, 255, 0.55); }
+  .cycle button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; transition: background-color 0.25s; }
+  .cycle button[aria-pressed="true"] { background: #fff; }
+  .cycle b { padding: 2px 9px; border-radius: 999px; background: var(--leaf); font-size: 13.5px; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: clamp(12px, 1.4vw, 20px); }
+  .panel { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: clamp(440px, 41vw, 560px); padding: clamp(26px, 3.2vw, 48px); border-radius: clamp(30px, 3.6vw, 52px); overflow: hidden; }
+  .free { background: var(--sky); }
+  .paid { background: var(--ink); color: #fff; }
+  .none { justify-content: center; background: var(--sun); font-family: var(--font-display); font-weight: 600; font-size: clamp(24px, 2.6vw, 36px); line-height: 1.15; }
+  .none p { margin: 0; max-width: 16em; }
+  .panel h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 3vw, 44px); line-height: 1; letter-spacing: -0.025em; }
+  .tag { margin: 10px 0 0; font-size: 17px; line-height: 1.45; }
+  .price { margin: clamp(22px, 2.6vw, 38px) 0 0; font-size: 19px; }
+  .price strong { font-family: var(--font-display); font-weight: 700; font-size: clamp(64px, 7.6vw, 116px); line-height: 0.9; letter-spacing: -0.045em; }
+  .price small { display: block; margin-top: 12px; font-size: 15.5px; opacity: 0.8; }
+  .plans[data-show="month"] [data-price="year"], .plans[data-show="year"] [data-price="month"] { display: none; }
+  .sharp { margin: 20px 0 0; font-family: var(--font-display); font-weight: 600; font-size: clamp(22px, 2vw, 29px); letter-spacing: -0.015em; }
+  .sharp span { margin-left: 0.35em; opacity: 0.72; }
+  .paid .sharp { color: var(--sun); }
+  .panel ul { margin: 12px 0 0; padding: 0; list-style: none; font-size: 17px; line-height: 1.6; }
+  .panel ul a { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+  .panel .btn { margin-top: auto; }
+  .btn-white { background: #fff; color: var(--ink); }
+  .btn-sun { background: var(--sun); color: var(--ink); }
+  .sit { position: absolute; right: clamp(16px, 3vw, 44px); bottom: 0; width: clamp(110px, 15vw, 215px); overflow: clip; padding-top: 30px; pointer-events: none; }
+  .sit > span { display: block; }
+  .shared { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px 40px; padding: clamp(28px, 3vw, 44px) 4px 0; }
+  .shared h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 25px; letter-spacing: -0.02em; }
+  .shared ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px 30px; font-size: 17px; }
+  .shared li { display: flex; align-items: center; gap: 9px; }
+  .shared svg { width: 17px; height: 17px; color: #2c8a4b; flex: none; }
+  .shared a { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+
+  .one { background: var(--rose); padding-top: clamp(56px, 7vw, 104px); }
+  .one-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: end; }
+  .one-in > div:first-child { padding-bottom: clamp(48px, 7vw, 104px); }
+  .one p { margin: 18px 0 0; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; max-width: 40ch; }
+  .crew { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 6px; align-items: end; }
+  .crew > span { position: relative; display: block; }
+  .crew .clip { display: block; overflow: clip; padding-top: 26px; } .crew .clip > span { display: block; }
+  .crew svg:not(.critter) { position: absolute; z-index: 1; left: 50%; top: -16%; width: 38%; height: auto; translate: -50% 0; color: #e0a100; }
+  .fine { padding: 26px 0 clamp(20px, 3vw, 40px); font-size: 14.5px; color: var(--ink-2); }
+  @media (max-width: 800px) {
+    .one-in { grid-template-columns: minmax(0, 1fr); } .one-in > div:first-child { padding-bottom: 0; }
+  }
+</style>

@@ -1,0 +1,26 @@
+{
+  "name": "site",
+  "version": "0.0.1",
+  "dependencies": {
+    "@astrojs/node": "^11.2.2",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/gabarito": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@iconify-json/ph": "^1.2.2",
+    "astro": "^7.5.2",
+    "astro-icon": "^1.2.0",
+    "country-flag-icons": "^1.6.20",
+    "motion": "^15.0.3"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "sh tools/build.sh",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "type": "module"
+}

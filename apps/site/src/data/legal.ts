@@ -1,0 +1,20 @@
+// What these pages promise is what the code does: retention lives in apps/server/src/legal.ts, details in docs/SECURITY.md.
+// what, details, why (legal basis), how long
+export const DATA: Record<'tr' | 'en', [string, string, string, string][]> = {
+  tr: [
+    ['Hesap ve giriş', 'Ad, kullanıcı adı, e-posta, varsa profil fotoğrafı, tercihlerin, şifrenin özeti (şifrenin kendisi değil), açtıysan iki adımlı giriş anahtarın ve koşulları ne zaman kabul ettiğin. Girişlerde IP adresin ve tarayıcı bilgin', 'Hesabını çalıştırmak ve kötüye kullanımı önlemek (hizmet için gerekli, güvenlikte meşru menfaat)', 'Hesabını silene kadar. Giriş kayıtları, çıkış yapınca ya da son kullanımdan 14 gün sonra silinir'],
+    ['Odalar ve sohbet', 'Oda adı, ayarları, üyeleri ve davetleri, mesajların ve yüklediğin resimler, izleme sırası, film gecesi planı, boşaldığı için kapanan odanın sekmeleri', 'Odanın çalışması (hizmet için gerekli)', 'Mesajlar oda sonlanınca ya da hesabını silince, oda bilgileri oda sonlandıktan 30 gün sonra silinir. Sıra son hareketten 24 saat, plan başladıktan 3 saat, sekmeler en geç 1 saat sonra silinir'],
+    ['Arkadaşlar ve kullanım süresi', 'Arkadaş listen, isteklerin ve ortak tarayıcıyı ay içinde ne kadar kullandığın', 'Arkadaşlarını çağırman ve süre sınırını uygulamak (hizmet için gerekli)', 'Arkadaşlıktan çıkarana ya da hesabını silene kadar'],
+    ['Masaüstü uygulaması ve bildirimler', 'Kullanıyorsan bilgisayarının adı ve uygulamayı son kullandığın zaman, cihazının bildirim adresi ve dili', 'Uygulamayı bağlı tutmak (hizmet için gerekli) ve haber vermek (rızan)', 'Bağlantıyı ya da bildirimi kapatana kadar'],
+    ['Teknik kayıtlar', 'Ortak tarayıcının açılıp kapandığı zaman ve bağlantı kalitesi, yöneticilerin yaptığı işlemler. Gezilen adres ve içerik yok', 'Arıza bulmak ve yetkilerin kötüye kullanılmasını önlemek (meşru menfaat)', '90 gün, yönetici işlemleri 180 gün'],
+    ['Şikayetler', 'Bir odayı bildirdiğinde yazdıkların', 'Şikayeti incelemek (yasal yükümlülük ve meşru menfaat)', 'Sonuçlandıktan 1 yıl sonraya kadar'],
+  ],
+  en: [
+    ['Account and sign-ins', 'Name, username, email, profile photo if you add one, preferences, a hash of your password (never the password itself), your two-step sign-in key if you turned it on, and when you accepted the terms. For sign-ins, your IP address and browser details', 'To run your account and prevent abuse (needed to provide the service, legitimate interest in security)', 'Until you delete your account. Sign-in records go when you sign out, or 14 days after last use'],
+    ['Rooms and chat', 'Room name, settings, members and invites, your messages and the pictures you upload, the queue, film night plans, and the tabs of a room that closed because it was empty', 'To make the room work (needed to provide the service)', 'Messages until the room ends or you delete your account, room details until 30 days after the room ends. The queue goes 24 hours after the last activity, a plan 3 hours after it starts, tabs after 1 hour at most'],
+    ['Friends and usage time', 'Your friends list and requests, and how long you used the shared browser in a month', 'So you can invite friends, and to apply the time limit (needed to provide the service)', 'Until you remove the friend or delete your account'],
+    ['Desktop app and notifications', 'If you use them: the name of your computer and when you last used the app, and the notification address and language of your device', 'To keep the app linked (needed to provide the service) and to send you news (your consent)', 'Until you unlink the app or turn notifications off'],
+    ['Technical records', 'When the shared browser started and stopped, connection quality, and what admins did. No visited addresses, no content', 'To find faults and prevent misuse of admin rights (legitimate interest)', '90 days, admin actions 180 days'],
+    ['Reports', 'What you write when you report a room', 'To look into the complaint (legal obligation and legitimate interest)', 'Until 1 year after it is resolved'],
+  ],
+};

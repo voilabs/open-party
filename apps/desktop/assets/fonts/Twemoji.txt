@@ -1,0 +1,3 @@
+Twemoji.ttf: Twemoji graphics, copyright Twitter, Inc. and other contributors, licensed under CC-BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Font build from Mozilla's twemoji-colr, Apache License 2.0.
+Changed here by assets/emoji_font.py: glyph outlines for measuring, and the font's name.

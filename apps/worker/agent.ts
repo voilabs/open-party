@@ -1,0 +1,251 @@
+// Browser worker agent. One room = one Xvfb display + one PulseAudio + one openbox + one Firefox ESR (via Tor)
+// with a throwaway profile in tmpfs. Reachable only on the internal `ctl` network, with a shared secret.
+import { spawn, type Subprocess } from 'bun';
+import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync, readdirSync, existsSync, copyFileSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
+import { connect } from 'node:net';
+import os from 'node:os';
+import { lookup } from 'node:dns/promises';
+import { attachTunnel, startRelay, tunnelSocket, type Relay, type TunnelData } from './relay';
+
+const SECRET = process.env.WORKER_SECRET || '';
+if (SECRET.length < 32) { console.error('[worker] WORKER_SECRET must be at least 32 chars'); process.exit(1); }
+const MAX = Math.max(1, Number(process.env.WORKER_MAX_SESSIONS) || 4);
+const SOCKS_HOST = process.env.TOR_SOCKS_HOST || 'tor', SOCKS_PORT = Number(process.env.TOR_SOCKS_PORT) || 9050;
+const SESSION_MEM_MB = Number(process.env.SESSION_MEM_MB) || 2560;
+const FF = '/usr/lib/firefox-esr/firefox-esr';
+// KSM opt-in (Linux 6.4+): every Firefox started from here inherits it, so the host can merge the many identical memory
+// pages of rooms running the same browser. Needs the host's KSM on (scripts/host-tune.sh); refused without
+// CAP_SYS_RESOURCE, in which case nothing changes.
+try {
+  const { dlopen, FFIType } = require('bun:ffi');
+  const libc = dlopen('libc.so.6', { prctl: { args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64], returns: FFIType.i32 } });
+  const r = libc.symbols.prctl(67 /* PR_SET_MEMORY_MERGE */, 1, 0, 0, 0);
+  console.log(r === 0 ? '[worker] KSM merging on for browsers' : '[worker] KSM merging not allowed here (needs CAP_SYS_RESOURCE / kernel 6.4+)');
+} catch { console.log('[worker] KSM merging unavailable'); }
+const SCREEN = { w: 1920, h: 1080 };
+
+type Sess = { ff?: Subprocess; launchFf?: () => void; relaunches?: number[]; relay?: Relay; room: string; gen: string; display: number; dir: string; procs: Subprocess[]; started: number; cpu: number; rss: number; lastTicks?: number; lastAt?: number };
+const sessions = new Map<string, Sess>();
+
+const same = (got: string | null) => { const a = Buffer.from(got ?? ''), b = Buffer.from(SECRET); return a.length === b.length && timingSafeEqual(a, b); };
+const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function freeDisplay() { for (let n = 10; n < 200; n++) if (![...sessions.values()].some((s) => s.display === n) && !existsSync(`/tmp/.X11-unix/X${n}`)) return n; throw new Error('no display'); }
+
+async function waitFor(path: string, ms = 10000) { const t = Date.now(); while (!existsSync(path)) { if (Date.now() - t > ms) throw new Error('timeout ' + path); await wait(50); } }
+
+// fresh: the control plane has no record of this room, so whatever runs here is an orphan and must not be handed out.
+async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30) {
+  if (!/^[0-9a-f-]{36}$/.test(room)) throw new Error('bad room id');
+  if (sessions.has(room)) { if (!fresh) return sessions.get(room)!; await stop(room); }
+  if (sessions.size >= MAX) throw new Error('worker full');
+  const display = freeDisplay();
+  const gen = crypto.randomUUID().slice(0, 8);
+  crashed.delete(room); crashedAt.delete(room);
+  const dir = `/tmp/rooms/${room}-${gen}`;  // per generation: a late cleanup of an old session can never hit this one
+  mkdirSync(`${dir}/profile`, { recursive: true, mode: 0o700 }); mkdirSync(`${dir}/dl`, { recursive: true, mode: 0o500 });  // read-only: downloads always fail
+  const pa = `/tmp/.X11-unix/pa-${display}`; mkdirSync(pa, { recursive: true, mode: 0o700 });
+  const s: Sess = { room, gen, display, dir, procs: [], started: Date.now(), cpu: 0, rss: 0 };
+  sessions.set(room, s);
+  try {
+    const env = { ...process.env, DISPLAY: `:${display}`, PULSE_SERVER: `unix:${pa}/native`, XDG_RUNTIME_DIR: dir, HOME: dir };
+    const run = (cmd: string[], e = env) => { const p = spawn(cmd, { env: e, stdout: 'ignore', stderr: 'ignore' }); s.procs.push(p); p.exited.then(() => onExit(room, gen, cmd[0])); return p; };
+    run(['Xvfb', `:${display}`, '-screen', '0', `${SCREEN.w}x${SCREEN.h}x24`, '-nolisten', 'tcp', '-ac', '-dpi', '96', '+extension', 'RANDR']);
+    await waitFor(`/tmp/.X11-unix/X${display}`);
+    run(['openbox', '--config-file', '/opt/ow/openbox.xml']);
+    run(['pulseaudio', '--daemonize=no', '--exit-idle-time=-1', '--disallow-exit', '-n', '--use-pid-file=no', '--log-target=stderr',
+      `--load=module-native-protocol-unix socket=${pa}/native auth-anonymous=1`, '--load=module-null-sink sink_name=room rate=48000 channels=2', '--load=module-always-sink']);
+    await waitFor(`${pa}/native`);
+    spawn(['pactl', 'set-default-sink', 'room'], { env }).exited;
+    // No local DNS in this container: the proxy must be given as an address.
+    const socksIp = /^\d+\.\d+\.\d+\.\d+$/.test(SOCKS_HOST) ? SOCKS_HOST : (await lookup(SOCKS_HOST, { family: 4 })).address;
+    const relay = await startRelay(socksIp, SOCKS_PORT);
+    if (sessions.get(room) !== s) { relay.close(); throw new Error('session stopped during start'); }  // stopped meanwhile: leave no orphan
+    s.relay = relay;
+    // No part of the browser UI is a window-drag handle: Firefox never asks the window manager to move the window,
+    // so it stays where openbox put it (maximized, full screen).
+    mkdirSync(`${dir}/profile/chrome`, { recursive: true });
+    writeFileSync(`${dir}/profile/chrome/userChrome.css`, '* { -moz-window-dragging: no-drag !important; }\n' +
+      // Downloads and history are off: their buttons and menu entries go too.
+      '.urlbarView, #extension-new-tab-notification, #extension-new-tab-notification-container, #extension-homepage-notification { display: none !important; }\n' + // App menu: only New Tab, Bookmarks, Find and Zoom are left; windows, private mode, passwords, add-ons, print, save,
+      // settings, more tools, help and quit are gone (the matching policies block them too).
+      // Browser chrome beyond tabs + address bar: Firefox View, sidebar, all-tabs list, account, extensions panel,
+      // toolbar/tab/urlbar context menus (customize, move to window, send to device...) and the library are hidden.
+      '#firefox-view-button, #sidebar-button, #sidebar-box, #sidebar-main, #alltabs-button, #fxa-toolbar-menu-button, #unified-extensions-button, ' +
+      '#library-button, #home-button, #import-button, #save-to-pocket-button, #toolbar-context-menu, #tabContextMenu, #customizationui-widget-panel, ' +
+      '#context_moveTabOptions, #context_sendTabToDevice, #context_openTabInWindow, #appMenu-bookmarks-button ~ toolbarseparator, ' +
+      '#identity-popup-more-info-footer, #identity-popup-clear-sitedata-footer, #pageActionButton, #reader-mode-button, #picture-in-picture-button, ' +
+      '#translations-button, #context-take-screenshot, #context-viewsource, #context-viewpartialsource-selection, #context-bookmarkpage, ' +
+      '#appMenu-new-window-button2, #appMenu-new-private-window-button2, #appMenu-passwords-button, #appMenu-extensions-themes-button, ' +
+      '#appMenu-print-button2, #appMenu-save-file-button2, #appMenu-settings-button, #appMenu-more-button2, #appMenu-help-button2, ' +
+      '#appMenu-quit-button2, #appMenu-history-button, #appMenu-downloads-button, #appMenu-fxa-status2, #appMenu-fxa-separator, ' +
+      '#appMenu-proton-update-banner, #appMenu-protonMainView toolbarseparator:has(+ #appMenu-print-button2), ' +
+      '#appMenu-protonMainView toolbarseparator:has(+ #appMenu-settings-button), #appMenu-protonMainView toolbarseparator:has(+ #appMenu-quit-button2), ' +
+      '#context-savepage, #context-savelink, #context-saveimage, #context-savevideo, #context-saveaudio, #context-openlinkintab + #context-openlinkinwindow, ' +
+      '#context-openlinkinwindow, #context-openlinkprivate, #context-print-selection, #context-inspect, #context-inspect-a11y, ' +
+      '#downloads-button, #history-panelmenu, #appMenu-history-button, #appMenu-downloads-button, #menu_openDownloads, #history-menu { display: none !important; }\n');
+    // The new-tab page is also the homepage. Installed by policy alone it arrives only after the first window has loaded,
+    // so a fresh profile opened on an empty page. Put it in the profile beforehand: Firefox picks it up while starting.
+    mkdirSync(`${dir}/profile/extensions`, { recursive: true });
+    copyFileSync('/opt/ow/newtab.xpi', `${dir}/profile/extensions/newtab@openparty.local.xpi`);
+    writeFileSync(`${dir}/profile/user.js`, readFileSync('/opt/ow/user.js', 'utf8')
+      .replace('__SOCKS_HOST__', '127.0.0.1').replace('__SOCKS_PORT__', String(s.relay.port)).replace('__DL__', `${dir}/dl`)
+      // Painting faster than the stream's frame rate is work nobody sees.
+      + `user_pref("layout.frame_rate", ${fps});\n`);
+    // "Pick up where you left off": the room's last session file (tabs + their back/forward pages), kept briefly in Redis
+    // by the server after an idle close, is put back into the fresh RAM profile and restored once on launch.
+    if (resume?.length) { writeFileSync(`${dir}/profile/sessionstore.jsonlz4`, resume, { mode: 0o600 }); writeFileSync(`${dir}/profile/user.js`, 'user_pref("browser.sessionstore.resume_session_once", true);\n', { flag: 'a' }); }
+    // The browser alone can be relaunched in place (same display, same RAM profile): a crash or the memory cap
+    // then keeps the room's logins and open tabs instead of tearing the whole session down.
+    s.launchFf = () => {
+      const p = spawn([FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
+        ...env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_APP_LAUNCHER: 'encriva',
+      }, stdout: 'ignore', stderr: 'ignore' });
+      s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
+      p.exited.then(() => { if (s.ff === p) browserExited(s); });
+    };
+    s.launchFf();
+    return s;
+  } catch (e) { if (sessions.get(room) === s) await stop(room); throw e; }  // never tear down a newer generation
+}
+
+async function stop(room: string) {
+  const s = sessions.get(room); if (!s) return false;
+  sessions.delete(room);
+  s.relay?.close();
+  for (const p of s.procs.reverse()) try { p.kill('SIGKILL'); } catch {}
+  // Profile, downloads, cache: all in tmpfs (RAM). Removed once every process has really exited.
+  await Promise.race([Promise.all(s.procs.map((p) => p.exited)), wait(5000)]);
+  rmSync(s.dir, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/pa-${s.display}`, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/X${s.display}`, { force: true });
+  return true;
+}
+
+const RELAUNCH_MAX = 3, RELAUNCH_WINDOW = 10 * 60_000;
+/** Firefox died (crash, or killed over the memory cap): start it again on the same profile, a few times at most. */
+function browserExited(s: Sess) {
+  if (sessions.get(s.room) !== s) return;
+  const now = Date.now(); s.relaunches = (s.relaunches ?? []).filter((t) => now - t < RELAUNCH_WINDOW);
+  if (s.relaunches.length >= RELAUNCH_MAX || !s.launchFf) { onExit(s.room, s.gen, 'browser (relaunch budget spent)'); return; }
+  s.relaunches.push(now); console.log(`[worker] browser exited in ${s.room}, relaunching on the same profile (${s.relaunches.length}/${RELAUNCH_MAX})`);
+  try { s.launchFf(); } catch { onExit(s.room, s.gen, 'browser relaunch'); }
+}
+const crashed = new Map<string, string>(); const crashedAt = new Map<string, number>();  // room → generation of the browser that died (so a late report never hits its replacement)
+function onExit(room: string, gen: string, what: string) { const s = sessions.get(room); if (!s || s.gen !== gen) return; crashed.set(room, gen); crashedAt.set(room, Date.now()); console.log(`[worker] ${what} exited in ${room}, stopping session`); stop(room); }
+
+// Resource accounting per session from /proc: RSS and CPU of each process tree. Over the memory cap = killed.
+const TICK = 100; // USER_HZ
+function treeOf(pids: number[]) {
+  const all = readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number);
+  const parent = new Map<number, number>();
+  for (const p of all) try { const st = readFileSync(`/proc/${p}/stat`, 'utf8'); parent.set(p, Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1])); } catch {}
+  const out = new Set(pids); let grew = true;
+  while (grew) { grew = false; for (const [p, pp] of parent) if (out.has(pp) && !out.has(p)) { out.add(p); grew = true; } }
+  return [...out];
+}
+setInterval(() => {
+  for (const s of sessions.values()) {
+    let ticks = 0, rss = 0;
+    for (const p of treeOf(s.procs.map((x) => x.pid))) try {
+      const f = readFileSync(`/proc/${p}/stat`, 'utf8').slice(0).split(') ')[1].split(' ');
+      ticks += Number(f[11]) + Number(f[12]);
+      // PSS, not RSS: Firefox runs many processes sharing the same libraries, and summing RSS counted those pages
+      // once per process (a ~1 GB browser looked like 1.8 GB and was killed for nothing).
+      let pss = NaN; try { pss = Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))?.[1]) * 1024; } catch {}
+      rss += Number.isFinite(pss) ? pss : Number(f[21]) * 4096;
+    } catch {}
+    const now = Date.now();
+    if (s.lastTicks !== undefined) s.cpu = Math.round(((ticks - s.lastTicks) / TICK) / ((now - s.lastAt!) / 1000) * 100);
+    s.lastTicks = ticks; s.lastAt = now; s.rss = Math.round(rss / 1048576);
+    if (s.rss > SESSION_MEM_MB) {
+      // Over the cap: kill only the browser's process tree; browserExited() brings it back with the same profile.
+      if (s.ff && s.launchFf) { console.log(`[worker] ${s.room} over memory cap (${s.rss} MB), restarting the browser`); for (const p of treeOf([s.ff.pid]).reverse()) try { process.kill(p, 'SIGKILL'); } catch {} }
+      else { console.log(`[worker] ${s.room} over memory cap (${s.rss} MB), stopping`); crashed.set(s.room, s.gen); crashedAt.set(s.room, Date.now()); stop(s.room); }
+    }
+  }
+}, 3000);
+
+function torReachable(): Promise<boolean> {
+  return new Promise((res) => {
+    const c = connect(SOCKS_PORT, SOCKS_HOST); const t = setTimeout(() => { c.destroy(); res(false); }, 2000);
+    // SOCKS5 greeting: a Tor SOCKS port answers 05 00.
+    c.on('connect', () => c.write(Buffer.from([5, 1, 0])));
+    c.on('data', (d) => { clearTimeout(t); c.destroy(); res(d[0] === 5 && d[1] === 0); });
+    c.on('error', () => { clearTimeout(t); res(false); });
+  });
+}
+
+// Link previews for chat: fetched over Tor like the browser, so neither the server's nor the viewers' IPs reach the site.
+// The image comes back inline (small, capped) for the same reason. Nothing is kept.
+async function torGet(url: string, max: number) {
+  const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--max-filesize', String(max), '--proto', '=http,https', '--proto-redir', '=http,https',
+    '--socks5-hostname', `${SOCKS_HOST}:${SOCKS_PORT}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8',
+    '-w', '\n%{content_type}', '-o', '-', url], { stdout: 'pipe', stderr: 'ignore' });
+  const buf = Buffer.from(await new Response(p.stdout).arrayBuffer()); if ((await p.exited) !== 0) return null;
+  const nl = buf.lastIndexOf(10); return { body: buf.subarray(0, nl), type: buf.subarray(nl + 1).toString().split(';')[0].trim().toLowerCase() };
+}
+// Pages can be megabytes; the head (where the meta tags live) is enough: read the first bytes, then stop.
+async function torHtml(url: string, max: number) {
+  const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--proto', '=http,https', '--proto-redir', '=http,https', '-H', 'Accept: text/html',
+    '--socks5-hostname', `${SOCKS_HOST}:${SOCKS_PORT}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8', url], { stdout: 'pipe', stderr: 'ignore' });
+  const rd = p.stdout.getReader(); const parts: Uint8Array[] = []; let n = 0;
+  try { while (n < max) { const { value, done } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (/<\/head>/i.test(Buffer.from(value).toString('latin1'))) break; } } finally { p.kill(); }
+  const html = Buffer.concat(parts).subarray(0, max).toString('utf8'); return /<(html|head|meta|title)\b/i.test(html) ? html : null;
+}
+const ent = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
+async function og(raw: string) {
+  let url: URL; try { url = new URL(raw); } catch { return { error: 'bad url' }; }
+  if (!/^https?:$/.test(url.protocol)) return { error: 'bad url' };
+  const html = await torHtml(url.href, 600_000); if (!html) return { error: 'no preview' };
+  const meta = (k: string) => { for (const m of html.matchAll(/<meta\b[^>]*>/gi)) { const t = m[0]; if (new RegExp(`(?:property|name)=["']${k}["']`, 'i').test(t)) { const c = t.match(/content=["']([^"']*)["']/i); if (c) return ent(c[1]).trim(); } } return ''; };
+  const title = (meta('og:title') || meta('twitter:title') || ent(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim()).slice(0, 200);
+  const description = (meta('og:description') || meta('twitter:description') || meta('description')).slice(0, 300);
+  const site = (meta('og:site_name') || url.hostname.replace(/^www\./, '')).slice(0, 80);
+  let image: string | undefined; const src = meta('og:image') || meta('twitter:image');
+  if (src) { try { const iu = new URL(src, url); if (/^https?:$/.test(iu.protocol)) { const im = await torGet(iu.href, 350_000); if (im && /^image\/(png|jpe?g|webp|gif)$/.test(im.type) && im.body.length) image = `data:${im.type};base64,${im.body.toString('base64')}`; } } catch {} }
+  if (!title && !description) return { error: 'no preview' };
+  return { title, description, site, image };
+}
+
+Bun.serve<TunnelData>({
+  port: 9400, hostname: '0.0.0.0',
+  websocket: tunnelSocket,
+  async fetch(req, srv) {
+    const u = new URL(req.url);
+    if (u.pathname === '/health') {
+      const tor = await torReachable();
+      return json({ ok: true, tor, max: MAX, live: sessions.size, load: os.loadavg()[0], cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
+        crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });
+    }
+    if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
+    const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
+    if (m && req.method === 'PUT') {
+      if (!(await torReachable())) return json({ error: 'tor unavailable' }, 503); // fail closed: no browser without Tor
+      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number };
+      const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
+      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
+    }
+    if (m && req.method === 'DELETE') return json({ stopped: await stop(m[1]) });
+    const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);
+    if (rs && req.method === 'GET') {  // the live session file (open tabs), read just before an idle close
+      const s = sessions.get(rs[1]); if (!s) return json({ error: 'no session' }, 404);
+      for (const f of ['sessionstore-backups/recovery.jsonlz4', 'sessionstore-backups/recovery.baklz4']) { try { return json({ data: readFileSync(`${s.dir}/profile/${f}`).toString('base64') }); } catch {} }
+      return json({ error: 'no session file' }, 404);
+    }
+    if (u.pathname === '/og' && req.method === 'GET') return json(await og(u.searchParams.get('url') || ''));
+    const nc = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/circuit$/);
+    if (nc && req.method === 'POST') { const s = sessions.get(nc[1]); if (!s?.relay) return json({ error: 'no session' }, 404); s.relay.ns = crypto.randomUUID(); return json({ ok: true }); }
+    // The room's browser goes out through its owner's computer while this socket (the backend's, from the desktop app) is open.
+    const tn = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/tunnel$/);
+    if (tn) { const s = sessions.get(tn[1]); return s?.relay ? attachTunnel(req, srv, s.relay) : json({ error: 'no session' }, 404); }
+    return json({ error: 'not found' }, 404);
+  },
+});
+// Crash reports stay listed for a minute (not drained on read): a lost health response or another prober can't swallow one; the server dedupes by room+gen.
+function drain() { const now = Date.now(); for (const [room] of crashed) { const t = crashedAt.get(room) ?? now; if (now - t > 60_000) { crashed.delete(room); crashedAt.delete(room); } } return [...crashed].map(([room, gen]) => ({ room, gen })); }
+process.on('SIGTERM', () => { for (const r of [...sessions.keys()]) stop(r); process.exit(0); });
+// A restarted worker owns no displays: X/pulse sockets left in the shared volume are dead and would make the streamer
+// (and freeDisplay) treat them as live. Remove them before serving.
+try { for (const f of readdirSync('/tmp/.X11-unix')) if (/^(X\d+|pa-\d+)$/.test(f)) rmSync(`/tmp/.X11-unix/${f}`, { recursive: true, force: true }); } catch {}
+console.log(`[worker] ready, max ${MAX} sessions`);

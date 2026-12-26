@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>open party · oda konseptleri</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&family=Instrument+Serif&family=Space+Grotesk:wght@400;500;600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{font-family:Geist,sans-serif}
+.v{display:none}.v.on{display:flex}
+.shot{background:linear-gradient(135deg,#1d3b52,#0e1a24 60%,#2a1f14);position:relative;overflow:hidden}
+.shot::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 50% at 30% 40%,rgba(79,151,200,.35),transparent 70%)}
+.shot .t{position:absolute;left:6%;bottom:10%;z-index:1;color:#fff}
+</style></head>
+<body class="bg-black">
+<!-- switcher -->
+<div class="fixed bottom-4 right-4 z-50 flex gap-1 rounded-xl bg-white p-1 text-[13px] shadow-xl" id="sw"></div>
+
+<!-- 1. Sinema salonu -->
+<section class="v h-screen flex-col bg-[#0a0a0a] text-[#ededed]" data-n="1 Sinema">
+  <header class="flex h-12 items-center gap-3 px-6 text-[13px] text-white/50"><b class="font-medium text-white">open party</b>/ Cuma film gecesi<span class="flex-1"></span>4 kişi · 60 fps</header>
+  <div class="flex flex-1 items-center justify-center px-16"><div class="shot aspect-video w-full max-w-[1180px] rounded-sm shadow-[0_40px_120px_-20px_rgba(79,151,200,.35)]"><div class="t text-3xl" style="font-family:'Instrument Serif'">Dune: Part Two</div></div></div>
+  <div class="flex h-20 items-center justify-center gap-6 text-[13px] text-white/50">
+    <div class="flex -space-x-2"><i class="size-8 rounded-full bg-amber-300 ring-2 ring-[#4F97C8]"></i><i class="size-8 rounded-full bg-rose-300 ring-2 ring-black"></i><i class="size-8 rounded-full bg-emerald-300 ring-2 ring-black"></i></div>
+    <span>Ayşe kullanıyor</span><button class="rounded-full bg-white px-4 py-2 text-black">Kontrol iste</button><span>Sohbet ↗</span>
+  </div>
+</section>
+
+<!-- 2. Kanepe (sıcak, yuvarlak) -->
+<section class="v h-screen gap-4 bg-[#f3ede4] p-4 text-[#2a2420]" style="font-family:'DM Sans'" data-n="2 Kanepe">
+  <div class="flex flex-1 flex-col gap-4">
+    <header class="flex items-center gap-3 rounded-2xl bg-white px-5 py-3"><b>open party</b><span class="text-[#8a7f72]">Cuma film gecesi</span><span class="flex-1"></span><button class="rounded-full bg-[#4F97C8] px-4 py-1.5 text-sm text-white">Davet et</button></header>
+    <div class="shot flex-1 rounded-3xl"><div class="t text-2xl font-medium">youtube.com</div></div>
+    <div class="flex items-center gap-3 rounded-2xl bg-white px-4 py-3"><i class="size-9 rounded-full bg-amber-300 ring-[3px] ring-[#4F97C8]"></i><i class="size-9 rounded-full bg-rose-300"></i><i class="size-9 rounded-full bg-emerald-300"></i><span class="text-sm text-[#8a7f72]">Ayşe kullanıyor</span><span class="flex-1"></span><button class="rounded-full bg-[#2a2420] px-4 py-2 text-sm text-white">Kontrol iste</button></div>
+  </div>
+  <aside class="flex w-80 flex-col rounded-3xl bg-white p-5"><b>Sohbet</b><div class="mt-4 space-y-3 text-sm"><p><b>Ayşe</b> bu sahne efsane</p><p><b>Mert</b> sesi biraz aç</p><p class="ml-auto w-fit rounded-2xl bg-[#4F97C8] px-3 py-2 text-white">tamam açtım</p></div><span class="flex-1"></span><div class="rounded-full bg-[#f3ede4] px-4 py-2.5 text-sm text-[#8a7f72]">Mesaj yaz</div></aside>
+</section>
+
+<!-- 3. Terminal / teknik -->
+<section class="v h-screen flex-col bg-[#07080d] font-mono text-[12px] text-[#a3a9b8]" data-n="3 Konsol">
+  <header class="flex h-9 items-center gap-4 border-b border-white/10 px-4"><span class="text-[#4F97C8]">●</span>open-party://cuma-film-gecesi<span class="flex-1"></span>tor:ok · webrtc · 60fps · 24ms · 4 peers</header>
+  <div class="flex flex-1">
+    <div class="flex flex-1 flex-col"><div class="shot m-3 flex-1 rounded"><div class="t">[stream 1920×1080]</div></div>
+      <div class="flex h-10 items-center gap-4 border-t border-white/10 px-4"><span class="text-white">▸ ayşe</span>has control<span class="flex-1"></span><kbd class="rounded border border-white/20 px-1.5">C</kbd> kontrol iste<kbd class="rounded border border-white/20 px-1.5">M</kbd> ses<kbd class="rounded border border-white/20 px-1.5">F</kbd> tam ekran</div></div>
+    <aside class="w-72 border-l border-white/10 p-4 leading-6"><div class="text-white/40">// chat</div><div><span class="text-amber-300">ayşe</span> bu sahne efsane</div><div><span class="text-rose-300">mert</span> sesi aç</div><div><span class="text-[#4F97C8]">sen</span> tamam</div></aside>
+  </div>
+</section>
+
+<!-- 4. Ada (yüzen kontroller) -->
+<section class="v h-screen items-center justify-center bg-[#111] p-6" data-n="4 Ada">
+  <div class="shot relative h-full w-full rounded-2xl"><div class="t text-2xl font-medium">netflix.com</div>
+    <div class="absolute left-1/2 top-4 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/70 px-4 py-2 text-[13px] text-white backdrop-blur"><b>Cuma film gecesi</b><span class="text-white/50">4 kişi</span></div>
+    <div class="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 p-1.5 pl-2 text-[13px] text-white backdrop-blur"><i class="size-8 rounded-full bg-amber-300 ring-2 ring-[#4F97C8]"></i><i class="size-8 rounded-full bg-rose-300"></i><i class="size-8 rounded-full bg-emerald-300"></i><span class="mx-2 h-5 w-px bg-white/20"></span><button class="rounded-full bg-white px-4 py-2 text-black">Kontrol iste</button><button class="rounded-full px-3 py-2 hover:bg-white/10">Sohbet</button><button class="rounded-full px-3 py-2">⋯</button></div>
+    <div class="absolute bottom-24 right-5 z-10 w-64 space-y-2 text-[13px] text-white"><p class="w-fit rounded-xl bg-black/60 px-3 py-1.5"><b>Ayşe</b> bu sahne efsane</p><p class="w-fit rounded-xl bg-black/60 px-3 py-1.5"><b>Mert</b> sesi aç</p></div>
+  </div>
+</section>
+
+<!-- 5. Editoryal (açık, serif) -->
+<section class="v h-screen flex-col bg-[#fafaf7] px-10 py-8 text-[#171717]" data-n="5 Editoryal">
+  <div class="flex items-end gap-6 border-b border-black/10 pb-5"><h1 class="text-5xl" style="font-family:'Instrument Serif'">Cuma film gecesi</h1><span class="mb-2 text-sm text-black/50">4 kişi izliyor · Özel</span><span class="flex-1"></span><button class="mb-2 rounded-lg bg-black px-4 py-2 text-sm text-white">Davet et</button></div>
+  <div class="mt-6 flex flex-1 gap-8"><div class="flex flex-1 flex-col"><div class="shot flex-1 rounded-lg"></div><div class="mt-3 flex gap-6 text-sm text-black/60"><span><b class="text-black">Ayşe</b> kullanıyor</span><span>Kontrol iste</span><span>Ses</span><span>Tam ekran</span></div></div>
+  <aside class="w-72 text-sm leading-7"><div class="text-xs text-black/40">Sohbet</div><p><b>Ayşe</b> — bu sahne efsane</p><p><b>Mert</b> — sesi biraz aç</p></aside></div>
+</section>
+
+<!-- 6. Arcade (oyunlu, kalın) -->
+<section class="v h-screen gap-3 bg-[#4F97C8] p-3 text-black" style="font-family:'Space Grotesk'" data-n="6 Arcade">
+  <div class="flex flex-1 flex-col gap-3">
+    <header class="flex items-center gap-3 rounded-xl border-2 border-black bg-white px-4 py-2 shadow-[4px_4px_0_#000]"><b class="text-lg">open party</b><span class="flex-1"></span><span class="rounded-md border-2 border-black bg-yellow-300 px-2 font-medium">CANLI · 4</span></header>
+    <div class="shot flex-1 rounded-xl border-2 border-black shadow-[6px_6px_0_#000]"></div>
+    <div class="flex items-center gap-3 rounded-xl border-2 border-black bg-white px-4 py-2 shadow-[4px_4px_0_#000]"><i class="size-9 rounded-lg border-2 border-black bg-amber-300"></i><i class="size-9 rounded-lg border-2 border-black bg-rose-300"></i><span class="flex-1"></span><button class="rounded-lg border-2 border-black bg-yellow-300 px-4 py-2 font-medium shadow-[3px_3px_0_#000]">Kontrol iste</button></div>
+  </div>
+  <aside class="w-80 rounded-xl border-2 border-black bg-white p-4 shadow-[6px_6px_0_#000]"><b class="text-lg">Sohbet</b><p class="mt-3"><b>Ayşe:</b> bu sahne efsane</p><p><b>Mert:</b> sesi aç</p></aside>
+</section>
+
+<!-- 7. Lounge (koyu lacivert, yumuşak) -->
+<section class="v h-screen bg-[#0d1620] text-[#dbe6ef]" data-n="7 Lounge">
+  <nav class="flex w-16 flex-col items-center gap-3 border-r border-white/5 py-4"><i class="size-9 rounded-xl bg-[#4F97C8]"></i><i class="size-9 rounded-full bg-amber-300 ring-2 ring-[#4F97C8] ring-offset-2 ring-offset-[#0d1620]"></i><i class="size-9 rounded-full bg-rose-300"></i><i class="size-9 rounded-full bg-emerald-300"></i></nav>
+  <div class="flex flex-1 flex-col p-5"><div class="mb-4 flex items-center"><b class="text-lg font-medium">Cuma film gecesi</b><span class="flex-1"></span><button class="rounded-lg bg-[#4F97C8] px-4 py-2 text-sm text-white">Kontrol iste</button></div><div class="shot flex-1 rounded-2xl"></div></div>
+  <aside class="flex w-80 flex-col bg-[#111d29] p-5 text-sm"><b>Sohbet</b><div class="mt-4 space-y-3"><p class="rounded-xl bg-white/5 p-3"><b>Ayşe</b><br>bu sahne efsane</p><p class="rounded-xl bg-white/5 p-3"><b>Mert</b><br>sesi biraz aç</p></div></aside>
+</section>
+
+<!-- 8. Tiyatro modu (sohbet alta) -->
+<section class="v h-screen flex-col bg-[#000] text-white" data-n="8 Tiyatro">
+  <div class="shot h-[72vh] w-full"><div class="t text-2xl">twitch.tv</div></div>
+  <div class="flex flex-1 gap-6 bg-[#101012] px-8 py-5">
+    <div class="w-80"><div class="text-xl font-medium">Cuma film gecesi</div><div class="mt-1 text-sm text-white/50">Ayşe kullanıyor · 4 kişi</div><div class="mt-4 flex gap-2"><button class="rounded-lg bg-white px-4 py-2 text-sm text-black">Kontrol iste</button><button class="rounded-lg bg-white/10 px-4 py-2 text-sm">Davet et</button></div></div>
+    <div class="flex-1 space-y-1.5 border-l border-white/10 pl-6 text-sm"><p><b class="text-amber-300">Ayşe</b> bu sahne efsane</p><p><b class="text-rose-300">Mert</b> sesi biraz aç</p><p><b class="text-[#4F97C8]">Sen</b> tamam</p></div>
+  </div>
+</section>
+
+<!-- 9. Yayın platformu tarzı: tam ekran yayın, alttan kararan bilgi, altta "sırada" satırı -->
+<section class="v min-h-screen flex-col bg-[#141414] text-white" data-n="9 Akış">
+  <div class="shot relative h-[78vh] w-full">
+    <header class="absolute inset-x-0 top-0 z-10 flex items-center gap-6 bg-gradient-to-b from-black/80 to-transparent px-12 py-5 text-sm"><b class="text-xl font-semibold tracking-tight text-[#4F97C8]">open party</b><span class="text-white">Oda</span><span class="text-white/60">Sıra</span><span class="text-white/60">Kişiler</span><span class="flex-1"></span><span class="text-white/60">Davet et</span><i class="size-8 rounded bg-amber-300"></i></header>
+    <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#141414] via-[#141414]/70 to-transparent px-12 pb-10 pt-40">
+      <div class="text-sm text-white/60">CANLI · 4 kişi izliyor</div>
+      <h1 class="mt-2 text-6xl font-semibold tracking-tight">Cuma film gecesi</h1>
+      <p class="mt-3 max-w-lg text-white/70">Ayşe kumandayı tutuyor. youtube.com açık, herkes aynı anda izliyor.</p>
+      <div class="mt-6 flex items-center gap-3"><button class="flex items-center gap-2 rounded bg-white px-6 py-2.5 font-medium text-black">▶ Kontrol iste</button><button class="rounded bg-white/20 px-6 py-2.5 font-medium backdrop-blur">Sohbet</button>
+        <span class="ml-4 flex -space-x-2"><i class="size-9 rounded border-2 border-[#4F97C8] bg-amber-300"></i><i class="size-9 rounded border-2 border-[#141414] bg-rose-300"></i><i class="size-9 rounded border-2 border-[#141414] bg-emerald-300"></i></span></div>
+    </div>
+  </div>
+  <div class="px-12 pb-10"><div class="mb-3 text-lg font-medium">Sırada</div>
+    <div class="flex gap-2"><div class="shot aspect-video w-64 rounded"><div class="t text-sm">Interstellar fragman</div></div><div class="shot aspect-video w-64 rounded opacity-80"><div class="t text-sm">Lo-fi radyo</div></div><div class="shot aspect-video w-64 rounded opacity-60"><div class="t text-sm">Maç özeti</div></div><div class="grid aspect-video w-64 place-items-center rounded border border-dashed border-white/20 text-white/50">+ Bağlantı ekle</div></div></div>
+</section>
+
+<script>
+const vs=[...document.querySelectorAll('.v')],sw=document.getElementById('sw');
+const go=i=>{vs.forEach((v,j)=>v.classList.toggle('on',i===j));[...sw.children].forEach((b,j)=>b.className=j===i?'rounded-lg bg-black px-3 py-1.5 text-white':'rounded-lg px-3 py-1.5');localStorage.v=i};
+vs.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.dataset.n;b.onclick=()=>go(i);sw.append(b)});
+go(+localStorage.v||0);
+</script>
+</body></html>

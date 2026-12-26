@@ -1,0 +1,56 @@
+---
+import { Icon } from 'astro-icon/components';
+import Base from '../../layouts/Base.astro';
+import Watch from '../../components/features/Watch.astro';
+import Drive from '../../components/features/Drive.astro';
+import Decide from '../../components/features/Decide.astro';
+import Talk from '../../components/features/Talk.astro';
+import Door from '../../components/features/Door.astro';
+import Critter from '../../components/Critter.astro';
+import { CATS } from '../../data/cats';
+import { t } from '../../lib/i18n';
+
+export const getStaticPaths = () => CATS.map((c) => ({ params: { cat: c.id } }));
+const at = CATS.findIndex((c) => c.id === Astro.params.cat);
+const cat = CATS[at];
+const next = CATS[(at + 1) % CATS.length];
+const Scene = { watch: Watch, drive: Drive, decide: Decide, talk: Talk, door: Door }[cat.id];
+const [title, text] = t.catPage[cat.key];
+---
+<Base title={`${t.cats[cat.key]} — open party`} description={text} path={`/features/${cat.id}`} tint={cat.field}>
+  <section class="page-top">
+    <div class="wrap head">
+      <div class="copy">
+        <h1 class="page-h1" data-words>{title}</h1>
+        <p class="lead">{text}</p>
+        <a class="btn btn-main btn-lg" href="/register">{t.hero.cta}</a>
+      </div>
+      <span class="who" data-hop aria-hidden="true"><span data-peek="0.25"><Critter id={cat.who} /></span></span>
+    </div>
+  </section>
+
+  <Scene />
+
+  <a class="next" href={`/features/${next.id}`} style={`background: var(--${next.field})`} data-hop>
+    <span class="wrap next-in">
+      <span class="next-t">{t.cats[next.key]}<Icon name="ph:arrow-right-bold" /></span>
+      <span class="next-who" aria-hidden="true"><span data-peek="0"><Critter id={next.who} /></span></span>
+    </span>
+  </a>
+</Base>
+
+<style>
+  .page-top { padding-bottom: 0; }
+  .head { display: flex; align-items: end; justify-content: space-between; gap: 32px; }
+  .copy { padding-bottom: clamp(36px, 5vw, 72px); max-width: 780px; }
+  .lead { color: var(--ink); margin-bottom: 26px; }
+  .who { flex: none; width: clamp(120px, 27vw, 360px); overflow: clip; padding-top: 40px; } .who > span { display: block; }
+  .next { display: block; }
+  .next-in { display: flex; align-items: end; justify-content: space-between; }
+  .next-t { display: flex; align-items: center; gap: 0.25em; padding: clamp(40px, 6vw, 84px) 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(46px, 9vw, 136px); line-height: 1; letter-spacing: -0.035em; }
+  .next-t svg { width: 0.62em; height: 0.62em; transition: transform 0.5s var(--spring); } .next:hover .next-t svg { transform: translateX(0.2em); }
+  .next-who { width: clamp(90px, 16vw, 220px); overflow: clip; padding-top: 30px; } .next-who > span { display: block; }
+  @media (max-width: 700px) {
+    .head { flex-direction: column; align-items: stretch; gap: 0; } .copy { padding-bottom: 0; } .who { align-self: flex-end; width: 44%; }
+  }
+</style>

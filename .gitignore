@@ -1,0 +1,27 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/
+
+# dependencies and build output
+node_modules/
+dist/
+target/
+.next/
+.astro/
+*.tsbuildinfo
+__pycache__/
+
+# logs and leftovers
+*.log
+.DS_Store
+Thumbs.db
+nul
+
+# the code graph: the graph itself is kept, its cache is not
+graphify-out/cache/
+graphify-out/graph.html
+graphify-out/.graphify_*

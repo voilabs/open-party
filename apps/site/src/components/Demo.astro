@@ -1,0 +1,103 @@
+---
+// The small working pieces of a room, shown on the home page and on the feature pages. scripts/demos.ts brings them to life.
+import { getImage } from 'astro:assets';
+import { Icon } from 'astro-icon/components';
+import Critter from './Critter.astro';
+import appRoom from '../assets/app-room.jpg';
+import { t } from '../lib/i18n';
+
+interface Props { kind: 'drive' | 'queue' | 'point' | 'chat' | 'door' | 'locks' }
+const { kind } = Astro.props;
+const crew = [
+  { id: 1, name: 'Mira' },
+  { id: 3, name: t.demo.you },
+  { id: 4, name: 'Sam' },
+  { id: 2, name: 'Jonas' },
+] as const;
+const chat = [
+  { id: 2, who: 'Jonas', text: t.hero.chat[0][1] },
+  { id: 3, who: t.demo.you, text: t.hero.chat[1][1], me: true },
+  { id: 1, who: 'Mira', text: t.hero.chat[2][1] },
+] as const;
+const still = await getImage({ src: appRoom, format: 'webp' });
+---
+{kind === 'drive' && (
+  <div class="demo" data-drive data-other={t.hero.driver} data-mine={t.demo.youDrive} data-ask={t.hero.ask} data-got={t.hero.s1}>
+          <p class="drive-state" data-drive-state aria-live="off">{t.hero.driver}</p>
+          <div class="seats" aria-hidden="true">
+            <span class="ring" data-ring><svg viewBox="0 0 24 24"><path d="M4 2.5 20 11l-7 2.2L9.6 20z" fill="#1b2430" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" /></svg></span>
+            {crew.map((c) => <span class="seat" data-seat={c.id === 3 ? 'you' : c.id}><span class="face" data-face={c.id}><Critter id={c.id} /></span>{c.name}</span>)}
+          </div>
+          <button type="button" class="btn btn-main" data-drive-btn aria-pressed="false">{t.hero.ask}</button>
+        </div>
+)}
+{kind === 'queue' && (
+  <ul class="demo queue" data-queue>
+          {t.big.queue[3].map(([name, votes]) => (
+            <li data-row><span>{name}</span>
+              <button type="button" data-vote aria-pressed="false" aria-label={`+1: ${name}`}><Icon name="ph:caret-up-fill" /><b data-votes>{votes}</b></button></li>
+          ))}
+        </ul>
+)}
+{kind === 'point' && (
+  <div class="demo point" data-point data-ping data-you={t.demo.you} style={`background-image:url(${still.src})`}></div>
+)}
+{kind === 'chat' && (
+  <div class="demo chat" data-chat>
+          <p class="pin" data-line>{t.big.chat[3][0]}</p>
+          {chat.map((m) => (
+            <div class:list={['line', 'me' in m && 'me']} data-line><span class="face" data-face={m.id}><Critter id={m.id} /></span><p><b>{m.who}</b>{m.text}</p></div>
+          ))}
+        </div>
+)}
+{kind === 'door' && (
+  <div class="door-scene" data-door aria-hidden="true">
+          <span data-inside><Critter id={1} /></span><span data-inside><Critter id={4} /></span><span data-inside><Critter id={2} /></span>
+          <span class="stranger" data-stranger><Critter id={5} /></span>
+        </div>
+)}
+{kind === 'locks' && (
+  <ul class="locks">
+          {t.lock.chips.map((c, i) => <li>{i === 3 ? <button type="button" data-kick>{c}</button> : c}</li>)}
+        </ul>
+)}
+
+<script>import '../scripts/demos';</script>
+
+<style>
+  .face { display: block; border-radius: 50%; overflow: hidden; background: var(--rose); }
+  .face[data-face="1"] { background: #9fcbe8; } .face[data-face="3"] { background: #fff1c9; } .face[data-face="4"] { background: #d7f7e2; }
+
+  .drive-state { margin: 0 0 26px; font-family: var(--font-display); font-weight: 600; font-size: clamp(22px, 2.4vw, 32px); }
+  .seats { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 18px); margin-bottom: 30px; }
+  .seat { font-weight: 600; font-size: 15px; text-align: center; }
+  .seat .face { margin-bottom: 10px; aspect-ratio: 1; display: grid; align-items: end; }
+  .ring { position: absolute; z-index: 1; left: 0; top: 0; width: calc((100% - 3 * clamp(8px, 1.4vw, 18px)) / 4); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 5px var(--ink); pointer-events: none; }
+  .ring svg { position: absolute; right: -14%; bottom: -14%; width: 44%; }
+
+  .queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .queue li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 12px 26px; border-radius: 999px; background: #fff; font-family: var(--font-display); font-weight: 600; font-size: clamp(18px, 2vw, 27px); letter-spacing: -0.01em; line-height: 1.1; }
+  .queue li:first-child { background: var(--ink); color: #fff; }
+  .queue button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 88px; height: 56px; border-radius: 999px; background: var(--sun); color: var(--ink); flex: none; transition: transform 0.45s var(--spring), background-color 0.2s; }
+  .queue button:hover { transform: scale(1.07); } .queue button:active { transform: scale(0.9); }
+  .queue button[aria-pressed="true"] { background: #4ade80; }
+  .queue button svg { width: 18px; height: 18px; } .queue b { display: inline-block; min-width: 1ch; font-variant-numeric: tabular-nums; }
+
+  .point { position: relative; aspect-ratio: 1.18; max-height: 100%; width: 100%; border-radius: 28px; overflow: hidden; cursor: crosshair; background-size: 230% auto; background-position: 57% 26%; }
+
+  .chat { display: grid; gap: 14px; justify-items: start; }
+  .pin { margin: 0; justify-self: stretch; padding: 14px 22px; border-radius: 20px; background: var(--ink); color: #fff; font-weight: 600; font-size: 17px; }
+  .line { display: flex; align-items: end; gap: 10px; max-width: 92%; }
+  .line .face { width: 60px; height: 60px; flex: none; display: grid; align-items: end; background: #fff; }
+  .line p { margin: 0; padding: 12px 20px 14px; border-radius: 24px 24px 24px 6px; background: #fff; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.35; }
+  .line b { display: block; font-size: 14px; color: var(--ink-2); }
+  .line.me { justify-self: end; flex-direction: row-reverse; } .line.me p { border-radius: 24px 24px 6px; background: var(--sun); }
+
+  .door-scene { display: flex; align-items: flex-end; height: 230px; margin-bottom: 30px; overflow: clip; border-bottom: 5px solid var(--ink); }
+  .door-scene span { width: 21%; max-width: 142px; } .door-scene .stranger { margin-left: auto; }
+  .locks { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; font-weight: 600; font-size: 16px; }
+  .locks button { min-height: 44px; padding: 0 20px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 600; transition: transform 0.45s var(--spring), opacity 0.2s; }
+  .locks button:hover { transform: scale(1.05) rotate(-2deg); } .locks button:disabled { opacity: 0.5; }
+
+  @media (max-width: 640px) { .door-scene { height: 130px; } }
+</style>

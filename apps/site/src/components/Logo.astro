@@ -1,0 +1,10 @@
+---
+// The logo, traced from the original artwork: two birds looking at the same thing, and the "open party" lettering.
+// The left bird and the letters take the text colour; the right bird is always the brand blue.
+interface Props { mark?: boolean; class?: string }
+const { mark, class: cls } = Astro.props;
+import { BIRD_LEFT as L, BIRD_RIGHT as R, WORDMARK as W } from '../lib/birds';
+---
+{mark
+  ? <svg viewBox="46 22 575 356" class={cls} aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d={L} /><path fill="#4F97C8" d={R} /><circle cx="444.8" cy="197.6" r="25.3" fill="#fff" /></svg>
+  : <svg viewBox="108 156 1810 333" class={cls} role="img" aria-label="open party"><g transform="translate(67.8 137) scale(.9227)"><path fill="currentColor" fill-rule="evenodd" d={L} /><path fill="#4F97C8" d={R} /><circle cx="444.8" cy="197.6" r="25.3" fill="#fff" /></g><path transform="translate(629.7 120.5) scale(.66)" fill="currentColor" fill-rule="evenodd" d={W} /></svg>}
