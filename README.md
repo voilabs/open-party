@@ -1,4 +1,4 @@
-# Encriva Cloud
+# Open Party
 
 Kendi sunucunuzda çalışan, birlikte kullanılan bir uzak tarayıcı. Her oda sunucuda Tor ağına bağlı kendi Firefox ESR'sini açar; odadaki
 herkes aynı ekranı canlı izler, sohbet eder ve izin verilenler tarayıcıyı sırayla kullanır.
@@ -96,4 +96,3 @@ bun scripts/smoke.ts https://cloud.example.com
 
 AGPL-3.0. Ayrıntılar: [LICENSE](LICENSE). Değiştirilmiş bir sürümü ağ üzerinden sunuyorsanız kaynak kodunu kullanıcılarınıza
 açmanız gerekir.
-# open-party
