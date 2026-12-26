@@ -1,5 +1,5 @@
 // The site's server. Pages that never change are HTML built ahead of time and kept in memory; the ones with live data
-// (pricing, privacy, terms) are rendered here on each request, so the browser asks the API for nothing and search
+// (download, pricing, privacy, terms) are rendered here on each request, so the browser asks the API for nothing and search
 // engines read the real prices. There is one build per language (tools/build.sh); every page has one address, and
 // the language comes from ?lang= (the address search engines get), the OPENPARTY_LOCALE cookie, or the browser.
 import { createServer } from 'node:http';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ORIGIN = (process.env.SITE_URL || 'http://openparty.localhost:8080').trim().replace(/\/$/, '');
 const LANGS = ['en', 'tr'];
-const LIVE = ['/pricing', '/privacy', '/terms'];
+const LIVE = ['/download', '/pricing', '/privacy', '/terms'];
 const MOVED = { '/faq': '/how-it-works', '/gizlilik': '/privacy', '/kosullar': '/terms' };
 const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.ico': 'image/x-icon' };

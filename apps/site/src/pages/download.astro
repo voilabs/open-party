@@ -1,0 +1,173 @@
+---
+// One screen that turns into a computer, a browser or a phone. The files come from the newest release (lib/api.ts), so this
+// page is rendered on each request (and its picture is a plain file: resizing on request is not in the server's bundle). Without scripts all three texts are simply there, one under the other.
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import Logo from '../components/Logo.astro';
+import appRoom from '../assets/app-room.jpg';
+import { t } from '../lib/i18n';
+import { release } from '../lib/api';
+export const prerender = false;
+const d = t.downloadPage, r = await release();
+const systems = (['windows', 'macos', 'linux'] as const).map((id) => ({ id, name: d.list[id][0], for: d.list[id][1], how: d.list[id][2], file: r?.[id] }));
+const ready = systems.filter((s) => s.file);
+const icon = { windows: 'ph:windows-logo-fill', macos: 'ph:apple-logo-fill', linux: 'ph:linux-logo-fill' };
+const places = ['pc', 'web', 'phone'] as const;
+const crew = [3, 1, 4, 2] as const;
+---
+<Base title={`${t.nav.download} — open party`} description={d.meta} path="/download" tint="lilac"
+  schema={{ '@type': 'SoftwareApplication', name: 'open party', applicationCategory: 'EntertainmentApplication', operatingSystem: 'Windows, macOS, Linux, Web', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }}>
+  <section class="page-top top" data-places data-at="pc">
+    <div class="wrap grid">
+      <div class="say">
+        <h1 class="h2 ask" data-words>{d.title}</h1>
+        <div class="tabs" role="tablist" aria-label={d.title} hidden>
+          <i class="thumb" aria-hidden="true"></i>
+          {places.map((p, i) => <button type="button" role="tab" id={`tab-${p}`} aria-controls={p} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} data-place={p}>{d.tabs[p]}</button>)}
+        </div>
+        <div class="panes">
+          <div class="pane" id="pc" role="tabpanel" aria-labelledby="tab-pc">
+            <h2>{d.pc[0]}</h2><p>{d.pc[1]}</p>
+            {ready.length ? <div class="go">
+              {ready.map((s, i) => <a class="btn btn-main btn-lg" href={s.file!.url} data-get={s.id} data-first={i === 0 ? '' : undefined}><Icon name={icon[s.id]} />{d.get.replace('{0}', s.name)}</a>)}
+              <a class="more" href="#systems">{d.others}<Icon name="ph:arrow-down-bold" /></a>
+            </div> : <Fragment><p class="soon">{d.soon}</p><div class="go"><a class="btn btn-main btn-lg" href="/login">{d.open}</a></div></Fragment>}
+          </div>
+          <div class="pane" id="web" role="tabpanel" aria-labelledby="tab-web">
+            <h2>{d.web[0]}</h2><p>{d.web[1]}</p>
+            <div class="go"><a class="btn btn-main btn-lg" href="/login">{d.open}</a></div>
+          </div>
+          <div class="pane" id="phone" role="tabpanel" aria-labelledby="tab-phone">
+            <h2>{d.phone[0]}</h2><p>{d.phone[1]}</p>
+            <div class="go"><a class="btn btn-main btn-lg" href="/login">{d.open}</a></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="device" data-device>
+          <div class="lip" aria-hidden="true">
+            <span class="on-pc"><Logo /><b><Icon name="ph:minus-bold" /><Icon name="ph:square-bold" /><Icon name="ph:x-bold" /></b></span>
+            <span class="on-web"><Icon name="ph:lock-simple-fill" />app.openparty.me</span>
+          </div>
+          <div class="glass" aria-hidden="true">
+            <div class="film"><img src={appRoom.src} width={appRoom.width} height={appRoom.height} alt="" /></div>
+            <svg class="moon" viewBox="0 0 60 60"><path d="M38 6A25 25 0 1 0 54 40 21 21 0 0 1 38 6Z" fill="#ffe08a" /></svg>
+            <div class="sofa">{crew.map((id) => <span class="seat"><span><Critter id={id} /></span></span>)}</div>
+            <span class="parcel" data-parcel><svg viewBox="0 0 100 92"><path d="M6 22H94V80Q94 90 84 90H16Q6 90 6 80Z" fill="#fbbf24" /><path d="M0 12Q0 4 8 4H92Q100 4 100 12V26H0Z" fill="#ffe08a" /><path d="M42 4H58V46L50 40L42 46Z" fill="#f472b6" /></svg></span>
+          </div>
+          <button type="button" class="sleeper" data-sleeper aria-label={d.poke} data-lines={JSON.stringify(d.sleepy)}>
+            <b data-line aria-live="polite">z z z</b>
+            <span class="nap"><Critter id={5} /><svg class="lids-shut" viewBox="8 6 112 118" aria-hidden="true"><path d="M43 72q6 5 12 0M73 72q6 5 12 0" fill="none" stroke="#1b2430" stroke-width="2.8" stroke-linecap="round" /></svg></span>
+          </button>
+          <i class="stand" aria-hidden="true"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec systems" id="systems">
+    <div class="wrap">
+      <h2 class="h2" data-words>{d.systems}</h2>
+      <p class="lead">{d.why}{r && ready.length > 0 && ` ${d.version.replace('{0}', r.version)}.`}</p>
+      <ul data-stagger>
+        {systems.map((s, i) => (
+          <li data-row={s.id} style={`--field: var(--${['sky', 'rose', 'leaf'][i]})`}>
+            <h3>{s.name}</h3>
+            <div><p>{s.how}</p><small>{s.for}</small></div>
+            {s.file
+              ? <a class="btn btn-line" href={s.file.url} data-get={s.id} aria-label={d.get.replace('{0}', s.name)}><Icon name="ph:download-simple-bold" />{d.size.replace('{0}', s.file.mb)}</a>
+              : <span class="wait">{d.wait}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="own">
+    <div class="wrap own-in">
+      <div><h2 class="h2" data-words>{d.own[0]}</h2><p class="lead">{d.own[1]}</p><a class="btn btn-main btn-lg" href="/developers">{d.own[2]}</a></div>
+      <span class="peek" aria-hidden="true" data-hop><span data-peek="0.2"><Critter id={4} /></span></span>
+    </div>
+  </section>
+</Base>
+
+<script>import '../scripts/places';</script>
+
+<style>
+  .top { transition: background-color 0.7s; padding-bottom: 0; }
+  .top[data-at="web"] { background: var(--sky); } .top[data-at="phone"] { background: var(--rose); }
+  .grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 80px); align-items: end; }
+  .say { padding-bottom: clamp(44px, 6vw, 92px); }
+  .ask { font-size: clamp(42px, 5.8vw, 84px); line-height: 0.96; }
+  .tabs { position: relative; display: inline-flex; margin-top: clamp(26px, 3vw, 42px); padding: 5px; border-radius: 999px; background: #fff; }
+  .tabs[hidden] { display: none; }
+  .tabs button { position: relative; height: 46px; padding: 0 clamp(15px, 1.6vw, 24px); border-radius: 999px; font-family: var(--font-display); font-weight: 600; font-size: clamp(16px, 1.35vw, 19px); transition: color 0.25s; }
+  .tabs button[aria-selected="true"] { color: #fff; }
+  .thumb { position: absolute; left: 0; top: 5px; height: 46px; width: 0; border-radius: 999px; background: var(--ink); transition: transform 0.5s var(--spring), width 0.5s var(--spring); }
+  .panes { display: grid; gap: 36px; margin-top: 26px; }
+  :global(.anim) .panes { visibility: hidden; }
+  .js .pane { grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateY(16px); }
+  .top:not(.live) :is(.thumb, .device, .pane) { transition: none; }
+  .live .pane { transition: opacity 0.3s, transform 0.5s var(--spring), visibility 0s 0.3s; }
+  .js .pane.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0.08s, 0.08s, 0s; }
+  .pane h2 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 2.4vw, 36px); line-height: 1.05; letter-spacing: -0.02em; }
+  .pane p { margin: 10px 0 0; max-width: 42ch; font-size: clamp(16.5px, 1.35vw, 19px); line-height: 1.5; }
+  .pane .soon { font-weight: 600; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: 26px; }
+  .go .btn svg { width: 21px; height: 21px; }
+  .js [data-get].btn-lg:not(.mine) { display: none; }
+
+  /* The screen: one element whose shape changes. */
+  .stage { height: clamp(380px, 42vw, 600px); display: flex; justify-content: center; align-items: flex-end; }
+  .device { --edge: 12px; position: relative; display: flex; flex-direction: column; width: 100%; height: 78%; margin-bottom: 11%; padding: var(--edge); border-radius: 34px; background: var(--ink); transition: width 0.75s var(--spring), height 0.75s var(--spring), margin 0.75s var(--spring), border-radius 0.6s, background-color 0.5s, padding 0.5s; }
+  [data-at="web"] .device { --edge: 9px; height: 84%; margin-bottom: 7%; background: #fff; }
+  [data-at="phone"] .device { --edge: 11px; width: clamp(196px, 21vw, 292px); height: 97%; margin-bottom: -4%; border-radius: 50px; }
+  .lip { position: relative; flex: none; height: 38px; margin: calc(var(--edge) * -0.4) 0 calc(var(--edge) * 0.5); transition: height 0.5s, opacity 0.3s; }
+  [data-at="phone"] .lip { height: 6px; opacity: 0; }
+  .lip > span { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; opacity: 0; transition: opacity 0.3s; white-space: nowrap; overflow: hidden; }
+  [data-at="pc"] .on-pc, [data-at="web"] .on-web { opacity: 1; }
+  .on-pc { justify-content: space-between; color: #fff; } .on-pc > :global(svg) { height: 19px; width: auto; }
+  .on-pc b { display: flex; gap: 17px; } .on-pc b :global(svg) { width: 13px; height: 13px; }
+  .lip .on-web { inset: 3px 16%; justify-content: center; border-radius: 999px; background: var(--sky); font-weight: 600; font-size: 14.5px; } .on-web :global(svg) { width: 14px; height: 14px; }
+  .glass { position: relative; flex: 1; border-radius: 24px; background: #2b3a63; overflow: hidden; transition: border-radius 0.6s; }
+  [data-at="phone"] .glass { border-radius: 40px; }
+  .film { position: absolute; inset: 0; transition: opacity 0.45s, transform 0.75s var(--ease); }
+  .film img { position: absolute; max-width: none; width: 164%; height: auto; left: -21%; top: -13%; }
+  [data-at="phone"] .film { opacity: 0; transform: scale(1.15); }
+  .moon { position: absolute; width: 30%; right: 16%; top: 12%; opacity: 0; transform: translateY(40px) rotate(-30deg); transition: opacity 0.4s, transform 0.8s var(--spring); }
+  [data-at="phone"] .moon { opacity: 1; transform: none; transition-delay: 0.2s; }
+  .sofa { position: absolute; inset: auto 5% 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2%; }
+  .seat { overflow: clip; padding-top: 26px; }
+  .seat > span { display: block; transition: transform 0.65s var(--spring); }
+  .seat:nth-child(2) > span { transition-delay: 0.05s; } .seat:nth-child(3) > span { transition-delay: 0.1s; } .seat:nth-child(4) > span { transition-delay: 0.15s; }
+  [data-at="phone"] .seat > span { transform: translateY(120%); }
+  .stand { position: absolute; z-index: -1; left: 50%; top: 99%; width: 34%; height: 15.5%; translate: -50% 0; background: var(--ink); clip-path: polygon(30% 0, 70% 0, 74% 80%, 100% 84%, 100% 100%, 0 100%, 0 84%, 26% 80%); transition: transform 0.45s var(--ease); transform-origin: 50% 0; }
+  .top { isolation: isolate; }
+  [data-at="web"] .stand, [data-at="phone"] .stand { transform: scaleY(0); }
+  .parcel { position: absolute; left: 50%; top: 0; width: 22%; margin-left: -11%; transform: translateY(-130%); opacity: 0; }
+  .sleeper { position: absolute; inset: auto 11px 8%; display: grid; justify-items: center; visibility: hidden; opacity: 0; transform: translateY(40px); transition: opacity 0.25s, transform 0.6s var(--spring), visibility 0s 0.3s; }
+  [data-at="phone"] .sleeper { visibility: visible; opacity: 1; transform: none; transition-delay: 0.25s, 0.25s, 0s; }
+  .sleeper b { margin-bottom: 10px; padding: 7px 14px; border-radius: 17px 17px 17px 5px; background: #fff; font-weight: 600; font-size: 14.5px; }
+  .nap { position: relative; display: block; width: 74%; animation: breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  .nap :global(.critter .eyes) { display: none; } .nap.up :global(.critter .eyes) { display: inline; }
+  .lids-shut { position: absolute; inset: 0; } .nap.up .lids-shut { display: none; }
+  @keyframes breathe { 50% { transform: scale(1.03, 0.955); } }
+
+  .systems ul { list-style: none; margin: clamp(28px, 4vw, 56px) 0 0; padding: 0; display: grid; gap: 12px; }
+  .systems li { display: grid; grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr) auto; align-items: center; gap: 14px clamp(20px, 4vw, 60px); padding: clamp(20px, 2.3vw, 34px) clamp(22px, 2.8vw, 42px); border-radius: clamp(26px, 2.8vw, 42px); background: var(--field); }
+  .systems h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 3.5vw, 52px); line-height: 1; letter-spacing: -0.03em; }
+  .systems p:not(.lead) { margin: 0; font-size: 17px; line-height: 1.5; max-width: 54ch; } .systems small { display: block; margin-top: 5px; font-size: 14.5px; color: var(--ink-2); }
+  .systems .btn { background: #fff; min-width: 118px; } .systems .btn:hover { background: var(--ink); } .wait { font-weight: 600; font-size: 15px; }
+  .own { background: var(--lilac); overflow: clip; margin-bottom: clamp(10px, 1.2vw, 18px); }
+  .own-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 30px; }
+  .own-in > div { padding: clamp(52px, 7vw, 100px) 0; } .own .lead { color: var(--ink); } .own .btn { margin-top: 26px; }
+  .peek { width: clamp(150px, 25vw, 350px); overflow: clip; padding-top: 30px; } .peek > span { display: block; }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 0; } .say { padding-bottom: 30px; }
+    .stage { height: clamp(330px, 88vw, 520px); }
+    .systems li { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  }
+  @media (max-width: 600px) { .own-in { grid-template-columns: minmax(0, 1fr); gap: 0; } .own-in > div { padding-bottom: 20px; } .peek { justify-self: end; } .device { border-radius: 26px; } .glass { border-radius: 17px; } .go .btn { width: 100%; } }
+</style>

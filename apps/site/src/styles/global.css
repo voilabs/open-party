@@ -508,6 +508,9 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .foot .lang summary { color: var(--ink); padding-left: 0; }
 .foot .lang summary:hover, .foot .lang[open] summary { padding-left: 10px; }
 
+/* Five links need the space: signing in stays in the menu below and on every button. */
+@media (max-width: 1120px) { .nav-login, .nav .lang-name { display: none; } .nav-link { padding: 0 10px; white-space: nowrap; } }
+
 @media (max-width: 960px) {
   .nav-links, .nav-end .lang, .nav-login, .nav-end .btn { display: none; }
   .nav-burger { display: grid; }

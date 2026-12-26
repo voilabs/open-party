@@ -1,0 +1,161 @@
+---
+// Running it yourself. You choose what a machine does; the parts move in and the command follows (scripts/machine.ts).
+// The commands are those of install.sh in the repository: change them together.
+import '@fontsource-variable/jetbrains-mono';
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import { t } from '../lib/i18n';
+const d = t.devPage, repo = 'https://github.com/clqu/open-party';
+const parts = [['api', 1], ['web', 2], ['site', 3], ['node', 4], ['turn', 5]] as const;
+const modes = [
+  ['full', 'api web site node turn', true], ['local', 'api web site node turn', false], ['node', 'node', false],
+  ['api', 'api', true], ['web', 'web site', true], ['turn', 'turn', false],
+] as const;
+const get = 'curl -fsSL https://raw.githubusercontent.com/clqu/open-party/main/install.sh -o install.sh';
+const care = ['status', 'logs', 'update', 'backup', 'uninstall'];
+---
+<Base title={`${t.nav.dev} — open party`} description={d.meta} path="/developers" tint="leaf">
+  <section class="page-top top">
+    <div class="wrap">
+      <h1 class="page-h1" data-words>{d.title}</h1>
+      <div class="intro"><p class="lead">{d.sub}</p><a class="more" href={repo} rel="noopener"><Icon name="ph:github-logo-fill" />{d.source}</a></div>
+    </div>
+  </section>
+
+  <section class="build" data-build>
+    <div class="wrap grid">
+      <fieldset class="modes">
+        <legend>{d.ask}</legend>
+        {modes.map(([id, has, domain], i) => (
+          <label><input type="radio" name="mode" value={id} data-has={has} data-domain={domain ? '' : undefined} checked={i === 0} /><span><b>{d.modes[id][0]}</b><small>{d.modes[id][1]}</small></span></label>
+        ))}
+      </fieldset>
+      <div class="work">
+        <div class="machine" aria-hidden="true">
+          <div class="slots">{parts.map(([id, who]) => <span class="slot" data-part={id}><span class="clip"><span><Critter id={who} /></span></span><b>{d.parts[id]}</b></span>)}</div>
+          <div class="vents"><i></i><i></i><i></i><u></u></div>
+        </div>
+        <div class="term">
+          <label class="domain" data-domain-row>{d.domain}<input type="text" value="example.com" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" maxlength="80" data-domain-in /></label>
+          <pre data-copy-from><code>{get}{'\n'}<span data-cmd>sudo sh install.sh --mode full --domain example.com</span></code></pre>
+          <button type="button" class="copy" data-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button>
+        </div>
+        <p class="after">{d.after}</p>
+      </div>
+    </div>
+    <div class="wrap"><ul class="needs" data-stagger>{d.needs.map(([h, p]) => <li><b>{h}</b><span>{p}</span></li>)}</ul></div>
+  </section>
+
+  <section class="sec more-node" id="node">
+    <div class="wrap">
+      <h2 class="h2" data-words>{d.node.title}</h2>
+      <p class="lead">{d.node.text}</p>
+      <div class="two" data-talk data-step="9">
+        <div class="side" style="--field: var(--sky)">
+          <div class="head"><h3>{d.node.main}</h3><span class="sit" aria-hidden="true"><span data-peek="0.1"><Critter id={1} /></span></span></div>
+          <div class="term">
+            <pre><code><span data-at="1">sudo /opt/openparty/openparty code</span>{'\n'}<span class="out" data-at="2">b3AxfDlmMmE…</span>{'\n\n'}<span data-at="5">sudo /opt/openparty/openparty add-node ev2 10.0.0.7</span>{'\n'}<span class="out" data-at="6">✓ {d.node.added}</span></code></pre>
+          </div>
+        </div>
+        <span class="ticket" data-ticket aria-hidden="true">{d.node.code}</span>
+        <div class="side" style="--field: var(--rose)">
+          <div class="head"><h3>{d.node.fresh}</h3><span class="sit" aria-hidden="true"><span data-peek="0.3"><Critter id={4} /></span></span></div>
+          <div class="term">
+            <pre><code><span data-at="3">{get}</span>{'\n'}<span data-at="3">sudo sh install.sh --mode node --join b3AxfDlmMmE…</span>{'\n'}<span class="out" data-at="4">openparty add-node ev2 10.0.0.7</span></code></pre>
+          </div>
+        </div>
+      </div>
+      <p class="note"><Icon name="ph:lock-key-fill" />{d.node.note}</p>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="wrap">
+      <h2 class="h2" data-words>{d.split.title}</h2>
+      <div class="pair">
+        <div><h3>{d.split.turn[0]}</h3><p>{d.split.turn[1]}</p><pre><code>sudo /opt/openparty/openparty code turn{'\n'}sudo sh install.sh --mode turn --join …</code></pre></div>
+        <div><h3>{d.split.web[0]}</h3><p>{d.split.web[1]}</p><pre><code>sudo sh install.sh --mode web --domain example.com</code></pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec care">
+    <div class="wrap care-in">
+      <div><h2 class="h2" data-words>{d.care.title}</h2><p class="lead">{d.care.text}</p></div>
+      <dl data-stagger>{care.map((c, i) => <div><dt><code>./openparty {c}</code></dt><dd>{d.care.list[i]}</dd></div>)}</dl>
+    </div>
+  </section>
+
+  <section class="end">
+    <div class="wrap end-in">
+      <div><h2 class="h2" data-words>{d.end}</h2><p class="lead">{d.license}</p><p class="lead">{d.honest}</p>
+        <a class="btn btn-main btn-lg" href={repo} rel="noopener"><Icon name="ph:github-logo-fill" />{d.source}</a></div>
+      <div class="crowd" aria-hidden="true">{([5, 2, 3] as const).map((id, i) => <span data-hop><span data-peek={String(0.15 + i * 0.12)}><Critter id={id} /></span></span>)}</div>
+    </div>
+  </section>
+</Base>
+
+<script>import '../scripts/machine';</script>
+
+<style>
+  .top { padding-bottom: 0; } .top .page-h1 { max-width: 10em; } .lead { color: var(--ink); }
+  .intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 40px; margin-top: 10px; }
+  .intro .more svg { width: 22px; height: 22px; } .intro .more:hover svg { transform: rotate(-12deg) scale(1.1); }
+  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } code { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; }
+
+  .build { background: var(--leaf); padding: clamp(36px, 5vw, 70px) 0 clamp(44px, 5vw, 76px); margin-top: -1px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(24px, 4.4vw, 72px); }
+  .modes { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; align-content: start; gap: 2px; }
+  .modes legend { padding: 0 0 12px; font-weight: 600; font-size: 17px; }
+  .modes label { display: block; cursor: pointer; } .modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .modes span { display: block; margin-left: -20px; padding: 7px 20px; border-radius: 26px; transition: background-color 0.3s, transform 0.45s var(--spring); }
+  .modes b { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(25px, 2.5vw, 38px); line-height: 1.12; letter-spacing: -0.02em; }
+  .modes small { display: grid; grid-template-rows: 0fr; font-size: 16px; line-height: 1.45; max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.45s var(--ease), opacity 0.3s; }
+  .modes label:hover span { transform: translateX(6px); }
+  .modes input:checked + span { margin-left: 0; background: #fff; padding-block: 14px; } .modes input:checked + span small { display: block; max-height: 90px; opacity: 1; margin-top: 3px; }
+  .modes input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .machine { padding: clamp(10px, 1vw, 16px); border-radius: clamp(28px, 3vw, 46px); background: var(--ink); }
+  .slots { display: flex; height: clamp(170px, 19vw, 262px); padding: 0 2%; border-radius: clamp(20px, 2.2vw, 33px); background: #fff; overflow: hidden; }
+  .slot { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; transition: flex-grow 0.65s var(--spring), opacity 0.3s; }
+  .clip { width: 100%; max-width: 168px; overflow: clip; padding: 20px 5% 0; } .clip > span { display: block; transition: transform 0.6s var(--spring); }
+  .slot b { align-self: stretch; margin: 0 4px 10px; padding: 4px 2px; border-radius: 999px; background: var(--ink); color: #fff; text-align: center; font-size: clamp(11.5px, 1.05vw, 15px); font-weight: 600; white-space: nowrap; z-index: 1; margin-top: -8px; max-width: 168px; align-self: center; width: calc(100% - 8px); transition: transform 0.4s var(--spring); }
+  .slot.off { flex-grow: 0.0001; opacity: 0; } .slot.off .clip > span { transform: translateY(115%); } .slot.off b { transform: scale(0); }
+  .vents { display: flex; align-items: center; gap: 7px; height: 34px; padding: 4px 16px 0; } .vents i { width: 34px; height: 7px; border-radius: 9px; background: #3b4757; }
+  .vents u { margin-left: auto; width: 12px; height: 12px; border-radius: 50%; background: #4ade80; animation: on 1.6s steps(2) infinite; } @keyframes on { 50% { opacity: 0.35; } }
+
+  .term { position: relative; border-radius: clamp(22px, 2.2vw, 32px); background: var(--ink); color: #fff; padding: clamp(18px, 1.9vw, 28px); font-size: clamp(13.5px, 1.1vw, 15.5px); line-height: 1.75; }
+  .work .term { margin-top: 12px; }
+  .work code > span { color: #ffe08a; }
+  .domain { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 14.5px; font-weight: 600; } .domain[hidden] { display: none; }
+  .domain input { flex: 1; min-width: 0; max-width: 270px; height: 42px; padding: 0 17px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font: 600 16px var(--font-sans); } .domain input:focus-visible { outline: 3px solid var(--sun); }
+  .copy { display: inline-flex; align-items: center; gap: 8px; height: 42px; margin-top: 16px; padding: 0 19px; border-radius: 999px; background: var(--sun); color: var(--ink); font-weight: 600; font-size: 15px; transition: transform 0.45s var(--spring); } .copy:hover { transform: scale(1.05) rotate(-1deg); } .copy:active { transform: scale(0.95); } .copy svg { width: 17px; height: 17px; }
+  .after { margin: 18px 0 0; font-size: 16.5px; line-height: 1.5; max-width: 58ch; }
+  .needs { list-style: none; margin: clamp(36px, 4.6vw, 66px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px clamp(24px, 4vw, 60px); }
+  .needs li { max-width: 330px; } .needs b { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(20px, 1.7vw, 25px); letter-spacing: -0.01em; } .needs span { font-size: 16px; }
+
+  .two { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 54px); }
+  .side { display: flex; flex-direction: column; padding: clamp(10px, 1vw, 15px); border-radius: clamp(32px, 3.4vw, 50px); background: var(--field); } .side .term { flex: 1; }
+  .head { display: flex; align-items: end; justify-content: space-between; padding: 14px 20px 0; } .head h3 { margin: 0 0 16px; font-family: var(--font-display); font-weight: 700; font-size: clamp(25px, 2.5vw, 38px); line-height: 1; letter-spacing: -0.02em; }
+  .sit { width: clamp(92px, 9.6vw, 142px); overflow: clip; padding-top: 14px; } .sit > span { display: block; }
+  .two code > span { transition: opacity 0.4s; } .two .out { color: #8fe3ad; } .two .wait-for { opacity: 0.3; }
+  .ticket { position: absolute; z-index: 2; left: 25%; top: 46%; margin-left: -70px; padding: 11px 20px; border-radius: 16px; background: #fbbf24; font-family: var(--font-display); font-weight: 700; font-size: 18px; white-space: nowrap; opacity: 0; pointer-events: none; }
+  .note { display: flex; gap: 14px; margin: 24px 0 0; max-width: 78ch; font-size: 16.5px; line-height: 1.55; } .note svg { flex: none; width: 26px; height: 26px; }
+
+  .split { background: var(--lilac); padding: clamp(56px, 7vw, 104px) 0; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 96px); margin-top: clamp(26px, 3.4vw, 48px); } .pair > div { display: flex; flex-direction: column; }
+  .pair h3 { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(25px, 2.4vw, 36px); line-height: 1.05; letter-spacing: -0.02em; } .pair p { margin: 12px 0 22px; font-size: 17px; line-height: 1.55; max-width: 48ch; }
+  .pair pre { margin-top: auto; padding: 17px 22px; border-radius: 22px; background: #fff; font-size: 14px; line-height: 1.75; }
+  .care-in { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 36px clamp(32px, 6vw, 96px); align-items: start; }
+  .care dl { margin: 0; display: grid; gap: 22px; } .care dt { font-size: clamp(17px, 1.6vw, 23px); font-weight: 600; } .care dd { margin: 2px 0 0; font-size: 16.5px; color: var(--ink-2); }
+  .end { background: var(--rose); overflow: clip; margin-bottom: clamp(10px, 1.2vw, 18px); } .end-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr); gap: 30px; align-items: end; } .end-in > div:first-child { padding: clamp(56px, 7vw, 100px) 0; } .end .btn { margin-top: 28px; } .end .btn svg { width: 22px; height: 22px; }
+  .crowd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3%; } .crowd > span { overflow: clip; padding-top: 24px; } .crowd > span > span { display: block; }
+  @media (max-width: 900px) {
+    .grid, .two, .pair, .care-in, .end-in { grid-template-columns: minmax(0, 1fr); }
+    .modes span, .modes input:checked + span { margin-inline: -14px; padding-inline: 14px; }
+    .needs { grid-template-columns: minmax(0, 1fr); }
+    .end-in { gap: 0; } .end-in > div:first-child { padding-bottom: 14px; } .ticket { left: 50%; top: 22%; }
+  }
+  @media (max-width: 600px) { .slots { padding: 0; } .slot b { margin-inline: 0; width: calc(100% - 4px); font-size: 10.5px; letter-spacing: -0.02em; } }
+</style>
