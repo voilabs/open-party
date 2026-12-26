@@ -1,0 +1,8 @@
+# Added by `install.sh --build`: makes the images from the source instead of downloading them.
+services:
+  web: { build: ./apps/web }
+  site: { build: ./apps/site }
+  backend: { build: ./apps/server }
+  tor: { build: ./infra/tor }
+  worker: { build: ./apps/worker }
+  streamer: { build: ./apps/streamer }

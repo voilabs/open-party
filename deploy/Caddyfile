@@ -1,0 +1,4 @@
+# Certificates come from Let's Encrypt on their own. OP_HOSTS is the list of addresses served on this machine.
+{$OP_HOSTS} {
+	reverse_proxy nginx:8080
+}

@@ -90,20 +90,68 @@ The app connects to `https://api.openparty.me`. Set `OPENPARTY_API` to the addre
 
 ## Run it yourself
 
-You need Docker with Docker Compose, a TURN server on a separate machine ([infra/turn](infra/turn)), and a reverse proxy
-in front that handles HTTPS.
+You need Linux with Docker (the installer offers to install it), about 2.5 GB of memory per open room, and a domain.
+To look around first, choose **Try it here**: it runs on your own computer and needs no domain.
 
 ```bash
-cp .env.example .env         # then edit it, see below
-docker compose up -d --build
+curl -fsSL https://raw.githubusercontent.com/clqu/open-party/main/install.sh -o install.sh
+sudo sh install.sh
 ```
 
-In `.env`, replace every `change-me` value (`openssl rand -hex 32` makes a good one), and set the public addresses and
-`TURN_URLS` to your own. If `SMTP_URL` is set, new accounts must confirm their e-mail, so clear the example value if you do
-not send mail.
+It asks what this machine should do, makes the secrets, and starts everything. It speaks English and Turkish. You can put
+everything on one server or split it up:
 
-Everything is served on `HTTP_BIND:HTTP_PORT`, which is `127.0.0.1:8080` by default. Point your proxy there. Accounts listed in
-`ADMIN_EMAILS` become admins when they sign up.
+| `--mode` | What it installs |
+|---|---|
+| `local` | Everything, on this computer only |
+| `full` | Everything on one server |
+| `node` | Only a streaming server: the browsers and the picture |
+| `api` | Only the API and its database |
+| `web` | Only the interface: the app and the public site |
+| `turn` | Only TURN, the relay for picture and voice |
+
+Or mix them yourself, for example `--parts api,node`. Every question also has an option, so it can run without asking:
+
+```bash
+sudo sh install.sh --mode full --domain example.com --admin you@example.com --https --yes
+```
+
+> [!NOTE]
+> Visitors see the IP address of the TURN server. If you want to keep your main server's address to yourself, put TURN on
+> another machine and your main server behind a proxy.
+
+<details>
+<summary>Splitting it over several machines</summary>
+
+1. Install the API first (`full`, `api` or your own mix), then run `openparty code` there. It prints a code with the shared secrets.
+2. On the streaming server, run the installer with `--mode node` and paste the code. The API reaches it on ports 9400 and 9500
+   **without encryption**, so the two machines need a private network such as WireGuard or Tailscale. The installer refuses a public address.
+3. Back on the API machine, run `openparty add-node NAME ADDRESS`. Repeat for as many streaming servers as you like.
+4. For TURN, use `openparty code turn` and `--mode turn`. That code leaves out the streaming secret.
+
+The interface can live on another host with `--mode web`, but it has to stay under the same domain as the API
+(`app.example.com` and `api.example.com`), because they share the session cookie.
+
+</details>
+
+### Looking after it
+
+The installer leaves a command in the install folder, `/opt/openparty/openparty` unless you chose another one:
+
+| Command | What it does |
+|---|---|
+| `status`, `logs [service]` | Shows what is running |
+| `start`, `stop`, `restart` | Run `restart` after changing `.env` |
+| `update` | Makes a backup, then gets the newest version |
+| `backup` | Saves the database, uploads and settings in one file |
+| `uninstall` | Removes it and keeps your data. With `--data`, deletes the data too |
+
+Ready images are for x86-64. On other processors, or with `--build`, it builds them from the source.
+
+### Settings
+
+They live in `.env` in the install folder, and [`.env.example`](.env.example) explains each one. Accounts listed in `ADMIN_EMAILS`
+become admins when they sign up. If you set `SMTP_URL`, new accounts must confirm their e-mail.
 
 | Setting | What it does |
 |---|---|
@@ -150,6 +198,7 @@ flowchart LR
 | [`apps/worker`](apps/worker) | One Firefox ESR per room, with no way out except Tor |
 | [`apps/streamer`](apps/streamer) | Encodes the screen and passes input on: GStreamer |
 | [`infra`](infra) | nginx, Tor and TURN settings |
+| [`deploy`](deploy) | What [`install.sh`](install.sh) runs |
 
 More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Turkish).
 
@@ -159,6 +208,8 @@ More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in Turkish).
 bun install --cwd apps/web && bun install --cwd apps/server
 bun run typecheck                                # web and server
 bun run dev:web                                  # the web app on its own
+cp .env.example .env                             # once; replace the change-me values
+docker compose up -d --build                     # the whole stack, built from this folder
 docker compose up -d --build backend web         # rebuild only what changed
 (cd apps/desktop && cargo test)
 ```

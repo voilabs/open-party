@@ -1,0 +1,409 @@
+#!/bin/sh
+# Open Party: installs and looks after your own server, or one part of it.
+#
+#   curl -fsSL https://raw.githubusercontent.com/clqu/open-party/main/install.sh | sh
+#
+# It asks what this machine should do. Everything it asks can also be given as an option: sh install.sh --help
+# After installing, the same file stays in the install folder as `openparty` (status, logs, update, backup, ...).
+set -eu
+
+REPO=${OPENPARTY_REPO:-clqu/open-party}
+REF=${OPENPARTY_REF:-main}
+SOURCE=${OPENPARTY_SOURCE:-}      # a folder with the source; empty: download it
+DIR=${OPENPARTY_DIR:-}
+MODE='' PARTS='' DOMAIN='' EMAIL='' JOIN='' BIND='' TURN_HOST='' PUBLIC_IP='' NAME='' HTTPS='' BUILD='' YES='' LANGUAGE='' START=1 INSECURE='' TMP=''
+
+# ---------- words ----------
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in tr*) LANGUAGE='tr';; *) LANGUAGE='en';; esac
+t() { if [ "$LANGUAGE" = tr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then B=$(printf '\033[1m') D=$(printf '\033[2m') C=$(printf '\033[38;5;74m') G=$(printf '\033[32m') Y=$(printf '\033[33m') R=$(printf '\033[31m') N=$(printf '\033[0m')
+else B='' D='' C='' G='' Y='' R='' N=''; fi
+say() { printf '%s\n' "$*"; }
+ok() { printf '%s\n' "$G✓$N $*"; }
+warn() { printf '%s\n' "$Y!$N $*" >&2; }
+die() { printf '%s\n' "$R✗$N $*" >&2; exit 1; }
+trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
+trap 'exit 130' INT TERM
+
+help() {
+  if [ "$LANGUAGE" = tr ]; then cat <<'E'
+Open Party kurulumu
+
+Kurmak:   sh install.sh [seçenekler]      seçenek vermezsen sorarak ilerler
+Yönetmek: openparty KOMUT                 kurulum klasöründeki dosya
+
+Kurulum türleri (--mode):
+  local    bu bilgisayarda dene, internete açılmaz
+  full     her şey bu sunucuda
+  api      API ve veritabanı; arayüz ve yayın başka yerde
+  web      yalnızca arayüz (uygulama ve tanıtım sitesi)
+  node     yalnızca yayın sunucusu (tarayıcılar ve görüntü)
+  turn     yalnızca TURN (görüntü ve sesin geçtiği aktarıcı)
+
+Seçenekler:
+  --parts api,web,site,node,turn   parçaları kendin seç
+  --domain ornek.com      app.ornek.com ve api.ornek.com da kullanılır
+  --admin e@posta         bu hesap kayıt olunca yönetici olur
+  --https / --no-https    sertifikaları burada al / önünde kendi proxy'n var
+  --port N                proxy'nin bağlanacağı yerel port (varsayılan 8080)
+  --turn-host ADRES       TURN sunucusunun adresi
+  --public-ip IP          bu makinenin dış IP'si (turn)
+  --bind IP               yayın portlarının açılacağı özel ağ adresi (node)
+  --join KOD              ana sunucuda `openparty code` komutunun verdiği kod
+  --build                 hazır imaj indirme, kaynaktan derle
+  --dir KLASÖR            kurulum yeri (varsayılan /opt/openparty)
+  --no-start              dosyaları hazırla ama başlatma
+  --lang tr|en            dil
+  --yes                   soru sorma
+
+Komutlar:
+  status  logs [servis]  start  stop  restart  update  backup
+  code [turn]                başka makineye kurulum kodu (turn: yalnızca TURN için)
+  add-node AD ADRES          yayın sunucusu ekle
+  uninstall [--data]         kaldır; --data verileri de siler
+E
+  else cat <<'E'
+Open Party installer
+
+Install:  sh install.sh [options]         without options it asks as it goes
+Manage:   openparty COMMAND               the file in the install folder
+
+What to install (--mode):
+  local    try it on this computer, closed to the internet
+  full     everything on this server
+  api      the API and database; the interface and the stream live elsewhere
+  web      only the interface (the app and the public site)
+  node     only a streaming server (the browsers and the picture)
+  turn     only TURN (the relay for picture and voice)
+
+Options:
+  --parts api,web,site,node,turn   choose the parts yourself
+  --domain example.com    app.example.com and api.example.com are used too
+  --admin you@mail        this account becomes an admin when it signs up
+  --https / --no-https    get certificates here / you have your own proxy in front
+  --port N                local port for your proxy (default 8080)
+  --turn-host ADDRESS     address of the TURN server
+  --public-ip IP          this machine's public IP (turn)
+  --bind IP               private network address for the streaming ports (node)
+  --join CODE             the code `openparty code` prints on the main server
+  --build                 build from source instead of downloading images
+  --dir FOLDER            where to install (default /opt/openparty)
+  --no-start              prepare the files but do not start
+  --lang tr|en            language
+  --yes                   do not ask anything
+
+Commands:
+  status  logs [service]  start  stop  restart  update  backup
+  code [turn]                a code for another machine (turn: for a TURN server only)
+  add-node NAME ADDRESS      add a streaming server
+  uninstall [--data]         remove it; --data deletes the data too
+E
+  fi
+}
+
+# ---------- asking ----------
+can_ask() { [ -z "$YES" ] && (: </dev/tty) 2>/dev/null; }
+# ask VARIABLE "question" "default" : keeps a value that is already set
+ask() {
+  eval "_v=\$$1"; [ -z "$_v" ] || return 0
+  if can_ask; then
+    if [ -n "$3" ]; then printf '%s ' "$C?$N $2 ${D}[$3]$N" >/dev/tty; else printf '%s ' "$C?$N $2" >/dev/tty; fi
+    IFS= read -r _v </dev/tty || die "$(t 'Stopped.' 'Durduruldu.')"
+  fi
+  [ -n "$_v" ] || _v=$3
+  eval "$1=\$_v"
+}
+yes_no() {  # yes_no "question" y|n ; without a terminal the default counts
+  _d=$2; if can_ask; then
+    if [ "$_d" = y ]; then _h=$(t 'Y/n' 'E/h'); else _h=$(t 'y/N' 'e/H'); fi
+    printf '%s ' "$C?$N $1 ${D}[$_h]$N" >/dev/tty; IFS= read -r _a </dev/tty || return 1; [ -z "$_a" ] || _d=$_a
+  fi
+  case "$_d" in y*|Y*|e*|E*) return 0;; *) return 1;; esac
+}
+
+# ---------- small tools ----------
+has() { case " $PARTS " in *" $1 "*) return 0;; *) return 1;; esac; }
+random() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+min() { if [ "$1" -lt "$2" ]; then echo "$1"; else echo "$2"; fi; }
+get() { [ -f "$DIR/.env" ] && sed -n "s/^$1=//p" "$DIR/.env" | tail -1 | sed 's/^"\(.*\)"$/\1/' || true; }
+# put KEY VALUE : replaces the line or adds it; everything else in .env stays as the owner left it
+put() {
+  _k=$1 _val=$2; awk -v k="$_k" 'index($0, k "=") != 1' "$DIR/.env" > "$DIR/.env.new"
+  printf '%s=%s\n' "$_k" "$_val" >> "$DIR/.env.new"; chmod 600 "$DIR/.env.new"; mv "$DIR/.env.new" "$DIR/.env"
+}
+keep() { [ -n "$(get "$1")" ] || put "$1" "$2"; }
+private_ip() { case "$1" in 127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0;; *) return 1;; esac; }
+is_ip() { printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
+is_host() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; }
+all_ips() { { ip -4 -o addr show 2>/dev/null | awk '{print $4}' | cut -d/ -f1; hostname -I 2>/dev/null | tr ' ' '\n'; } | grep -E '^[0-9.]+$' | sort -u; }
+# A VPN address first, then a LAN one. Docker's own bridges are left out.
+guess_private() {
+  _p=$({ ip -4 -o addr show 2>/dev/null || true; } | awk '$2 !~ /^(lo|docker|br-|veth)/ {split($4, a, "/"); print ($2 ~ /^(wg|tailscale)/ ? 0 : 1), a[1]}' | sort -n | awk '{print $2}')
+  for _i in $_p; do if private_ip "$_i"; then echo "$_i"; return; fi; done
+}
+# free PORT [udp] : stops before anything is written when another program already has the port
+free() {
+  if docker ps --format '{{.Ports}}' | grep -q ":$1->" || { ss -Hltn 2>/dev/null || netstat -ltn 2>/dev/null; } | awk '{print $4}' | grep -q "[:.]$1\$"; then
+    die "$(t "Port $1 is already in use on this machine.${2:-}" "$1 portu bu makinede zaten kullanılıyor.${2:-}")"; fi
+}
+guess_public() { for _i in $(all_ips); do private_ip "$_i" || { echo "$_i"; return; }; done; }
+
+dc() {
+  set -- --project-directory "$DIR" --env-file "$DIR/.env" -f "$DIR/deploy/compose.yml" "$@"
+  if [ "$(get OP_BUILD)" = 1 ]; then _f="$DIR/deploy/build.yml"; shift 6; set -- --project-directory "$DIR" --env-file "$DIR/.env" -f "$DIR/deploy/compose.yml" -f "$_f" "$@"; fi
+  COMPOSE_PROFILES=$(get COMPOSE_PROFILES) docker compose "$@"
+}
+
+# ---------- before installing ----------
+need_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    warn "$(t 'Docker is not installed.' 'Docker kurulu değil.')"
+    [ "$(uname -s)" = Linux ] || die "$(t 'Install Docker Desktop, start it, and run this again: https://docs.docker.com/get-docker/' "Docker Desktop'ı kurup aç, sonra bunu tekrar çalıştır: https://docs.docker.com/get-docker/")"
+    can_ask && yes_no "$(t "Install it now with Docker's own script (get.docker.com)?" "Docker'ın kendi betiğiyle (get.docker.com) şimdi kurulsun mu?")" y || die "$(t 'Install Docker first: https://docs.docker.com/engine/install/' "Önce Docker'ı kur: https://docs.docker.com/engine/install/")"
+    [ "$(id -u)" = 0 ] || die "$(t 'Installing Docker needs root. Run this again with sudo.' 'Docker kurmak için root gerekir. Bunu sudo ile tekrar çalıştır.')"
+    work; dl https://get.docker.com "$TMP/docker.sh"; sh "$TMP/docker.sh"
+  fi
+  docker info >/dev/null 2>&1 || die "$(t 'Docker is not running, or this user may not use it. Start it, or run this with sudo.' 'Docker çalışmıyor ya da bu kullanıcının izni yok. Docker'"'"'ı başlat veya bunu sudo ile çalıştır.')"
+  _c=$(docker compose version --short 2>/dev/null | sed 's/^v//') || true
+  [ -n "$_c" ] || die "$(t 'Docker Compose is missing: https://docs.docker.com/compose/install/' 'Docker Compose eksik: https://docs.docker.com/compose/install/')"
+  _maj=${_c%%.*}; _rest=${_c#*.}; _mn=${_rest%%.*}
+  if [ "$_maj" -lt 2 ] || { [ "$_maj" = 2 ] && [ "$_mn" -lt 24 ]; }; then die "$(t "Docker Compose $_c is too old, 2.24 or newer is needed." "Docker Compose $_c çok eski, en az 2.24 gerekir.")"; fi
+}
+dl() { if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$2"; else wget -qO "$2" "$1"; fi; }
+work() { [ -n "$TMP" ] || TMP=$(mktemp -d); }
+
+fetch() {  # the source ends up in $SRC
+  _here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
+  if [ -n "$SOURCE" ]; then SRC=$SOURCE
+  elif [ -z "${1:-}" ] && [ -f "$_here/deploy/compose.yml" ] && [ -f "$_here/install.sh" ]; then SRC=$_here
+  else
+    work; say "$(t 'Downloading the files...' 'Dosyalar indiriliyor...')"
+    dl "https://codeload.github.com/$REPO/tar.gz/$REF" "$TMP/src.tgz" || die "$(t "Could not download $REPO ($REF)." "$REPO ($REF) indirilemedi.")"
+    mkdir -p "$TMP/src"; tar xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1; SRC=$TMP/src
+  fi
+  [ -f "$SRC/deploy/compose.yml" ] || die "$(t "No Open Party source in $SRC" "$SRC içinde Open Party kaynağı yok")"
+}
+place() {  # copies what this install needs from $SRC to $DIR; .env is never touched here
+  set -- deploy infra apps/worker/seccomp.json install.sh .env.example
+  [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer install.sh .env.example
+  tar cf - -C "$SRC" --exclude=node_modules --exclude=.next --exclude=dist --exclude=.astro --exclude='.env' "$@" | tar xf - -C "$DIR"
+  mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
+}
+
+# ---------- the questions ----------
+pick() {
+  [ -n "$MODE$PARTS" ] && return 0
+  can_ask || die "$(t 'Say what to install, for example --mode full. See --help.' 'Ne kurulacağını söyle, örneğin --mode full. Bkz. --help.')"
+  { say; say "$B$(t 'What should this machine do?' 'Bu makine ne yapsın?')$N"; say
+    say "  ${C}1$N  $(t 'Try it here            on this computer, closed to the internet' 'Burada dene             bu bilgisayarda, internete kapalı')"
+    say "  ${C}2$N  $(t 'Everything             the whole package on one server' 'Tam paket               her şey tek sunucuda')"
+    say "  ${C}3$N  $(t 'Streaming server only  browsers and picture, for an existing server' 'Yalnız yayın sunucusu   tarayıcılar ve görüntü, var olan bir sunucu için')"
+    say "  ${C}4$N  $(t 'API only               the interface and stream live elsewhere' 'Yalnız API              arayüz ve yayın başka yerde')"
+    say "  ${C}5$N  $(t 'Interface only         the app and the public site' 'Yalnız arayüz           uygulama ve tanıtım sitesi')"
+    say "  ${C}6$N  $(t 'TURN only              the relay for picture and voice' 'Yalnız TURN             görüntü ve ses aktarıcısı')"
+    say "  ${C}7$N  $(t 'Choose the parts       mix them yourself' 'Parçaları seç           kendin karıştır')"; say; } >/dev/tty
+  _n=''; ask _n "$(t 'Number:' 'Numara:')" 1
+  case "$_n" in 1) MODE=local;; 2) MODE=full;; 3) MODE=node;; 4) MODE=api;; 5) MODE=web;; 6) MODE=turn;; 7) MODE=custom;; *) die "$(t "There is no option $_n." "$_n diye bir seçenek yok.")";; esac
+}
+parts() {
+  case "$MODE" in
+    '') PARTS=$(printf '%s' "$PARTS" | tr ',' ' ');;
+    local) PARTS='api web site node';;
+    full) PARTS='api web site node'
+      if [ -z "$TURN_HOST" ] && yes_no "$(t 'Run TURN here too? Easy, but it shows this server'"'"'s IP to visitors. No: you use another machine for it.' 'TURN da burada çalışsın mı? Kolaydır ama ziyaretçiler bu sunucunun IP'"'"'sini görür. Hayır: onu başka makineye kurarsın.')" y; then PARTS="$PARTS turn"; fi;;
+    api) PARTS=api;; web) PARTS='web site';; node) PARTS=node;; turn) PARTS=turn;;
+    custom)
+      for _p in api web site node turn; do
+        case $_p in api) _q=$(t 'API and database?' 'API ve veritabanı?');; web) _q=$(t 'The app people use?' 'Kullanıcıların uygulaması?');; site) _q=$(t 'The public site?' 'Tanıtım sitesi?');;
+          node) _q=$(t 'Streaming server (browsers and picture)?' 'Yayın sunucusu (tarayıcılar ve görüntü)?');; turn) _q=$(t 'TURN relay?' 'TURN aktarıcısı?');; esac
+        if yes_no "$_q" n; then PARTS="$PARTS $_p"; fi
+      done; PARTS=${PARTS# };;
+    *) die "$(t "Unknown --mode: $MODE" "Bilinmeyen --mode: $MODE")";;
+  esac
+  [ -n "$PARTS" ] || die "$(t 'Nothing was chosen.' 'Hiçbir şey seçilmedi.')"
+  for _p in $PARTS; do case $_p in api|web|site|node|turn) ;; *) die "$(t "Unknown part: $_p" "Bilinmeyen parça: $_p")";; esac; done
+}
+read_code() {
+  _raw=$(printf '%s' "$JOIN" | base64 -d 2>/dev/null) || _raw=''
+  case "$_raw" in op1\|*) ;; *) die "$(t 'That code is not valid. Copy it again from `openparty code`.' 'Kod geçerli değil. `openparty code` çıktısından tekrar kopyala.')";; esac
+  J_WORKER=$(printf '%s' "$_raw" | cut -d'|' -f2); J_TURN=$(printf '%s' "$_raw" | cut -d'|' -f3); J_URLS=$(printf '%s' "$_raw" | cut -d'|' -f4); J_DOMAIN=$(printf '%s' "$_raw" | cut -d'|' -f5)
+  if has node && [ -z "$J_WORKER" ]; then die "$(t 'That code is for a TURN server only. For a streaming server run `openparty code`.' 'Bu kod yalnızca TURN sunucusu için. Yayın sunucusu için `openparty code` çalıştır.')"; fi
+}
+
+install() {
+  say; say "  $B${C}Open Party$N"; need_docker
+  if [ -z "$DIR" ]; then DIR=/opt/openparty; [ "$(uname -s)" = Linux ] || DIR=$HOME/openparty; fi
+  case "$DIR" in /*) ;; *) DIR=$(pwd)/$DIR;; esac
+  if [ -f "$DIR/.env" ]; then die "$(t "Already installed in $DIR. Use $DIR/openparty update, or choose another place with --dir." "$DIR içinde zaten kurulu. $DIR/openparty update kullan ya da --dir ile başka yer seç.")"; fi
+  mkdir -p "$DIR" 2>/dev/null && [ -w "$DIR" ] || die "$(t "Cannot write to $DIR. Run this with sudo, or choose a folder with --dir." "$DIR klasörüne yazılamıyor. sudo ile çalıştır ya da --dir ile klasör seç.")"
+  pick; parts
+  J_WORKER='' J_TURN='' J_URLS='' J_DOMAIN='' OUTSIDE=''
+  if ! has api && { has node || has turn; }; then
+    ask JOIN "$(t 'Code from the main server (run `openparty code` there):' 'Ana sunucudaki kod (orada `openparty code` çalıştır):')" ''
+    [ -n "$JOIN" ] || die "$(t 'The code is needed: install the API first, then run `openparty code` there.' 'Kod gerekli: önce API'"'"'yi kur, sonra orada `openparty code` çalıştır.')"
+    read_code
+  fi
+
+  if [ "$MODE" != local ] && { has api || has web || has site; }; then
+    ask DOMAIN "$(t 'Your domain (example.com; app. and api. go in front of it):' 'Alan adın (ornek.com; önüne app. ve api. gelir):')" "$J_DOMAIN"
+    DOMAIN=$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed 's#^https*://##; s#/.*##')
+    is_host "$DOMAIN" && case "$DOMAIN" in *.*) true;; *) false;; esac || die "$(t "Not a domain: $DOMAIN" "Alan adı değil: $DOMAIN")"
+    if [ -z "$HTTPS" ]; then if yes_no "$(t 'Get HTTPS certificates here (ports 80 and 443)? No: you already have a proxy in front.' 'HTTPS sertifikaları burada alınsın mı (80 ve 443 portları)? Hayır: önünde zaten bir proxy var.')" y; then HTTPS=1; else HTTPS=0; fi; fi
+  fi
+  if has api; then ask EMAIL "$(t 'Your e-mail, to become the admin when you sign up (optional):' 'Kayıt olunca yönetici olacak e-postan (isteğe bağlı):')" ''; fi
+  if has turn; then
+    ask PUBLIC_IP "$(t "This machine's public IP:" "Bu makinenin dış IP'si:")" "$(guess_public)"
+    is_ip "$PUBLIC_IP" || die "$(t 'TURN needs this machine'"'"'s public IP (--public-ip).' 'TURN için bu makinenin dış IP'"'"'si gerekli (--public-ip).')"
+    TURN_HOST=${TURN_HOST:-$PUBLIC_IP}
+  elif has api && [ "$MODE" != local ]; then
+    ask TURN_HOST "$(t 'Address of the TURN server (IP or name of the machine you will install it on):' 'TURN sunucusunun adresi (kuracağın makinenin IP'"'"'si ya da adı):')" ''
+    [ -n "$TURN_HOST" ] && is_host "$TURN_HOST" || die "$(t 'Picture and voice need a TURN server: give --turn-host.' 'Görüntü ve ses için TURN sunucusu gerekir: --turn-host ver.')"
+  fi
+  if has node && ! has api; then
+    ask BIND "$(t "This machine's address on the private network it shares with the API (WireGuard, Tailscale, LAN):" "Bu makinenin API ile ortak özel ağdaki adresi (WireGuard, Tailscale, LAN):")" "$(guess_private)"
+    is_ip "$BIND" || die "$(t 'A private network address is needed (--bind).' 'Özel ağ adresi gerekli (--bind).')"
+    private_ip "$BIND" || [ -n "$INSECURE" ] || die "$(t "$BIND is a public address. What people type travels unencrypted on these ports, so use a VPN address." "$BIND herkese açık bir adres. İnsanların yazdıkları bu portlardan şifresiz geçer, VPN adresi kullan.")"
+  fi
+
+  HTTP_PORT=${HTTP_PORT:-8080}
+  if has api || has web || has site; then free "$HTTP_PORT" "$(t ' Choose another one with --port.' ' --port ile başka port seç.')"; fi
+  if [ "$HTTPS" = 1 ]; then _m=$(t ' Use --no-https if it is your own proxy.' ' Kendi proxy'"'"'nse --no-https kullan.'); free 80 "$_m"; free 443 "$_m"; fi
+  if [ "$MODE" = local ]; then free "${LOCAL_TURN_PORT:-3478}" "$(t ' Set LOCAL_TURN_PORT to choose another one.' ' LOCAL_TURN_PORT ile başka port ver.')"; elif has turn; then free 3478; fi
+  if has node && ! has api; then free 9400; free 9500; fi
+
+  # The published images are for x86-64.
+  case "$(uname -m)" in x86_64|amd64) ;; *) if [ -z "$BUILD" ] && [ "$PARTS" != turn ]; then warn "$(t "No ready images for $(uname -m): building from source." "$(uname -m) için hazır imaj yok: kaynaktan derlenecek.")"; BUILD=1; fi;; esac
+
+  _cpu=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2); _mem=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo 2>/dev/null || echo 8); _mem=${_mem:-8}
+  if has node && [ "$_mem" -lt 4 ]; then warn "$(t "This machine has $_mem GB of memory. Each room needs about 2.5 GB." "Bu makinede $_mem GB bellek var. Her oda yaklaşık 2,5 GB ister.")"; fi
+
+  say; say "  $(t 'Parts' 'Parçalar'):  $B$PARTS$N"; [ -z "$DOMAIN" ] || say "  $(t 'Domain' 'Alan adı'): $B$DOMAIN$N"; say "  $(t 'Folder' 'Klasör'):   $B$DIR$N"; say
+  yes_no "$(t 'Install?' 'Kurulsun mu?')" y || die "$(t 'Nothing was changed.' 'Hiçbir şey değişmedi.')"
+
+  fetch; place
+  ( umask 077; printf '%s\n' "# Written by install.sh. Every setting is explained in .env.example. After a change: ./openparty restart" > "$DIR/.env" )
+  _prof=$(printf '%s' "$PARTS" | tr ' ' ',')
+  case "$MODE" in local) _prof="$_prof,localturn";; esac
+  if has node && ! has api; then _prof="$_prof,gate"; put NODE_BIND "$BIND"; fi
+  [ "$HTTPS" != 1 ] || _prof="$_prof,https"
+  put COMPOSE_PROFILES "$_prof"; put OP_VERSION "${OPENPARTY_VERSION:-latest}"; [ -z "${OPENPARTY_IMAGES:-}" ] || put OP_IMAGES "$OPENPARTY_IMAGES"; [ -z "${OPENPARTY_PROJECT:-}" ] || put OP_PROJECT "$OPENPARTY_PROJECT"
+  if [ "$BUILD" = 1 ]; then put OP_BUILD 1; put OP_IMAGES openparty-local; fi
+  put HTTP_BIND 127.0.0.1; put HTTP_PORT "$HTTP_PORT"
+
+  if [ "$MODE" = local ]; then
+    _h=openparty.localhost:$HTTP_PORT; _tp=${LOCAL_TURN_PORT:-3478}
+    put PUBLIC_URL "http://app.$_h"; put API_URL "http://api.$_h"; put SITE_URL "http://$_h"; put COOKIE_DOMAIN openparty.localhost; put LOCAL_TURN_PORT "$_tp"
+    put TURN_URLS "turn:localhost:$_tp?transport=udp,turn:localhost:$_tp?transport=tcp"; put STREAMER_TURN_URLS 'turn:coturn:3478?transport=udp,turn:coturn:3478?transport=tcp'
+  elif [ -n "$DOMAIN" ]; then
+    put PUBLIC_URL "https://app.$DOMAIN"; put API_URL "https://api.$DOMAIN"; put SITE_URL "https://$DOMAIN"; put COOKIE_DOMAIN "$DOMAIN"
+    if ! has api; then put API_INTERNAL_URL "https://api.$DOMAIN"; fi
+    _hosts=''; if has site; then _hosts="$_hosts, $DOMAIN"; fi; if has web; then _hosts="$_hosts, app.$DOMAIN"; fi; if has api; then _hosts="$_hosts, api.$DOMAIN"; fi
+    put OP_HOSTS "${_hosts#, }"
+  fi
+  if has api; then
+    put POSTGRES_USER openparty; put POSTGRES_DB openparty; put POSTGRES_PASSWORD "$(random)"; put BETTER_AUTH_SECRET "$(random)"; put DATA_KEY "$(random)"; put ADMIN_EMAILS "$EMAIL"
+    put WORKER_SECRET "$(random)"; put TURN_SECRET "$(random)"; put SMTP_URL ''; put MAIL_FROM "\"open party <no-reply@${DOMAIN:-localhost}>\""
+    if has node; then put WORKERS 'w1=http://worker:9400|http://streamer:9500'; else put WORKERS ''; fi
+  else
+    if has node; then put WORKER_SECRET "$J_WORKER"; put TURN_URLS "$J_URLS"; fi
+    if has node || has turn; then put TURN_SECRET "$J_TURN"; fi
+  fi
+  if has api && [ "$MODE" != local ]; then put TURN_URLS "turn:$TURN_HOST:3478?transport=udp,turn:$TURN_HOST:3478?transport=tcp"; fi
+  if has turn; then put TURN_PUBLIC_IP "$PUBLIC_IP"; fi
+  if has node; then
+    _rooms=$(min 4 $((_mem / 3))); [ "$_rooms" -ge 1 ] || _rooms=1
+    put WORKER_MAX_SESSIONS "$_rooms"; put WORKER_CPUS "$(min 4 "$_cpu")"; put STREAMER_CPUS "$(min 4 "$_cpu")"; put WORKER_MEMORY "$(min 10 $((_rooms * 5 / 2 + 1)))g"
+  fi
+  dc config -q || die "$(t 'The settings do not fit together (see above).' 'Ayarlar birbirine uymuyor (yukarıya bak).')"
+  ok "$(t "Files and secrets are ready in $DIR" "Dosyalar ve gizli anahtarlar hazır: $DIR")"
+  if [ "$START" = 1 ]; then up; fi
+  after
+}
+
+up() {
+  if [ "$(get OP_BUILD)" = 1 ]; then say "$(t 'Building the images. This takes a while...' 'İmajlar derleniyor. Biraz sürer...')"; dc build
+  else say "$(t 'Downloading the images...' 'İmajlar indiriliyor...')"
+    dc pull --policy missing || die "$(t 'Could not download the images. If they are private, run `docker login ghcr.io` first, or use --build.' 'İmajlar indirilemedi. Gizliyseler önce `docker login ghcr.io` çalıştır ya da --build kullan.')"; fi
+  dc up -d --remove-orphans || die "$(t "Not everything could start (see above). Fix it, then run: $DIR/openparty start" "Her şey başlayamadı (yukarıya bak). Düzelttikten sonra çalıştır: $DIR/openparty start")"
+  case ",$(get COMPOSE_PROFILES)," in *,api,*)
+    _i=0; until dc exec -T backend bun -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; do
+      _i=$((_i + 1)); [ $_i -lt 60 ] || { dc logs --tail 20 backend; die "$(t 'The API did not start (see above).' 'API başlamadı (yukarıya bak).')"; }; sleep 2; done;; esac
+  ok "$(t 'Running' 'Çalışıyor')"
+}
+
+after() {
+  say; if [ "$MODE" = local ]; then say "  $B$(t 'Open' 'Aç'): http://app.openparty.localhost:$(get HTTP_PORT)$N"
+    say "  $(t 'Rooms can start once Tor is connected, usually within a minute.' 'Odalar Tor bağlanınca açılır, genelde bir dakika içinde.')"
+  elif [ -n "$DOMAIN" ]; then
+    say "  $B$(t 'Point these names to this machine' 'Bu adları bu makineye yönlendir')$N: $(get OP_HOSTS)"
+    if [ "$HTTPS" = 1 ]; then say "  $(t 'Open ports 80 and 443. Certificates arrive on their own once the names point here.' '80 ve 443 portlarını aç. Adlar buraya yönlenince sertifikalar kendiliğinden gelir.')"
+    else say "  $(t 'Point your proxy to' 'Proxy'"'"'ni şuraya yönlendir'): http://127.0.0.1:$(get HTTP_PORT) $(t '(keep the Host header, allow WebSocket)' '(Host başlığını koru, WebSocket'"'"'e izin ver)')"; fi; fi
+  if has turn; then say "  $(t 'Open these ports for TURN: 3478 (TCP and UDP) and 49160-65535 (UDP).' 'TURN için şu portları aç: 3478 (TCP ve UDP) ve 49160-65535 (UDP).')"; fi
+  if has node && ! has api; then say "  $B$(t 'Now run this on the main server:' 'Şimdi ana sunucuda şunu çalıştır:')$N"; say "    openparty add-node ${NAME:-$(node_name)} $BIND"; fi
+  if has api && { ! has node || { ! has turn && [ "$MODE" != local ]; }; }; then say "  $(t 'For the other machines, get a code with:' 'Diğer makineler için kodu şununla al:') $DIR/openparty code"; say "  $(t 'For a TURN server:' 'TURN sunucusu için:') $DIR/openparty code turn"; fi
+  if has api && [ -n "$EMAIL" ]; then say "  $(t "Sign up with $EMAIL to become the admin." "$EMAIL ile kayıt ol, yönetici sen olursun.")"; fi
+  say; say "  $D$(t 'Later' 'Sonrası'): $DIR/openparty status | logs | update | backup$N"; say
+}
+node_name() { hostname 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' | cut -c1-32; }
+
+# ---------- after installing ----------
+here() {
+  [ -n "$DIR" ] || DIR=$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)
+  [ -f "$DIR/.env" ] && [ -f "$DIR/deploy/compose.yml" ] || die "$(t "Open Party is not installed in $DIR." "$DIR içinde Open Party kurulu değil.")"
+  PARTS=$(get COMPOSE_PROFILES | tr ',' ' ')
+}
+backup() {
+  has api || die "$(t 'Only the machine with the API has data to back up.' 'Yedeklenecek veri yalnızca API'"'"'nin olduğu makinede var.')"
+  mkdir -p "$DIR/backups"; chmod 700 "$DIR/backups"; _o=$DIR/backups/$(date +%Y-%m-%d-%H%M%S).tar.gz; work; _w=$TMP/backup; mkdir -p "$_w"; chmod 700 "$TMP"
+  dc exec -T postgres pg_dump -U "$(get POSTGRES_USER)" -Fc "$(get POSTGRES_DB)" > "$_w/database.dump"; [ -s "$_w/database.dump" ] || die "$(t 'The database could not be read.' 'Veritabanı okunamadı.')"
+  dc exec -T backend tar cf - -C /data uploads > "$_w/uploads.tar"; cp "$DIR/.env" "$_w/env"
+  ( umask 077; tar czf "$_o" -C "$_w" database.dump uploads.tar env ); ok "$(t 'Backup' 'Yedek'): $_o"
+  say "  $(t 'It holds your secrets too. Keep it somewhere safe.' 'İçinde gizli anahtarların da var. Güvenli bir yerde sakla.')"
+}
+
+ARGS=''; CMD=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mode|--parts|--domain|--admin|--turn-host|--public-ip|--bind|--join|--name|--dir|--lang|--port) [ $# -ge 2 ] || die "$1 ?";; esac
+  case "$1" in
+    --mode) MODE=$2; shift;; --parts) PARTS=$2; shift;; --domain) DOMAIN=$2; shift;; --admin) EMAIL=$2; shift;;
+    --turn-host) TURN_HOST=$2; shift;; --public-ip) PUBLIC_IP=$2; shift;; --bind) BIND=$2; shift;; --join) JOIN=$2; shift;;
+    --name) NAME=$2; shift;; --port) HTTP_PORT=$2; shift;; --dir) DIR=$2; shift;; --lang) LANGUAGE=$2; shift;;
+    --https) HTTPS=1;; --no-https) HTTPS=0;; --build) BUILD=1;; --yes|-y) YES=1;; --no-start) START=0;; --insecure) INSECURE=1;; --data) ARGS="$ARGS --data";;
+    -h|--help|help) help; exit 0;;
+    -*) die "$(t "Unknown option: $1 (see --help)" "Bilinmeyen seçenek: $1 (bkz. --help)")";;
+    *) if [ -z "$CMD" ]; then CMD=$1; else ARGS="$ARGS $1"; fi;;
+  esac; shift
+done
+if [ -z "$CMD" ]; then case "$(basename "$0")" in openparty) CMD=status;; *) CMD=install;; esac; fi
+
+# shellcheck disable=SC2086
+set -- $ARGS
+case "$CMD" in
+  install) install;;
+  status) here; dc ps;;
+  logs) here; dc logs --tail 100 -f "$@";;
+  start) here; dc up -d;;
+  stop) here; dc stop;;
+  restart) here; dc up -d --force-recreate "$@";;   # recreated, so a changed .env counts
+  update) here; BUILD=$(get OP_BUILD); if has api; then backup; fi; fetch new; place
+    if [ "$BUILD" = 1 ]; then dc build --pull; else dc pull; fi; dc up -d --remove-orphans
+    # Their settings are files, which a plain `up` does not notice.
+    for _s in $(dc ps --services); do case $_s in nginx|gate|caddy|turn) dc restart "$_s";; esac; done; ok "$(t 'Up to date' 'Güncel')";;
+  backup) here; backup;;
+  code) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
+    _s=$(get WORKER_SECRET); [ "${1:-}" != turn ] || _s=''   # a TURN server has no use for the streaming secret
+    printf 'op1|%s|%s|%s|%s' "$_s" "$(get TURN_SECRET)" "$(get TURN_URLS)" "$(get COOKIE_DOMAIN)" | base64 | tr -d '\n'; say
+    warn "$(t 'This code holds secrets. Paste it only on your own machines.' 'Bu kodun içinde gizli anahtarlar var. Yalnızca kendi makinelerine yapıştır.')";;
+  add-node) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
+    [ $# = 2 ] || die 'openparty add-node NAME ADDRESS'
+    printf '%s' "$1" | grep -Eq '^[a-z0-9-]{1,32}$' || die "$(t 'The name may hold a-z, 0-9 and -' 'Adda a-z, 0-9 ve - olabilir')"
+    is_host "$2" || die "$(t "Not an address: $2" "Adres değil: $2")"
+    _w=$(get WORKERS); case ",$_w" in *",$1="*) die "$(t "There is already a server named $1." "$1 adında bir sunucu zaten var.")";; esac
+    put WORKERS "${_w:+$_w,}$1=http://$2:9400|http://$2:9500"; dc up -d backend; ok "$(t "$1 was added. Its state is in the admin panel under Servers." "$1 eklendi. Durumu yönetim panelinde, Sunucular bölümünde.")";;
+  uninstall) here
+    if [ "${1:-}" = --data ]; then _a=''; YES=''; ask _a "$(t 'This deletes accounts, rooms and uploads for good. Type "delete" to go on:' 'Hesaplar, odalar ve yüklemeler kalıcı olarak silinir. Devam için "sil" yaz:')" ''
+      [ "$_a" = "$(t delete sil)" ] || die "$(t 'Nothing was deleted.' 'Hiçbir şey silinmedi.')"; dc down -v; ok "$(t "Removed with its data. The folder $DIR is still there." "Verileriyle kaldırıldı. $DIR klasörü duruyor.")"
+    else dc down; ok "$(t "Removed. Your data and $DIR are kept; \`openparty start\` brings it back." "Kaldırıldı. Verilerin ve $DIR duruyor; \`openparty start\` geri getirir.")"; fi;;
+  *) die "$(t "Unknown command: $CMD (see --help)" "Bilinmeyen komut: $CMD (bkz. --help)")";;
+esac
