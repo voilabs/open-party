@@ -1,11 +1,10 @@
 ---
 // A real room of the app, with the shared pointer and the reactions moving over the film.
-import { Image } from 'astro:assets';
-import appRoom from '../assets/app-room.jpg';
+import Film from './Film.astro';
 import { t } from '../lib/i18n';
 ---
 <div class="shot" data-shot>
-        <Image src={appRoom} alt={t.a11y.heroAlt} widths={[640, 1024]} sizes="(max-width: 1300px) 100vw, 1240px" quality={90} loading="eager" fetchpriority="high" />
+        <Film alt={t.a11y.heroAlt} sizes="(max-width: 1300px) 100vw, 1240px" eager />
         <div class="film" data-film data-ping data-you={t.demo.you}>
           <span class="pointer" data-pointer aria-hidden="true">
             <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2.5 20 11l-7 2.2L9.6 20z" fill="var(--c)" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" /></svg><b>Mira</b>

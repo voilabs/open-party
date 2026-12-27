@@ -1,13 +1,13 @@
 // The public API, asked by this server and never by the browser. An answer is kept for a minute; when the API does not
 // reply, the last good answer stands in, however old.
-const BASE = () => (process.env.API_INTERNAL_URL || 'http://api.openparty.localhost:8080').trim().replace(/\/$/, '');
+export const API = () => (process.env.API_INTERNAL_URL || 'http://api.openparty.localhost:8080').trim().replace(/\/$/, '');
 const kept = new Map<string, { at: number; value: unknown }>();
 
 const get = async <T>(path: string): Promise<T | null> => {
   const old = kept.get(path);
   if (old && Date.now() - old.at < 60_000) return old.value as T;
   try {
-    const r = await fetch(`${BASE()}${path}`, { signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${API()}${path}`, { signal: AbortSignal.timeout(3000) });
     if (!r.ok) throw new Error(`${r.status}`);
     const value = await r.json() as T;
     kept.set(path, { at: Date.now(), value });

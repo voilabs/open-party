@@ -4,7 +4,7 @@ import { operator, signIns } from '../lib/api';
 import { lang } from '../lib/i18n';
 interface Props { show: 'who' | 'mail' | 'social' }
 const { show } = Astro.props;
-const isTr = lang === 'tr';
+const isTr = lang() === 'tr';
 const op = show === 'social' ? null : await operator();
 const services = show === 'social' ? await signIns() : [];
 const rows = ([

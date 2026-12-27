@@ -1,10 +1,9 @@
 ---
 // One room, three steps: the room stays in view while the steps scroll past and change it (scripts/demos.ts, STORY).
-import { Image } from 'astro:assets';
 import { Icon } from 'astro-icon/components';
 import Base from '../layouts/Base.astro';
 import Critter from '../components/Critter.astro';
-import appRoom from '../assets/app-room.jpg';
+import Film from '../components/Film.astro';
 import { t } from '../lib/i18n';
 const typed = [t.demo.room, t.hero.link, t.hero.url];
 const seats = [3, 1, 4, 2] as const;
@@ -26,7 +25,7 @@ const seats = [3, 1, 4, 2] as const;
             <span class="typed" data-story-text>{typed[0]}</span><i class="caret"></i>
           </div>
           <div class="inside">
-            <div class="screen" data-screen><Image src={appRoom} alt="" widths={[1024]} quality={90} loading="eager" /></div>
+            <div class="screen" data-screen><Film alt="" eager /></div>
             <div class="sofa">
               {seats.map((id, i) => (
                 <span class="seat">

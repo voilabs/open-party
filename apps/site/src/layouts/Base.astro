@@ -3,12 +3,12 @@ import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/gabarito';
 import '../styles/global.css';
 import { Icon } from 'astro-icon/components';
-import TR from 'country-flag-icons/string/3x2/TR';
-import GB from 'country-flag-icons/string/3x2/GB';
 import Logo from '../components/Logo.astro';
+import LangMenu from '../components/LangMenu.astro';
 import Critter from '../components/Critter.astro';
 import { CATS } from '../data/cats';
-import { lang, t, LEGAL } from '../lib/i18n';
+import { lang, languages, t, LEGAL } from '../lib/i18n';
+import { addressOf, ORIGIN } from '../lib/address';
 import share from '../assets/app-room.jpg';
 
 interface Props {
@@ -32,19 +32,14 @@ const {
   hide = false,
 } = Astro.props;
 
-// Pages built ahead of time do not know their address yet: server.mjs puts it in.
-const origin = Astro.isPrerendered ? '__ORIGIN__' : (process.env.SITE_URL || 'http://openparty.localhost:8080').trim().replace(/\/$/, '');
-const enUrl = `${origin}${path}`, trUrl = `${enUrl}?lang=tr`, here = lang === 'tr' ? trUrl : enUrl;
+const all = languages(), me = all.find((l) => l.short === lang())!, origin = ORIGIN(), here = addressOf(path, me);
 const graph = { '@context': 'https://schema.org', '@graph': [
-  { '@type': 'WebSite', name: 'open party', url: `${origin}/`, inLanguage: ['en', 'tr'], publisher: { '@type': 'Organization', name: 'VoiLabs', url: 'https://voilabs.com' } },
+  { '@type': 'WebSite', name: 'open party', url: `${origin}/`, inLanguage: all.map((l) => l.short), publisher: { '@type': 'Organization', name: 'VoiLabs', url: 'https://voilabs.com' } },
   ...(schema ? [schema] : []),
 ] };
-
-const currentFlag = lang === 'en' ? GB : TR;
-const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
 ---
 <!doctype html>
-<html lang={lang}>
+<html lang={me.short}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -58,16 +53,15 @@ const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta property="og:url" content={here} />
     <meta property="og:site_name" content="open party" />
-    <meta property="og:locale" content={lang === 'tr' ? 'tr_TR' : 'en_GB'} />
+    <meta property="og:locale" content={me.code.replace('-', '_')} />
     <meta property="og:image" content={`${origin}${share.src}`} />
     <meta property="og:image:alt" content={t.a11y.heroAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     {hide ? <meta name="robots" content="noindex" /> : (
       <Fragment>
         <link rel="canonical" href={here} />
-        <link rel="alternate" hreflang="en" href={enUrl} />
-        <link rel="alternate" hreflang="tr" href={trUrl} />
-        <link rel="alternate" hreflang="x-default" href={enUrl} />
+        {all.map((l) => <link rel="alternate" hreflang={l.short} href={addressOf(path, l)} />)}
+        <link rel="alternate" hreflang="x-default" href={`${origin}${path}`} />
         <script is:inline type="application/ld+json" set:html={JSON.stringify(graph).replace(/</g, '\\u003c')} />
       </Fragment>
     )}
@@ -112,35 +106,7 @@ const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
           </nav>
 
           <div class="nav-end">
-            <details class="lang" data-pop>
-              <summary aria-label={`${t.nav.lang}: ${currentLangName}`}>
-                <span class="flag" aria-hidden="true" set:html={currentFlag} />
-                <span class="lang-name">{currentLangName}</span>
-                <svg class="chev" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
-                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </summary>
-              <div class="lang-pop" role="menu">
-                <button type="button" role="menuitemradio" data-set-lang="tr" aria-checked={lang === 'tr' ? 'true' : 'false'} lang="tr">
-                  <span class="flag" aria-hidden="true" set:html={TR} />
-                  Türkçe
-                  {lang === 'tr' && (
-                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  )}
-                </button>
-                <button type="button" role="menuitemradio" data-set-lang="en" aria-checked={lang === 'en' ? 'true' : 'false'} lang="en">
-                  <span class="flag" aria-hidden="true" set:html={GB} />
-                  English
-                  {lang === 'en' && (
-                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </details>
+            <LangMenu />
 
             <a class="nav-login" href="/login">{t.nav.login}</a>
             <a class="btn btn-main btn-sm" href="/register">{t.nav.cta}</a>
@@ -191,16 +157,7 @@ const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
             <a href="/developers" class="sheet-link">{t.nav.dev}<Icon name="ph:arrow-right" /></a>
             <a href="/login" class="sheet-link">{t.nav.login}<Icon name="ph:arrow-right" /></a>
 
-            <div class="lang-list" role="group" aria-label={t.nav.lang}>
-              <button type="button" data-set-lang="tr" aria-pressed={lang === 'tr' ? 'true' : 'false'} lang="tr">
-                <span class="flag" aria-hidden="true" set:html={TR} />
-                Türkçe
-              </button>
-              <button type="button" data-set-lang="en" aria-pressed={lang === 'en' ? 'true' : 'false'} lang="en">
-                <span class="flag" aria-hidden="true" set:html={GB} />
-                English
-              </button>
-            </div>
+            <LangMenu list />
 
             <a class="btn btn-main" href="/register">{t.nav.cta}</a>
           </div>
@@ -249,35 +206,7 @@ const currentLangName = lang === 'en' ? 'English' : 'Türkçe';
         </div>
 
         <div class="foot-bot">
-          <details class="lang up" data-pop>
-              <summary aria-label={`${t.nav.lang}: ${currentLangName}`}>
-                <span class="flag" aria-hidden="true" set:html={currentFlag} />
-                <span class="lang-name">{currentLangName}</span>
-                <svg class="chev" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
-                  <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </summary>
-              <div class="lang-pop" role="menu">
-                <button type="button" role="menuitemradio" data-set-lang="tr" aria-checked={lang === 'tr' ? 'true' : 'false'} lang="tr">
-                  <span class="flag" aria-hidden="true" set:html={TR} />
-                  Türkçe
-                  {lang === 'tr' && (
-                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  )}
-                </button>
-                <button type="button" role="menuitemradio" data-set-lang="en" aria-checked={lang === 'en' ? 'true' : 'false'} lang="en">
-                  <span class="flag" aria-hidden="true" set:html={GB} />
-                  English
-                  {lang === 'en' && (
-                    <svg class="tick" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                      <path d="m3 7.5 2.5 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </details>
+          <LangMenu up />
           <span>© {new Date().getFullYear()} open party</span>
           <span class="foot-by">
             {t.footer.by[0]}

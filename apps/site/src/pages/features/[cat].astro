@@ -10,8 +10,8 @@ import Critter from '../../components/Critter.astro';
 import { CATS } from '../../data/cats';
 import { t } from '../../lib/i18n';
 
-export const getStaticPaths = () => CATS.map((c) => ({ params: { cat: c.id } }));
 const at = CATS.findIndex((c) => c.id === Astro.params.cat);
+if (at < 0) return Astro.rewrite('/404');
 const cat = CATS[at];
 const next = CATS[(at + 1) % CATS.length];
 const Scene = { watch: Watch, drive: Drive, decide: Decide, talk: Talk, door: Door }[cat.id];

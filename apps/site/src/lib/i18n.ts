@@ -1,11 +1,16 @@
-// The site is built once per language (tools/build.sh sets SITE_LANG); nginx serves the build that matches the
-// OPENPARTY_LOCALE cookie. So the language is fixed at build time.
-// The words below are the source: scripts/i18n.ts sends them to the panel's translations as site.<path> keys (site.hero.l1,
-// site.how.steps.0.1…), and src/i18n/<locale>.json, pulled back from the panel, is laid over them at build time.
-import trSnap from '../i18n/tr-TR.json';
-import enSnap from '../i18n/en-GB.json';
-export type Lang = 'tr' | 'en';
-export const lang: Lang = process.env.SITE_LANG === 'en' ? 'en' : 'tr';
+// The site's words. Those the panel has (OILang, read by lib/locales.ts) are laid over the ones built in here, by path:
+// scripts/i18n.ts sends these to the panel as site.<path> keys (site.hero.l1, site.how.steps.0.1…).
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Language, Words } from './locales';
+
+/** What the page being rendered is in. The middleware sets it, so everything here is only for code that runs in a page. */
+type Reader = { language: Language; languages: Language[]; words: Record<string, Words> };
+const reader = new AsyncLocalStorage<Reader>();
+export const inLanguage = <T>(r: Reader, page: () => T) => reader.run(r, page);
+const now = () => { const r = reader.getStore(); if (!r) throw new Error('no language: this runs outside of a page'); return r; };
+/** "tr", "en", or the full code of any other language. */
+export const lang = () => now().language.short;
+export const languages = () => now().languages;
 
 const tr = {
   title: 'open party: tek tarayıcı, herkes içinde',
@@ -275,14 +280,28 @@ const en: Dict = {
 };
 
 /** The panel's words over the built-in ones, by path. A path the panel doesn't have keeps the built-in word. */
-function overlay<T>(base: T, snap: Record<string, string>, path: string): T {
-  if (typeof base === 'string') return (snap[path] ?? base) as T;
+function overlay<T>(base: T, snap: Words, path: string): T {
+  if (typeof base === 'string') return (snap[path] || base) as T;
   if (Array.isArray(base)) return base.map((x, i) => overlay(x, snap, `${path}.${i}`)) as T;
   if (base && typeof base === 'object') return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, overlay(v, snap, `${path}.${k}`)])) as T;
   return base;
 }
-const snap = (lang === 'en' ? enSnap : trSnap) as Record<string, string>;
-export const t: Dict = overlay(lang === 'en' ? en : tr, snap, 'site');
+type All = { t: Dict; features: [Cat, string, string][] };
+const made = new WeakMap<Words, All>(), none: Words = {};
+/** Turkish has its own words here; every other language falls back to English, as the panel has it. */
+function all(): All {
+  const { language: { code }, words } = now(), own = words[code] ?? none; let a = made.get(own);
+  if (!a) {
+    const isTr = code === 'tr-TR', snap = isTr ? own : { ...words['en-GB'], ...own };
+    a = { t: overlay<Dict>(isTr ? tr : en, snap, 'site'), features: overlay(isTr ? FEATURES_TR : FEATURES_EN, snap, 'site.features') };
+    if (own !== none) made.set(own, a);
+  }
+  return a;
+}
+/** Reads like the thing itself, but always in the language of the page being rendered. */
+const live = <T extends object>(like: T, get: () => T) => new Proxy(like, {
+  get: (_, k) => { const at = get(), v = Reflect.get(at, k); return typeof v === 'function' ? v.bind(at) : v; }, has: (_, k) => Reflect.has(get(), k) });
+export const t: Dict = live({} as Dict, () => all().t);
 
 /** Every feature of a room, by group: [group, name, one line]. */
 type Cat = keyof Dict['cats'];
@@ -342,7 +361,7 @@ const FEATURES_EN: [Cat, string, string][] = [
   ['Door', 'Moderators', 'Trusted friends can run the evening with you'],
   ['Door', 'Remove and ban', 'If someone ruins it, they are out'],
 ];
-export const FEATURES = overlay(lang === 'en' ? FEATURES_EN : FEATURES_TR, snap, 'site.features');
+export const FEATURES = live([] as All['features'], () => all().features);
 
 /** Every word in both languages, for scripts/i18n.ts. features.N.0 is a category id, not a word. */
 export const SOURCE = { 'tr-TR': { ...tr, features: FEATURES_TR }, 'en-GB': { ...en, features: FEATURES_EN } };

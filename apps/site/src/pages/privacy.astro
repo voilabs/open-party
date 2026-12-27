@@ -1,7 +1,6 @@
 ---
-export const prerender = false;  // who runs the site comes from the panel
 import { lang } from '../lib/i18n';
 import PrivacyTr from '../legal/PrivacyTr.astro';
 import PrivacyEn from '../legal/PrivacyEn.astro';
 ---
-{lang === 'en' ? <PrivacyEn /> : <PrivacyTr />}
+{lang() === 'tr' ? <PrivacyTr /> : <PrivacyEn />}

@@ -1,5 +1,4 @@
 ---
-export const prerender = false;  // plans and prices come from the API, on this server: they are in the HTML
 import { Icon } from 'astro-icon/components';
 import Base from '../layouts/Base.astro';
 import Critter from '../components/Critter.astro';
@@ -11,7 +10,7 @@ const [free, sale] = await Promise.all([freePlan(), plansForSale()]);
 if (!sale) { Astro.response.status = 503; Astro.response.headers.set('retry-after', '60'); }
 
 const fill = (text: string, ...words: (string | number)[]) => text.replace(/\{(\d)\}/g, (_, i) => String(words[Number(i)]));
-const money = (cents: number, currency: string) => new Intl.NumberFormat(lang === 'tr' ? 'tr-TR' : 'en-US', {
+const money = (cents: number, currency: string) => new Intl.NumberFormat(lang() === 'tr' ? 'tr-TR' : lang() === 'en' ? 'en-US' : lang(), {
   style: 'currency', currency: currency.toUpperCase(), currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents % 100 ? 2 : 0,
 }).format(cents / 100);
 

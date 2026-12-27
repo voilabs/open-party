@@ -1,0 +1,10 @@
+---
+// The picture of a room, in the sizes that were made ahead of time: pages are rendered on each request, and resizing then
+// is not in the server's bundle. New picture? Make both files again from app-room.jpg (sharp, webp, quality 90).
+import full from '../assets/app-room.jpg';
+import small from '../assets/app-room-640.webp';
+import large from '../assets/app-room-1024.webp';
+interface Props { alt: string; sizes?: string; eager?: boolean; small?: boolean }
+const { alt, sizes, eager = false, small: tiny = false } = Astro.props;
+---
+<img src={tiny ? small.src : large.src} srcset={sizes && `${small.src} 640w, ${large.src} 1024w`} sizes={sizes} width={full.width} height={full.height} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async" />

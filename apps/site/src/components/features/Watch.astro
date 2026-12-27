@@ -1,9 +1,8 @@
 ---
 // WATCH: one screen in a dark room and a remote next to it. Each key shows one thing the screen can do (scripts/rooms.ts).
-import { Image } from 'astro:assets';
 import { Icon } from 'astro-icon/components';
 import Critter from '../Critter.astro';
-import film from '../../assets/app-room.jpg';
+import Film from '../Film.astro';
 import { FEATURES, t } from '../../lib/i18n';
 const KEYS = [['same', 'users-three-bold'], ['react', 'smiley-bold'], ['full', 'chat-circle-dots-bold'], ['pip', 'picture-in-picture-bold'], ['light', 'lightbulb-bold'], ['lens', 'magnifying-glass-plus-bold'], ['sleep', 'moon-bold']];
 const words = FEATURES.filter(([c]) => c === 'Watch');
@@ -12,11 +11,11 @@ const words = FEATURES.filter(([c]) => c === 'Watch');
   <div class="wrap den-in">
     <div class="tv-side">
       <div class="tv-box" aria-hidden="true">
-        <div class="glow"><Image src={film} alt="" width={640} /></div>
+        <div class="glow"><Film alt="" small /></div>
         <div class="tv">
           <div class="desk"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="film" data-tv-film><Image src={film} alt="" widths={[1024]} quality={90} /></div>
-          <div class="lens" data-lens><span><Image src={film} alt="" widths={[1024]} quality={90} /></span></div>
+          <div class="film" data-tv-film><Film alt="" /></div>
+          <div class="lens" data-lens><span><Film alt="" /></span></div>
           <div class="mini-chat">{t.hero.chat.slice(0, 2).map(([who, x]) => <p><b>{who || t.demo.you}</b>{x}</p>)}</div>
           <div class="dark"><span>z</span><span>z</span><span>z</span></div>
         </div>

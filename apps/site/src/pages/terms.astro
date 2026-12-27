@@ -1,7 +1,6 @@
 ---
-export const prerender = false;  // who runs the site comes from the panel
 import { lang } from '../lib/i18n';
 import TermsTr from '../legal/TermsTr.astro';
 import TermsEn from '../legal/TermsEn.astro';
 ---
-{lang === 'en' ? <TermsEn /> : <TermsTr />}
+{lang() === 'tr' ? <TermsTr /> : <TermsEn />}

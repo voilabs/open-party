@@ -1,11 +1,10 @@
 // The translation keys of the whole product, in one place.
 //
 //   bun scripts/i18n.ts            check: every text has an English word and the seed is up to date (exit 1 if not)
-//   bun scripts/i18n.ts write      rebuild the seed and the site's word files, and drop words no code uses any more
+//   bun scripts/i18n.ts write      rebuild the seed, and drop words no code uses any more
 //   bun scripts/i18n.ts add <file>  put the words of a { "text": "English" } file into en.ts ({ "en": …, "tr": … } for tr.ts too), then write
-//   bun scripts/i18n.ts pull <api> copy the panel's current words for the site into apps/site/src/i18n (before building the site)
 //
-// Keys: area.words (admin.languages.add_language, server.room_not_found); the site's are site.<path> (site.hero.l1).
+// Keys: area.words (admin.languages.add_language, server.room_not_found); the site's are site.<path> (site.hero.l1), and it reads the panel's words by itself.
 // English lives in apps/web/src/i18n/en.ts, Türkçe in tr.ts. `write` puts every key into apps/server/src/i18n-seed/<locale>.json:
 // on start the server gives English every key, deletes the keys that are gone (in every language) and updates English words nobody
 // changed in the panel. Other languages are the admins' own; tr-TR.json can be imported in the panel.
@@ -48,7 +47,7 @@ export async function collect() {
   const out: Record<'en-GB' | 'tr-TR', Record<string, string>> = { 'en-GB': {}, 'tr-TR': {} }; const missing: string[] = [];
   for (const k of keys) { if (en[k] === undefined) missing.push(k); else out['en-GB'][k] = en[k]; if (tr[k] !== undefined) out['tr-TR'][k] = tr[k]; }
   // the site
-  process.env.SITE_LANG = 'tr'; const { SOURCE } = await import(P('apps/site/src/lib/i18n.ts'));
+  const { SOURCE } = await import(P('apps/site/src/lib/i18n.ts'));
   const site: Record<string, Record<string, string>> = {};
   for (const [code, base] of Object.entries(SOURCE as Record<string, unknown>)) { site[code] = {};
     const walk = (v: unknown, path: string) => { if (/^site\.features\.\d+\.0$/.test(path)) return;
@@ -74,19 +73,10 @@ const r = await collect();
 const seedDir = P('apps/server/src/i18n-seed');
 if (process.argv[2] === 'write') {
   for (const [code, d] of Object.entries(r.out)) writeFileSync(join(seedDir, `${code}.json`), json(sorted(d)));
-  for (const [code, d] of Object.entries(r.site)) { const f = P('apps/site/src/i18n', `${code}.json`);
-    const prev = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as Record<string, string> : {};
-    writeFileSync(f, json(sorted(Object.fromEntries(Object.keys(d).map((k) => [k, prev[k] ?? d[k]]))))); }  // pulled panel words survive
   const en = Object.fromEntries(Object.entries(r.en).filter(([k]) => !r.unusedEn.includes(k)));
   const tr = Object.fromEntries(Object.entries(r.tr).filter(([k]) => !r.unusedTr.includes(k)));
   if (r.unusedEn.length) writeDict(P('apps/web/src/i18n/en.ts'), en); if (r.unusedTr.length) writeDict(P('apps/web/src/i18n/tr.ts'), tr);
   console.log(`seed: ${Object.keys(r.out['en-GB']).length} English, ${Object.keys(r.out['tr-TR']).length} Turkish words; removed ${r.unusedEn.length + r.unusedTr.length} unused`);
-} else if (cmd === 'pull') {
-  const api = (process.argv[3] ?? '').replace(/\/$/, ''); if (!api) throw new Error('usage: bun scripts/i18n.ts pull <api url>');
-  for (const code of Object.keys(r.site)) { const res = await fetch(`${api}/api/oilang/translations/${code}`).then((x) => x.json()) as { success: boolean; data: Record<string, string> };
-    if (!res.success) throw new Error(`could not read ${code}`);
-    writeFileSync(P('apps/site/src/i18n', `${code}.json`), json(sorted(Object.fromEntries(Object.keys(r.site[code]).map((k) => [k, res.data[k] ?? r.site[code][k]]))))); }
-  console.log('site words pulled from the panel');
 }
 if (r.missing.length) { writeFileSync(P('scripts/i18n-missing.json'), json(Object.fromEntries(r.missing.map((k) => [k, ''])))); console.log(`${r.missing.length} texts have no English: scripts/i18n-missing.json`); }
 if (loose.size) { console.log(`${loose.size} tt()/say() calls use a text in place of a key:`); for (const x of [...loose].slice(0, 20)) console.log('  ' + x); }

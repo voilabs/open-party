@@ -8,7 +8,6 @@ import Logo from '../components/Logo.astro';
 import appRoom from '../assets/app-room.jpg';
 import { t } from '../lib/i18n';
 import { release } from '../lib/api';
-export const prerender = false;
 const d = t.downloadPage, r = await release();
 const systems = (['windows', 'macos', 'linux'] as const).map((id) => ({ id, name: d.list[id][0], for: d.list[id][1], how: d.list[id][2], file: r?.[id] }));
 const ready = systems.filter((s) => s.file);
