@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/routes.ts": {
-    "mtime": 1798295805.094856,
-    "seen": 1798295918.5951316,
-    "ast_hash": "6e026e1ce933ac6c8ffed9d92f74eafc",
+    "mtime": 1798351769.7849655,
+    "seen": 1798351832.5307891,
+    "ast_hash": "18e10524f37491db4f86a05952c3eb73",
     "semantic_hash": ""
   },
   "apps/server/src/sessions.ts": {
@@ -114,9 +114,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/streamlink.ts": {
-    "mtime": 1798154678.7635741,
-    "seen": 1798155304.482235,
-    "ast_hash": "2d1af78ac783ad2c005a1af840707f2f",
+    "mtime": 1798351756.9809473,
+    "seen": 1798351832.5311377,
+    "ast_hash": "161fdb652322299b2303cf5a50c17fa8",
     "semantic_hash": ""
   },
   "apps/server/src/turn.ts": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/workers.ts": {
-    "mtime": 1798339645.8737364,
-    "seen": 1798339716.3292496,
-    "ast_hash": "73a38c9c376dcb024a863f70898b9333",
+    "mtime": 1798351769.7896366,
+    "seen": 1798351832.5314429,
+    "ast_hash": "12bde45c3139ab8807b016fd762fd627",
     "semantic_hash": ""
   },
   "apps/server/tsconfig.json": {
@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "apps/streamer/agent.ts": {
-    "mtime": 1798072606.167125,
-    "seen": 1798072789.9671164,
-    "ast_hash": "e74a37e85879483ca8aa069cb55a0132",
+    "mtime": 1798351756.9809473,
+    "seen": 1798351832.5364645,
+    "ast_hash": "cd15e707a6647b1a59c5eede96c55895",
     "semantic_hash": ""
   },
   "apps/streamer/stream.py": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "apps/worker/agent.ts": {
-    "mtime": 1798339664.4905448,
-    "seen": 1798339716.3948169,
-    "ast_hash": "fc3209611e0a7f2c397ba2573aced535",
+    "mtime": 1798351756.9809473,
+    "seen": 1798351832.554383,
+    "ast_hash": "860b51ea339ffd4a7ba4212c64c1d586",
     "semantic_hash": ""
   },
   "apps/worker/policies.json": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798336322.200158,
-    "seen": 1798336737.1019707,
-    "ast_hash": "3fde46d737387c1fefab4d3f34e35978",
+    "mtime": 1798351769.7896366,
+    "seen": 1798351832.5558493,
+    "ast_hash": "d079041d02113515a33c7983035d3622",
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {

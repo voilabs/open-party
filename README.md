@@ -142,6 +142,8 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
 1. Install the API first (`full`, `api` or your own mix), then run `openparty code` there. It prints a code with the shared secrets.
 2. On the streaming server, run the installer with `--mode node` and paste the code. The API reaches it on ports 9400 and 9500
    **without encryption**, so the two machines need a private network such as WireGuard or Tailscale. The installer refuses a public address.
+   No private network? Give `127.0.0.1` as the address, run a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+   on that machine with one name for `http://localhost:9400` and one for `http://localhost:9500`, and add the server in the admin panel with those `https://` names.
 3. Back on the API machine, run `openparty add-node NAME ADDRESS`. Repeat for as many streaming servers as you like.
 4. For TURN, use `openparty code turn` and `--mode turn`. That code leaves out the streaming secret.
 

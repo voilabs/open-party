@@ -29,7 +29,8 @@ export const onWorkerCrash = (f: (room: string, gen?: string) => unknown) => cra
 async function poll(w: W) {
   try {
     const [b, s] = await Promise.all([call(`${w.browserUrl}/health`, {}, 4000), call(`${w.streamerUrl}/health`, {}, 4000).catch(() => null)]);
-    const h: Health = { id: w.id, ok: !!s, tor: !!b.tor, live: b.live, max: Math.min(b.max, w.maxSessions), load: b.load, cpus: b.cpus, memTotal: b.memTotal, memFree: b.memFree,
+    if (!b.sessions) throw new Error('wrong secret');  // it answers without details then
+    const h: Health = { id: w.id, ok: !!s?.rooms, tor: !!b.tor, live: b.live, max: Math.min(b.max, w.maxSessions), load: b.load, cpus: b.cpus, memTotal: b.memTotal, memFree: b.memFree,
       tbVersion: b.tbVersion, sessions: b.sessions, stream: s, gpu: s?.gpu, crashed: b.crashed || [], at: Date.now() };
     await redis.set(H(w.id), JSON.stringify(h), 'EX', 15);
     for (const c of h.crashed) { const room = typeof c === 'string' ? c : c.room, gen = typeof c === 'string' ? undefined : c.gen;

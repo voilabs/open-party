@@ -36,6 +36,8 @@ import { locate, save as saveFile, setStorage, storageAdmin, testStorage, Storag
 import { giphy, sniff } from './media';
 import { FriendError, activityOf, answered, befriend, cancelKnock, friendsOf, knock, knockState, knocks, relation, takeKnock, unfriend } from './friends';
 
+/** A streaming server: plain http on a private network, or https through a tunnel such as Cloudflare's. */
+const WorkerUrl = t.String({ pattern: '^(http://[a-z0-9.-]+:\\d+|https://[a-z0-9.-]+(:\\d+)?)$' });
 const roomBody = t.Object({
   name: t.Optional(t.String({ minLength: 1, maxLength: 60 })),
   region: t.Optional(t.String({ maxLength: 40 })),
@@ -702,7 +704,7 @@ export const routes = new Elysia({ prefix: '/api' })
     .post('/workers', async ({ body, user }) => {
       const [w] = await db.insert(schema.workers).values(body).onConflictDoNothing().returning(); if (!w) return fail(409, 'server.a_server_with_this_name');
       await syncLinks(); await logAdmin(user!.id, 'worker.add', w.id); return w;
-    }, { body: t.Object({ id: t.String({ pattern: '^[a-z0-9-]{1,32}$' }), browserUrl: t.String({ pattern: '^http://[a-z0-9.-]+:\\d+$' }), streamerUrl: t.String({ pattern: '^http://[a-z0-9.-]+:\\d+$' }), maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })) }) })
+    }, { body: t.Object({ id: t.String({ pattern: '^[a-z0-9-]{1,32}$' }), browserUrl: WorkerUrl, streamerUrl: WorkerUrl, maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })) }) })
     .patch('/workers/:id', async ({ params, body, user }) => { await logAdmin(user!.id, 'worker.edit', params.id, body); return (await db.update(schema.workers).set(body).where(eq(schema.workers.id, params.id)).returning())[0]; },
       { body: t.Object({ enabled: t.Optional(t.Boolean()), maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })), region: t.Optional(t.String({ pattern: '^[a-z0-9-]{0,32}$' })), regionLabel: t.Optional(t.String({ maxLength: 40 })), pingUrl: t.Optional(t.String({ pattern: '^(|https?://[^\\s]{1,200})$' })), roles: t.Optional(t.Array(t.String({ maxLength: 64 }), { maxItems: 32 })) }) })
     .delete('/workers/:id', async ({ params, user }) => {

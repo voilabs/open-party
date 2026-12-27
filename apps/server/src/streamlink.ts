@@ -28,7 +28,11 @@ function open(id: string) {
   ws.onerror = () => {};
 }
 export async function syncLinks() {
-  for (const w of await listWorkers()) if (w.enabled && !links.has(w.id)) { links.set(w.id, { url: w.streamerUrl, queue: [], retry: 0 }); open(w.id); }
+  for (const w of await listWorkers()) {
+    const l = links.get(w.id);
+    if (l) { if (l.url !== w.streamerUrl) { l.url = w.streamerUrl; l.retry = 0; l.ws?.close(); } }  // removed and added again at another address
+    else if (w.enabled) { links.set(w.id, { url: w.streamerUrl, queue: [], retry: 0 }); open(w.id); }
+  }
 }
 export function toStreamer(worker: string, room: string, m: object) {
   const l = links.get(worker); if (!l) return;

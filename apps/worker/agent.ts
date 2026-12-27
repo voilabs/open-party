@@ -214,6 +214,8 @@ Bun.serve<TunnelData>({
   async fetch(req, srv) {
     const u = new URL(req.url);
     if (u.pathname === '/health') {
+      // Without the secret only a sign of life: behind a tunnel anyone can ask, and the rest names the open rooms.
+      if (!same(req.headers.get('x-worker-secret'))) return json({ ok: true });
       const tor = await torReachable();
       return json({ ok: true, tor, max: MAX, live: sessions.size, load: os.loadavg()[0], cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
         crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });

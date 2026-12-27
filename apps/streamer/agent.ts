@@ -98,6 +98,8 @@ Bun.serve({
   port: 9500, hostname: '0.0.0.0',
   async fetch(req, srv) {
     const u = new URL(req.url);
+    // Without the secret only a sign of life: behind a tunnel anyone can ask, and the rest names the open rooms.
+    if (u.pathname === '/health' && !same(req.headers.get('x-worker-secret'))) return json({ ok: true });
     if (u.pathname === '/health') return json({ ok: true, rooms: [...rooms.values()].map((r) => ({ room: r.id, ...r.cfg, encoder: r.info?.encoder, kbps: r.info?.kbps, running: !!r.proc, peers: r.peers.size, links: r.socks.size, fallback: sumFb(r),
       frames: r.proc ? r.frames ?? 0 : 0, frameAge: r.proc && r.lastAdvance ? Date.now() - r.lastAdvance : null,
       state: !r.proc ? (r.timer ? 'backoff' : 'failed') : r.killAt ? 'stalled' : !r.lastAdvance ? 'starting' : Date.now() - r.lastAdvance < 3000 ? 'healthy' : 'stalled' })), load: os.loadavg()[0], cpus: os.cpus().length, memFree: os.freemem(), memTotal: os.totalmem(), gpu });
@@ -121,6 +123,7 @@ Bun.serve({
   },
   websocket: {
     maxPayloadLength: 256 * 1024,
+    idleTimeout: 60,   // Bun pings a quiet socket before this; Cloudflare drops one that is silent for 100 s
     open(ws) { ctls.add(ws); },
     close(ws) { ctls.delete(ws); for (const r of rooms.values()) { r.socks.delete(ws); for (const [p, w] of r.peers) if (w === ws) { r.peers.delete(p); toPy(r, { op: 'remove', peer: p }); } if (r.fb.delete(ws)) toPy(r, { op: 'fallback', n: sumFb(r) }); } },
     message(_ws, raw) {
