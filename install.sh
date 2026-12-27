@@ -11,7 +11,7 @@ REPO=${OPENPARTY_REPO:-clqu/open-party}
 REF=${OPENPARTY_REF:-main}
 SOURCE=${OPENPARTY_SOURCE:-}      # a folder with the source; empty: download it
 DIR=${OPENPARTY_DIR:-}
-MODE='' PARTS='' DOMAIN='' EMAIL='' JOIN='' BIND='' TURN_HOST='' PUBLIC_IP='' NAME='' HTTPS='' BUILD='' YES='' LANGUAGE='' START=1 INSECURE='' TMP=''
+MODE='' PARTS='' DOMAIN='' EMAIL='' JOIN='' BIND='' TURN_HOST='' PUBLIC_IP='' NAME='' DB='' HTTPS='' BUILD='' YES='' LANGUAGE='' START=1 INSECURE='' TMP=''
 
 # ---------- words ----------
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in tr*) LANGUAGE='tr';; *) LANGUAGE='en';; esac
@@ -44,6 +44,7 @@ Seçenekler:
   --parts api,web,site,node,turn   parçaları kendin seç
   --domain ornek.com      app.ornek.com ve api.ornek.com da kullanılır
   --admin e@posta         bu hesap kayıt olunca yönetici olur
+  --db LİNK               kendi PostgreSQL veritabanın (vermezsen burada kurulur)
   --https / --no-https    sertifikaları burada al / önünde kendi proxy'n var
   --port N                proxy'nin bağlanacağı yerel port (varsayılan 8080)
   --turn-host ADRES       TURN sunucusunun adresi
@@ -80,6 +81,7 @@ Options:
   --parts api,web,site,node,turn   choose the parts yourself
   --domain example.com    app.example.com and api.example.com are used too
   --admin you@mail        this account becomes an admin when it signs up
+  --db LINK               your own PostgreSQL database (without it, one is set up here)
   --https / --no-https    get certificates here / you have your own proxy in front
   --port N                local port for your proxy (default 8080)
   --turn-host ADDRESS     address of the TURN server
@@ -149,10 +151,11 @@ free() {
 guess_public() { for _i in $(all_ips); do private_ip "$_i" || { echo "$_i"; return; }; done; }
 
 dc() {
-  set -- --project-directory "$DIR" --env-file "$DIR/.env" -f "$DIR/deploy/compose.yml" "$@"
-  if [ "$(get OP_BUILD)" = 1 ]; then _f="$DIR/deploy/build.yml"; shift 6; set -- --project-directory "$DIR" --env-file "$DIR/.env" -f "$DIR/deploy/compose.yml" -f "$_f" "$@"; fi
-  COMPOSE_PROFILES=$(get COMPOSE_PROFILES) docker compose "$@"
+  if own_db; then set -- -f "$DIR/deploy/own-db.yml" "$@"; fi
+  if [ "$(get OP_BUILD)" = 1 ]; then set -- -f "$DIR/deploy/build.yml" "$@"; fi
+  COMPOSE_PROFILES=$(get COMPOSE_PROFILES) docker compose --project-directory "$DIR" --env-file "$DIR/.env" -f "$DIR/deploy/compose.yml" "$@"
 }
+own_db() { [ -n "$(get DATABASE_URL)" ]; }
 
 # ---------- before installing ----------
 need_docker() {
@@ -251,6 +254,15 @@ install() {
     if [ -z "$HTTPS" ]; then if yes_no "$(t 'Get HTTPS certificates here (ports 80 and 443)? No: you already have a proxy in front.' 'HTTPS sertifikaları burada alınsın mı (80 ve 443 portları)? Hayır: önünde zaten bir proxy var.')" y; then HTTPS=1; else HTTPS=0; fi; fi
   fi
   if has api; then ask EMAIL "$(t 'Your e-mail, to become the admin when you sign up (optional):' 'Kayıt olunca yönetici olacak e-postan (isteğe bağlı):')" ''; fi
+  if has api && [ "$MODE" != local ]; then
+    if [ -z "$DB" ] && can_ask && ! yes_no "$(t 'Set up the database here too? No: you give the link of your own PostgreSQL.' 'Veritabanı da burada kurulsun mu? Hayır: kendi PostgreSQL linkini verirsin.')" y; then ask DB "$(t 'Link (postgres://user:password@host:5432/name):' 'Link (postgres://kullanıcı:şifre@adres:5432/ad):')" ''; fi
+  fi
+  if [ -n "$DB" ]; then
+    has api || die "$(t '--db goes with the API.' '--db yalnızca API ile kullanılır.')"
+    printf '%s' "$DB" | grep -Eq '^postgres(ql)?://[^[:space:]"]+@[^[:space:]"/]+/[^[:space:]"]+$' || die "$(t 'That is not a PostgreSQL link: postgres://user:password@host:5432/name' 'Bu bir PostgreSQL linki değil: postgres://kullanıcı:şifre@adres:5432/ad')"
+    case "$DB" in *@localhost[:/]*|*@127.*) die "$(t 'localhost means the container itself there. Give an address other machines can reach.' 'localhost orada konteynerin kendisi demek. Başka makinelerin ulaşabildiği bir adres ver.')";; esac
+    DB=$(printf '%s' "$DB" | sed "s/\\$/%24/g; s/'/%27/g")   # Compose would read a $ in .env as the start of a name
+  fi
   if has turn; then
     ask PUBLIC_IP "$(t "This machine's public IP:" "Bu makinenin dış IP'si:")" "$(guess_public)"
     is_ip "$PUBLIC_IP" || die "$(t 'TURN needs this machine'"'"'s public IP (--public-ip).' 'TURN için bu makinenin dış IP'"'"'si gerekli (--public-ip).')"
@@ -301,7 +313,8 @@ install() {
     put OP_HOSTS "${_hosts#, }"
   fi
   if has api; then
-    put POSTGRES_USER openparty; put POSTGRES_DB openparty; put POSTGRES_PASSWORD "$(random)"; put BETTER_AUTH_SECRET "$(random)"; put DATA_KEY "$(random)"; put ADMIN_EMAILS "$EMAIL"
+    if [ -n "$DB" ]; then put DATABASE_URL "$DB"; else put POSTGRES_USER openparty; put POSTGRES_DB openparty; put POSTGRES_PASSWORD "$(random)"; fi
+    put BETTER_AUTH_SECRET "$(random)"; put DATA_KEY "$(random)"; put ADMIN_EMAILS "$EMAIL"
     put WORKER_SECRET "$(random)"; put TURN_SECRET "$(random)"; put SMTP_URL ''; put MAIL_FROM "\"open party <no-reply@${DOMAIN:-localhost}>\""
     if has node; then put WORKERS 'w1=http://worker:9400|http://streamer:9500'; else put WORKERS ''; fi
   else
@@ -355,7 +368,8 @@ here() {
 backup() {
   has api || die "$(t 'Only the machine with the API has data to back up.' 'Yedeklenecek veri yalnızca API'"'"'nin olduğu makinede var.')"
   mkdir -p "$DIR/backups"; chmod 700 "$DIR/backups"; _o=$DIR/backups/$(date +%Y-%m-%d-%H%M%S).tar.gz; work; _w=$TMP/backup; mkdir -p "$_w"; chmod 700 "$TMP"
-  dc exec -T postgres pg_dump -U "$(get POSTGRES_USER)" -Fc "$(get POSTGRES_DB)" > "$_w/database.dump"; [ -s "$_w/database.dump" ] || die "$(t 'The database could not be read.' 'Veritabanı okunamadı.')"
+  if own_db; then warn "$(t 'Your database is your own, so it is not in this backup. Back it up where it lives.' 'Veritabanı senin, bu yedeğe girmez. Onu bulunduğu yerde yedekle.')"; : > "$_w/database.dump"
+  else dc exec -T postgres pg_dump -U "$(get POSTGRES_USER)" -Fc "$(get POSTGRES_DB)" > "$_w/database.dump"; [ -s "$_w/database.dump" ] || die "$(t 'The database could not be read.' 'Veritabanı okunamadı.')"; fi
   dc exec -T backend tar cf - -C /data uploads > "$_w/uploads.tar"; cp "$DIR/.env" "$_w/env"
   ( umask 077; tar czf "$_o" -C "$_w" database.dump uploads.tar env ); ok "$(t 'Backup' 'Yedek'): $_o"
   say "  $(t 'It holds your secrets too. Keep it somewhere safe.' 'İçinde gizli anahtarların da var. Güvenli bir yerde sakla.')"
@@ -364,9 +378,9 @@ backup() {
 ARGS=''; CMD=''
 while [ $# -gt 0 ]; do
   case "$1" in
-    --mode|--parts|--domain|--admin|--turn-host|--public-ip|--bind|--join|--name|--dir|--lang|--port) [ $# -ge 2 ] || die "$1 ?";; esac
+    --mode|--parts|--domain|--admin|--turn-host|--public-ip|--bind|--join|--name|--dir|--lang|--port|--db) [ $# -ge 2 ] || die "$1 ?";; esac
   case "$1" in
-    --mode) MODE=$2; shift;; --parts) PARTS=$2; shift;; --domain) DOMAIN=$2; shift;; --admin) EMAIL=$2; shift;;
+    --mode) MODE=$2; shift;; --parts) PARTS=$2; shift;; --domain) DOMAIN=$2; shift;; --admin) EMAIL=$2; shift;; --db) DB=$2; shift;;
     --turn-host) TURN_HOST=$2; shift;; --public-ip) PUBLIC_IP=$2; shift;; --bind) BIND=$2; shift;; --join) JOIN=$2; shift;;
     --name) NAME=$2; shift;; --port) HTTP_PORT=$2; shift;; --dir) DIR=$2; shift;; --lang) LANGUAGE=$2; shift;;
     --https) HTTPS=1;; --no-https) HTTPS=0;; --build) BUILD=1;; --yes|-y) YES=1;; --no-start) START=0;; --insecure) INSECURE=1;; --data) ARGS="$ARGS --data";;
@@ -403,7 +417,7 @@ case "$CMD" in
     put WORKERS "${_w:+$_w,}$1=http://$2:9400|http://$2:9500"; dc up -d backend; ok "$(t "$1 was added. Its state is in the admin panel under Servers." "$1 eklendi. Durumu yönetim panelinde, Sunucular bölümünde.")";;
   uninstall) here
     if [ "${1:-}" = --data ]; then _a=''; YES=''; ask _a "$(t 'This deletes accounts, rooms and uploads for good. Type "delete" to go on:' 'Hesaplar, odalar ve yüklemeler kalıcı olarak silinir. Devam için "sil" yaz:')" ''
-      [ "$_a" = "$(t delete sil)" ] || die "$(t 'Nothing was deleted.' 'Hiçbir şey silinmedi.')"; dc down -v; ok "$(t "Removed with its data. The folder $DIR is still there." "Verileriyle kaldırıldı. $DIR klasörü duruyor.")"
+      [ "$_a" = "$(t delete sil)" ] || die "$(t 'Nothing was deleted.' 'Hiçbir şey silinmedi.')"; dc down -v; ! own_db || say "$(t 'Your own database was left as it is.' 'Kendi veritabanına dokunulmadı.')"; ok "$(t "Removed with its data. The folder $DIR is still there." "Verileriyle kaldırıldı. $DIR klasörü duruyor.")"
     else dc down; ok "$(t "Removed. Your data and $DIR are kept; \`openparty start\` brings it back." "Kaldırıldı. Verilerin ve $DIR duruyor; \`openparty start\` geri getirir.")"; fi;;
   *) die "$(t "Unknown command: $CMD (see --help)" "Bilinmeyen komut: $CMD (bkz. --help)")";;
 esac

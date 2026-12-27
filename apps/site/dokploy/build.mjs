@@ -16,7 +16,7 @@ export const nameOf = (parts) => parts.length === ALL.length ? 'Open Party' : `O
 const file = (n, to) => `../files/${n}:${to}:ro`;
 const near = ['web', 'site', 'backend'];
 
-function composeFor(source, parts) {
+function composeFor(source, parts, ownDb) {
   const c = structuredClone(source.compose), has = (p) => parts.includes(p);
   const wanted = [...parts.map((p) => PARTS[p][0]), ...(has('node') && !has('api') ? ['gate'] : [])];
   let s = Object.fromEntries(Object.entries(c.services).filter(([, x]) => x.profiles.some((p) => wanted.includes(p))));
@@ -36,6 +36,14 @@ function composeFor(source, parts) {
     const { API_INTERNAL_URL: _, ...own } = urls;
     Object.assign(s.backend.environment, own, { TURN_URLS, WORKERS: has('node') ? '${WORKERS:-w1=http://worker:9400|http://streamer:9500}' : '${WORKERS:-}' });
   }
+  if (s.backend && ownDb) {
+    // The database may be one of Dokploy's own, so the API joins that network too. Its other neighbours then get names of
+    // their own, for the same reason as above.
+    s.backend.environment.DATABASE_URL = '${DATABASE_URL:?}'; delete s.postgres; delete s.backend.depends_on.postgres;
+    const own = (n) => { s[n].networks = Object.fromEntries((Array.isArray(s[n].networks) ? s[n].networks : Object.keys(s[n].networks)).map((x) => [x, { aliases: [`openparty-${n}`] }])); };
+    s.backend.networks['dokploy-network'] = {}; own('redis'); s.backend.environment.REDIS_URL = 'redis://openparty-redis:6379';
+    if (s.worker) { own('worker'); own('streamer'); s.backend.environment.WORKERS = '${WORKERS:-w1=http://openparty-worker:9400|http://openparty-streamer:9500}'; }
+  } else if (s.backend) s.backend.environment.DATABASE_URL = 'postgres://openparty:${POSTGRES_PASSWORD:?}@postgres:5432/openparty';
   if (s.worker) {
     s.worker.security_opt = ['no-new-privileges:true', 'seccomp=../files/seccomp.json'];
     s.worker.environment.WORKER_SECRET = s.streamer.environment.STREAMER_SECRET = '${WORKER_SECRET:?}';
@@ -85,14 +93,16 @@ function yaml(v, pad = '') {
     : Object.entries(v).map(([k, x]) => { const one = inline(x); return one === null ? `${pad}${k}:\n${yaml(x, `${pad}  `)}` : `${pad}${k}: ${one}\n`; }).join('');
 }
 
-function templateFor(source, parts, compose, domain) {
-  const has = (p) => parts.includes(p), env = [], say = (...l) => env.push(...l);
+function templateFor(source, parts, compose, domain, { ownDb, set = {} }) {
+  const has = (p) => parts.includes(p), env = [];
+  const say = (...l) => env.push(...l.map((x) => { const k = x.slice(0, x.indexOf('=')); return !x.startsWith('#') && set[k] ? `${k}=${set[k]}` : x; }));
   if (has('app') || has('site') || has('api')) {
     const names = [has('site') && domain, has('app') && `app.${domain}`, has('api') && `api.${domain}`].filter(Boolean);
     say(`# Your domain. Point ${names.join(', ')} to this server.${has('api') ? '' : ` The API is expected at api.${domain}.`}`, `DOMAIN=${domain}`);
   }
   if (has('api')) say('# Your e-mail address: the account that signs up with it becomes the admin.', 'ADMIN_EMAILS=',
-    '# Keep these. A new DATA_KEY makes old chat unreadable.', 'POSTGRES_PASSWORD=${password:40}', 'BETTER_AUTH_SECRET=${password:64}', 'DATA_KEY=${password:64}',
+    ...(ownDb ? ['# Your PostgreSQL database.', 'DATABASE_URL='] : []),
+    '# Keep these. A new DATA_KEY makes old chat unreadable.', ...(ownDb ? [] : ['POSTGRES_PASSWORD=${password:40}']), 'BETTER_AUTH_SECRET=${password:64}', 'DATA_KEY=${password:64}',
     '# Streaming and TURN servers on other machines need the same two.', 'WORKER_SECRET=${password:64}', 'TURN_SECRET=${password:64}');
   else if (has('node')) say('# Copy these two from the settings of your API.', 'WORKER_SECRET=', 'TURN_SECRET=');
   else if (has('turn')) say('# Copy this from the settings of your API.', 'TURN_SECRET=');
@@ -110,7 +120,8 @@ function templateFor(source, parts, compose, domain) {
     mounts.map(([n, text]) => `\n[[config.mounts]]\nfilePath = "${n}"\ncontent = '''\n${text.trimEnd()}\n'''\n`).join('')}`;
 }
 
-export function templateOf(source, parts, domain) {
-  const compose = composeFor(source, parts);
-  return { compose, template: templateFor(source, parts, compose, domain) };
+/** more.ownDb: the database is elsewhere. more.set: answers that go straight into the settings, by name (the setup page). */
+export function templateOf(source, parts, domain, more = {}) {
+  const compose = composeFor(source, parts, more.ownDb);
+  return { compose, template: templateFor(source, parts, compose, domain, more) };
 }

@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798333583.7282784,
-    "seen": 1798333752.3003082,
-    "ast_hash": "78c6c46ebcd3a86c6ac45f78367cf025",
+    "mtime": 1798336322.200158,
+    "seen": 1798336737.1019707,
+    "ast_hash": "3fde46d737387c1fefab4d3f34e35978",
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "apps/site/src/lib/i18n.ts": {
-    "mtime": 1798335075.3447678,
-    "seen": 1798335105.1630979,
-    "ast_hash": "15c6493c99361c8e8a82a525d6bf141e",
+    "mtime": 1798336612.142427,
+    "seen": 1798336737.0396597,
+    "ast_hash": "d580ff283fa8c70d219db2acf9631e8e",
     "semantic_hash": ""
   },
   "apps/site/src/lib/birds.ts": {
@@ -1530,15 +1530,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/en-GB.json": {
-    "mtime": 1798335076.0676262,
-    "seen": 1798335105.148919,
-    "ast_hash": "8e3cd9e3396efdcab42baae101bd9e9b",
+    "mtime": 1798336613.0222492,
+    "seen": 1798336737.0260036,
+    "ast_hash": "f32856f36551af72fbe7dee0e1662ce1",
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/tr-TR.json": {
-    "mtime": 1798335076.0984564,
-    "seen": 1798335105.1489227,
-    "ast_hash": "35f88d233e3201f41be457f56388a4e4",
+    "mtime": 1798336613.046008,
+    "seen": 1798336737.0260086,
+    "ast_hash": "46fd5f9da1630b9321f0c4baa27d9367",
     "semantic_hash": ""
   },
   "apps/server/src/i18n.ts": {
@@ -1602,14 +1602,14 @@
     "semantic_hash": ""
   },
   "apps/site/src/i18n/en-GB.json": {
-    "mtime": 1798335076.145261,
-    "seen": 1798335105.1613567,
+    "mtime": 1798336613.1030264,
+    "seen": 1798336737.0376773,
     "ast_hash": "99914b932bd37a50b983c5e7c90ae93b",
     "semantic_hash": ""
   },
   "apps/site/src/i18n/tr-TR.json": {
-    "mtime": 1798335076.145261,
-    "seen": 1798335105.1613598,
+    "mtime": 1798336613.1040266,
+    "seen": 1798336737.0376804,
     "ast_hash": "99914b932bd37a50b983c5e7c90ae93b",
     "semantic_hash": ""
   },
@@ -1776,9 +1776,9 @@
     "semantic_hash": ""
   },
   "apps/site/server.mjs": {
-    "mtime": 1798333549.0784297,
-    "seen": 1798333752.2171412,
-    "ast_hash": "21b6c353a20d0997548c78429f9043ef",
+    "mtime": 1798336084.639678,
+    "seen": 1798336737.0345254,
+    "ast_hash": "12e89df34a7d3d66501ed36948902993",
     "semantic_hash": ""
   },
   "apps/site/src/components/Operator.astro": {
@@ -4434,9 +4434,9 @@
     "semantic_hash": ""
   },
   "install.sh": {
-    "mtime": 1798331101.672254,
-    "seen": 1798331396.5039284,
-    "ast_hash": "6a3b6b1e8c84f8e1cabb75998f76eaf1",
+    "mtime": 1798336097.4978092,
+    "seen": 1798336737.1005738,
+    "ast_hash": "68a21af342bf65a70a8b1fbad3137547",
     "semantic_hash": ""
   },
   "deploy/build.yml": {
@@ -4446,27 +4446,27 @@
     "semantic_hash": ""
   },
   "deploy/compose.yml": {
-    "mtime": 1798323040.5458376,
-    "seen": 1798323453.4855711,
-    "ast_hash": "6129e24fa8950035e54c84855776fd2a",
+    "mtime": 1798336084.6341805,
+    "seen": 1798336737.1048138,
+    "ast_hash": "846b0133f3151290677478c5384f81b3",
     "semantic_hash": ""
   },
   "apps/site/src/pages/developers.astro": {
-    "mtime": 1798333583.7254107,
-    "seen": 1798333752.2229507,
-    "ast_hash": "a735efec012aab0ac06b1b85880a9375",
+    "mtime": 1798336322.1971555,
+    "seen": 1798336737.0399024,
+    "ast_hash": "db77308cf68e60c58fc47ebb8eb55d4c",
     "semantic_hash": ""
   },
   "apps/site/src/pages/download.astro": {
-    "mtime": 1798325175.5349493,
-    "seen": 1798325266.8712716,
-    "ast_hash": "805297bdf25936b8ce36cdd50b8d8cd3",
+    "mtime": 1798336322.1991582,
+    "seen": 1798336737.0399053,
+    "ast_hash": "ecb3737371a2d33be180430461e144c2",
     "semantic_hash": ""
   },
   "apps/site/src/scripts/machine.ts": {
-    "mtime": 1798335075.34593,
-    "seen": 1798335105.1657114,
-    "ast_hash": "e06287041ea53299973c79d5c424b121",
+    "mtime": 1798336322.198159,
+    "seen": 1798336737.0421143,
+    "ast_hash": "1d11377143405113a2ff188530ef9d41",
     "semantic_hash": ""
   },
   "apps/site/src/scripts/places.ts": {
@@ -4476,27 +4476,51 @@
     "semantic_hash": ""
   },
   "apps/site/public/install.sh": {
-    "mtime": 1798333549.4074383,
-    "seen": 1798333752.2171373,
-    "ast_hash": "6a3b6b1e8c84f8e1cabb75998f76eaf1",
+    "mtime": 1798336097.7004821,
+    "seen": 1798336737.0345223,
+    "ast_hash": "68a21af342bf65a70a8b1fbad3137547",
     "semantic_hash": ""
   },
   "scripts/site-files.ts": {
-    "mtime": 1798333548.7320464,
-    "seen": 1798333752.2989216,
-    "ast_hash": "2214c174b9706c5fd3050f4d106627cd",
+    "mtime": 1798336084.637174,
+    "seen": 1798336737.1012673,
+    "ast_hash": "faa978db52bf7b57fe1026575192113a",
     "semantic_hash": ""
   },
   "apps/site/dokploy/build.mjs": {
-    "mtime": 1798333611.359354,
-    "seen": 1798333752.2166607,
-    "ast_hash": "352e7a3577b213bed8fb8943696794ed",
+    "mtime": 1798336084.6381757,
+    "seen": 1798336737.0340562,
+    "ast_hash": "23ff4a9e30079f71a86dd831162266c3",
     "semantic_hash": ""
   },
   "apps/site/dokploy/source.json": {
-    "mtime": 1798333549.4100444,
-    "seen": 1798333752.216664,
-    "ast_hash": "c5904c9aae8776dbcb36fbc1850c0131",
+    "mtime": 1798336097.70149,
+    "seen": 1798336737.0340598,
+    "ast_hash": "02620c3bea2cd419da3ec7bb1a408a45",
+    "semantic_hash": ""
+  },
+  "apps/site/src/lib/setup.ts": {
+    "mtime": 1798336476.322322,
+    "seen": 1798336737.0396636,
+    "ast_hash": "94d8ed934e7ac9544470a550ef7a86a1",
+    "semantic_hash": ""
+  },
+  "apps/site/src/pages/setup.astro": {
+    "mtime": 1798336612.1414292,
+    "seen": 1798336737.0415914,
+    "ast_hash": "56a4d9d695c4bde3b8f0c644cdd555b0",
+    "semantic_hash": ""
+  },
+  "apps/site/src/scripts/setup.ts": {
+    "mtime": 1798336476.3741763,
+    "seen": 1798336737.0428174,
+    "ast_hash": "a445db9ea98d2026adaeaad7a9b26571",
+    "semantic_hash": ""
+  },
+  "deploy/own-db.yml": {
+    "mtime": 1798336084.6351738,
+    "seen": 1798336737.1048179,
+    "ast_hash": "ad839654f52ef6b4627b445e14faccd9",
     "semantic_hash": ""
   }
 }

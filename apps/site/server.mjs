@@ -75,7 +75,7 @@ const server = createServer(async (req, res) => {
     if (file) return send(200, TYPES[extname(pathname)] ?? 'application/octet-stream', file, pathname.startsWith('/_astro/') ? 'public, max-age=31536000, immutable' : pathname === '/install.sh' ? 'no-cache' : 'public, max-age=86400');
     if (pathname === '/dokploy' || pathname.startsWith('/dokploy/')) {
       const { link, name, body } = dokployAt(pathname);
-      if (link) return send(302, 'text/plain', '', 'no-cache', { location: '/developers#dokploy' });
+      if (link) return send(302, 'text/plain', '', 'no-cache', { location: '/setup' });
       return body ? send(200, TYPES[extname(name)] ?? 'text/plain; charset=utf-8', body) : send(404, 'text/plain', 'Not found');
     }
     if (pathname === '/robots.txt') return send(200, 'text/plain; charset=utf-8', robots, 'public, max-age=3600');

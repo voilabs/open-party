@@ -1,0 +1,6 @@
+# Added when DATABASE_URL is set in .env: you brought your own PostgreSQL, so the one from compose.yml stays off.
+services:
+  postgres: { profiles: !override [off] }
+  backend:
+    depends_on:
+      postgres: { condition: service_healthy, required: false }

@@ -90,55 +90,47 @@ The app connects to `https://api.openparty.me`. Set `OPENPARTY_API` to the addre
 
 ## Run it yourself
 
-You need Linux with Docker (the installer offers to install it), about 2.5 GB of memory per open room, and a domain.
-To look around first, choose **Try it here**: it runs on your own computer and needs no domain.
+**[Open the setup page](https://openparty.me/setup).** It asks what you want to run, your domain, your e-mail address and where the
+database should live. At the end you choose:
+
+- **Dokploy**: you get a code with every setting in it. Paste it under Advanced → Import in an empty Compose service, then deploy.
+- **Your own server**: you get one line to paste into the terminal.
+
+What you type stays in your browser. You need a Linux server, a domain and about 2.5 GB of memory per open room.
+
+There are five parts. Keep them all on one server, or spread them out:
+
+| Part | What it does |
+|---|---|
+| App | The screen people use: log-in, rooms, chat |
+| Public site | The home page, privacy and terms |
+| API | Keeps the accounts, rooms and messages |
+| Streaming server | Opens the browser in the room and streams its picture |
+| TURN | Carries the picture and sound to everyone in the room |
+
+To try it on your own computer first, all you need is Docker:
 
 ```bash
-curl -fsSL https://openparty.me/install.sh -o install.sh
-sudo sh install.sh
+curl -fsSL https://openparty.me/install.sh | sudo sh -s -- --mode local
 ```
 
-It asks what this machine should do, makes the secrets, and starts everything. It speaks English and Turkish. You can put
-everything on one server or split it up:
+<details>
+<summary>Without the setup page</summary>
 
-| `--mode` | What it installs |
-|---|---|
-| `local` | Everything, on this computer only |
-| `full` | Everything on one server |
-| `node` | Only a streaming server: the browsers and the picture |
-| `api` | Only the API and its database |
-| `web` | Only the interface: the app and the public site |
-| `turn` | Only TURN, the relay for picture and voice |
-
-Or mix them yourself, for example `--parts api,node`. Every question also has an option, so it can run without asking:
+The installer asks the same questions in the terminal, in English or Turkish. Every question also has an option (`--help` lists them):
 
 ```bash
-sudo sh install.sh --mode full --domain example.com --admin you@example.com --https --yes
+curl -fsSL https://openparty.me/install.sh | sudo sh
+curl -fsSL https://openparty.me/install.sh | sudo sh -s -- --mode full --domain example.com --admin you@example.com --https --yes
 ```
 
-**On [Dokploy](https://dokploy.com)** you don't need the installer. Choose Create Service → Template, press the settings button and paste
-this under *Template source*, with your own domain at the end:
+`--mode` is `local`, `full`, `api`, `web`, `node` or `turn`, or name the parts yourself with `--parts api,web`. To use your own
+PostgreSQL, add `--db postgres://user:password@host:5432/name`.
 
-```text
-https://openparty.me/dokploy/example.com
-```
+Dokploy can also take a template: paste `https://openparty.me/dokploy/example.com` under *Template source*. Add part names to choose,
+as in `/dokploy/example.com/app-api`. With a template you fill in the settings yourself, in the Environment tab.
 
-Press Create on the Open Party card, put your e-mail address after `ADMIN_EMAILS` in the Environment tab, then deploy. Your domain,
-`app.` and `api.` must point to the server, and ports 3478 (TCP and UDP) and 49160-65535 (UDP) must be open. The secrets and HTTPS are
-set up for you.
-
-To run only some of the parts there, add their names to the link, joined with a dash: `app`, `site`, `api`, `node` (a streaming
-server) and `turn`. For example:
-
-| Link | What it runs |
-|---|---|
-| `/dokploy/example.com/app-api` | The app and the API |
-| `/dokploy/example.com/app` | Only the app. The API runs elsewhere, at `api.example.com` |
-| `/dokploy/example.com/site` | Only the public site |
-| `/dokploy/node` | Only a streaming server |
-
-Parts on different machines have to share the same domain. The [developer page](https://openparty.me/developers#dokploy) makes the
-link for you, and the comments in the Environment tab say what each part needs from the others.
+</details>
 
 > [!NOTE]
 > Visitors see the IP address of the TURN server. If you want to keep your main server's address to yourself, put TURN on
@@ -167,7 +159,7 @@ The installer leaves a command in the install folder, `/opt/openparty/openparty`
 | `status`, `logs [service]` | Shows what is running |
 | `start`, `stop`, `restart` | Run `restart` after changing `.env` |
 | `update` | Makes a backup, then gets the newest version |
-| `backup` | Saves the database, uploads and settings in one file |
+| `backup` | Saves the database, uploads and settings in one file. Your own database (`--db`) is not included |
 | `uninstall` | Removes it and keeps your data. With `--data`, deletes the data too |
 
 Ready images are for x86-64. On other processors, or with `--build`, it builds them from the source.

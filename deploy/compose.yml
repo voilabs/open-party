@@ -72,7 +72,7 @@ services:
     image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-backend:${OP_VERSION:-latest}
     env_file: [.env]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-openparty}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-openparty}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-openparty}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-openparty}}
       REDIS_URL: redis://redis:6379
       WORKERS: ${WORKERS:-}
     read_only: true

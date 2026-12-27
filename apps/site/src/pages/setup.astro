@@ -1,0 +1,157 @@
+---
+// The setup page: one question at a time, then a line for the terminal or a code for Dokploy. The questions shown depend on
+// the parts chosen (lib/setup.ts); scripts/setup.ts moves between them.
+import '@fontsource-variable/jetbrains-mono';
+import { Icon } from 'astro-icon/components';
+import Base from '../layouts/Base.astro';
+import Critter from '../components/Critter.astro';
+import { t } from '../lib/i18n';
+const d = t.setupPage, f = d.done;
+const crew = { app: 2, site: 3, api: 1, node: 4, turn: 5 } as const, parts = Object.keys(crew) as (keyof typeof crew)[];
+const label = { app: t.devPage.parts.web, site: t.devPage.parts.site, api: t.devPage.parts.api, node: t.devPage.parts.node, turn: t.devPage.parts.turn };
+const plain = { spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' } as const;
+/** What is left to do at the end; the script shows the ones that count. */
+const todo = ['dns', 'ports', 'create', 'paste', 'deploy', 'run', 'proxy', 'tell', 'turn', 'open', 'see'] as const;
+---
+<Base title={`${d.title} — open party`} description={d.meta} path="/setup" tint="leaf">
+  <section class="page-top setup" data-setup data-errors={JSON.stringify(d.errors)}>
+    <div class="wrap">
+      <h1 class="sr">{d.title}</h1>
+      <nav class="trail" aria-label={d.title}>{Object.entries(d.steps).map(([id, name]) => <button type="button" data-go={id} disabled>{name}</button>)}</nav>
+
+      <div class="grid">
+        <form class="ask" data-form novalidate>
+          <div data-step="parts">
+            <h2 class="page-h1" tabindex="-1">{d.parts.q}</h2><p class="lead">{d.parts.text}</p>
+            <div class="parts">
+              {parts.map((id) => (
+                <label><input type="checkbox" name="part" value={id} checked /><span><i><Icon name="ph:check-bold" /></i><b>{d.parts.list[id][0]}</b><small>{d.parts.list[id][1]}</small></span></label>
+              ))}
+            </div>
+            <div class="hints" aria-live="polite">{Object.entries(d.parts.hints).map(([id, text]) => <p data-hint={id} hidden>{text}</p>)}</div>
+          </div>
+
+          <div data-step="address" hidden>
+            <h2 class="page-h1" tabindex="-1" data-named>{d.address.q}</h2><h2 class="page-h1" tabindex="-1" data-unnamed hidden>{d.address.plain}</h2>
+            <p class="lead" data-named>{d.address.text}</p>
+            <div class="field" data-field="domain"><label for="s-domain">{d.address.domain}</label><input id="s-domain" name="domain" type="text" inputmode="url" placeholder="example.com" maxlength="120" {...plain} />
+              <ul class="names">{(['site', 'app', 'api'] as const).map((id) => <li data-name={id}><b></b><span>{d.address.gives[id]}</span></li>)}</ul></div>
+            <div class="field" data-field="ip"><label for="s-ip">{d.address.ip}</label><input id="s-ip" name="ip" type="text" inputmode="decimal" placeholder="203.0.113.7" maxlength="40" {...plain} /><p>{d.address.ipHelp}</p></div>
+            <div class="field" data-field="turnHost"><label for="s-turn">{d.address.turn}</label><input id="s-turn" name="turnHost" type="text" inputmode="url" placeholder="turn.example.com" maxlength="120" {...plain} /><p>{d.address.turnHelp}</p></div>
+          </div>
+
+          <div data-step="admin" hidden>
+            <h2 class="page-h1" tabindex="-1">{d.admin.q}</h2><p class="lead">{d.admin.text}</p>
+            <div class="field" data-field="email"><label for="s-email">{d.admin.email}</label><input id="s-email" name="email" type="email" autocomplete="email" maxlength="160" /></div>
+          </div>
+
+          <div data-step="db" hidden>
+            <h2 class="page-h1" tabindex="-1">{d.db.q}</h2><p class="lead">{d.db.text}</p>
+            <div class="choice">{(['ours', 'own'] as const).map((v, i) => <label><input type="radio" name="db" value={v} checked={!i} /><span><b>{d.db[v][0]}</b><small>{d.db[v][1]}</small></span></label>)}</div>
+            <div class="field" data-field="dbLink" hidden><label for="s-db">{d.db.link}</label><input id="s-db" name="dbLink" type="text" class="mono" placeholder="postgres://user:password@host:5432/name" maxlength="600" {...plain} /><p>{d.db.help}</p></div>
+          </div>
+
+          <div data-step="code" hidden>
+            <h2 class="page-h1" tabindex="-1">{d.code.q}</h2><p class="lead">{d.code.text}</p>
+            <div class="field" data-field="code"><label for="s-code">{d.code.paste}</label><textarea id="s-code" name="code" class="mono" rows="4" maxlength="20000" {...plain}></textarea><p>{d.code.help}</p></div>
+            <div class="field" data-field="bind"><label for="s-bind">{d.code.bind}</label><input id="s-bind" name="bind" type="text" inputmode="decimal" placeholder="100.64.0.7" maxlength="40" {...plain} /><p>{d.code.bindHelp}</p></div>
+          </div>
+
+          <div data-step="where" hidden>
+            <h2 class="page-h1" tabindex="-1">{d.where.q}</h2><p class="lead">{d.where.text}</p>
+            <div class="choice">{(['dokploy', 'server'] as const).map((v, i) => <label><input type="radio" name="where" value={v} checked={!i} /><span><b>{d.where[v][0]}</b><small>{d.where[v][1]}</small></span></label>)}</div>
+            <label class="tick" data-proxy hidden><input type="checkbox" name="proxy" /><i><Icon name="ph:check-bold" /></i>{d.where.proxy}</label>
+          </div>
+
+          <p class="wrong" role="alert" data-wrong></p>
+          <div class="move"><button type="button" class="btn btn-lg back" data-back hidden>{d.back}</button><button type="submit" class="btn btn-main btn-lg">{d.next}<Icon name="ph:arrow-right-bold" /></button></div>
+          <details class="local" data-local><summary>{d.parts.local}</summary><p>{d.parts.localText}</p>
+            <div class="give"><code data-text>curl -fsSL https://openparty.me/install.sh | sudo sh -s -- --mode local</code><button type="button" class="copy" data-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button></div></details>
+        </form>
+
+        <div class="machine" aria-hidden="true" data-machine>
+          <div class="slots">{parts.map((id) => <span class="slot" data-slot={id}><span class="clip"><span><Critter id={crew[id]} /></span></span><b>{label[id]}</b></span>)}</div>
+          <div class="vents"><i></i><i></i><i></i><u></u></div>
+        </div>
+      </div>
+
+      <div class="done" data-step="done" hidden>
+        <div class="done-head"><div><h2 class="page-h1" tabindex="-1">{f.q}</h2><p class="lead">{f.text}</p></div>
+          <div class="crew" aria-hidden="true">{parts.map((id) => <span data-crew={id}><Critter id={crew[id]} /></span>)}</div></div>
+        <ul class="todo">
+          {todo.map((id) => (
+            <li data-do={id} hidden>
+              <label class="tick"><input type="checkbox" /><i><Icon name="ph:check-bold" /></i><b>{f[id][0]}</b></label>
+              <div class="how"><p>{f[id][1]}</p>
+                {['dns', 'ports', 'proxy', 'open', 'see'].includes(id) && <ul class="facts" data-facts></ul>}
+                {['paste', 'run', 'tell', 'turn', 'proxy'].includes(id) && (id === 'tell' ? [0, 1] : [0]).map(() => <div class="give"><code data-text></code><button type="button" class="copy" data-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button></div>)}
+                {['paste', 'run'].includes(id) && <p class="secret"><Icon name="ph:lock-key-fill" />{f.secret}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div class="move"><button type="button" class="btn btn-lg back" data-back>{d.back}</button><button type="button" class="btn btn-lg back" data-again>{f.again}</button></div>
+      </div>
+      <noscript><p class="lead"><code>curl -fsSL https://openparty.me/install.sh | sudo sh</code></p></noscript>
+    </div>
+  </section>
+</Base>
+
+<script>import '../scripts/setup';</script>
+
+<style>
+  .setup { min-height: 88vh; padding-top: calc(var(--nav-h) + clamp(22px, 3vw, 44px)); padding-bottom: clamp(56px, 7vw, 100px); transition: background-color 0.5s; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [hidden] { display: none !important; } code, .mono { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; }
+  .page-h1 { font-size: clamp(38px, 5.2vw, 72px); outline: 0; } .lead { color: var(--ink); }
+  .trail { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 clamp(26px, 3.6vw, 54px) -14px; }
+  .trail button { height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 600; font-size: 15.5px; color: var(--ink); transition: background-color 0.3s, transform 0.45s var(--spring); } .trail button:disabled { opacity: 0.62; cursor: default; } .trail button:not(:disabled):hover { transform: translateY(-2px); }
+  .trail [aria-current] { background: var(--ink); color: #fff; opacity: 1 !important; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr); gap: clamp(28px, 5vw, 84px); align-items: start; }
+
+  input:not([type='checkbox'], [type='radio']), textarea { width: 100%; border: 0; background: #fff; color: var(--ink); font-weight: 600; outline: 0; }
+  input:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink) !important; outline-offset: 2px; }
+  .field { margin-top: clamp(22px, 2.6vw, 36px); max-width: 600px; } .field > label { display: block; margin-bottom: 9px; font-weight: 600; font-size: 17px; } .field > p { margin: 10px 0 0; font-size: 16px; line-height: 1.5; }
+  .field input { height: 62px; padding: 0 24px; border-radius: 999px; font: 600 clamp(18px, 1.6vw, 22px) var(--font-sans); } .field textarea { padding: 18px 22px; border-radius: 28px; resize: vertical; line-height: 1.6; } .field .mono { font: 500 15px/1.6 'JetBrains Mono Variable', monospace; }
+  .field input::placeholder, .field textarea::placeholder { color: #6b7685; font-weight: 500; }
+  .field.bad input, .field.bad textarea { box-shadow: inset 0 0 0 3px #c02653; }
+  .names { list-style: none; margin: 14px 0 0; padding: 0 0 0 24px; display: grid; gap: 3px; font-size: 16.5px; } .names li { display: flex; flex-wrap: wrap; gap: 0 12px; } .names b { overflow-wrap: anywhere; }
+
+  .parts input, .choice input, .tick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .parts { display: grid; gap: 6px; margin: clamp(20px, 2.4vw, 32px) 0 0 -16px; } .parts label, .choice label { position: relative; display: block; cursor: pointer; }
+  .parts span { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 10px 24px 12px 16px; border-radius: 28px; transition: background-color 0.3s, transform 0.45s var(--spring); } .parts input:checked + span { background: #fff; } .parts label:hover span { transform: translateX(6px); }
+  .parts b { font-family: var(--font-display); font-weight: 700; font-size: clamp(21px, 1.9vw, 27px); line-height: 1.2; letter-spacing: -0.015em; } .parts small { grid-column: 2; font-size: 16px; line-height: 1.4; }
+  .parts i, .tick i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--ink); transition: background-color 0.25s, transform 0.45s var(--spring); } .parts i { grid-row: span 2; } .parts svg, .tick svg { width: 18px; height: 18px; color: #fff; transform: scale(0); transition: transform 0.4s var(--spring); }
+  :is(.parts, .tick) input:checked + span i, .tick input:checked + i { background: var(--ink); } .parts input:checked + span svg, .tick input:checked + i svg { transform: scale(1); }
+  :is(.parts, .choice) input:focus-visible + span, .tick input:focus-visible + i { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .hints p { margin: 12px 0 0; max-width: 56ch; font-size: 16.5px; line-height: 1.5; font-weight: 600; }
+  .choice { display: grid; gap: 8px; margin: clamp(20px, 2.4vw, 32px) 0 0 -22px; } .choice span { display: block; padding: 17px 26px 19px 22px; border-radius: 32px; transition: background-color 0.3s, transform 0.45s var(--spring); } .choice label:hover span { transform: translateX(6px); } .choice input:checked + span { background: #fff; }
+  .choice b { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -0.02em; } .choice small { display: block; margin-top: 5px; font-size: 16.5px; line-height: 1.45; }
+  .tick { position: relative; display: flex; align-items: center; gap: 14px; cursor: pointer; } .ask .tick { margin-top: 22px; font-size: 17px; font-weight: 600; line-height: 1.4; } .tick i { flex: none; }
+
+  .wrong { margin: 20px 0 0; font-weight: 600; font-size: 17px; line-height: 1.45; color: #a01643; max-width: 56ch; } .wrong:empty { display: none; }
+  .move { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(24px, 2.8vw, 38px); } .back { background: #fff; color: var(--ink); }
+  .local { margin-top: 22px; font-size: 16.5px; } .local summary { width: fit-content; padding: 8px 0; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; list-style: none; } .local summary::-webkit-details-marker { display: none; } .local p { margin: 6px 0 12px; line-height: 1.5; max-width: 56ch; }
+
+  .machine { position: sticky; top: 100px; padding: clamp(10px, 1vw, 15px); border-radius: clamp(28px, 3vw, 44px); background: var(--ink); }
+  .slots { display: flex; flex-wrap: wrap; align-content: flex-end; justify-content: center; min-height: clamp(250px, 27vw, 380px); padding: 10px 4% 14px; border-radius: clamp(20px, 2.2vw, 32px); background: #fff; overflow: hidden; }
+  .slot { flex: 0 1 33.3%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; transition: flex-basis 0.65s var(--spring), opacity 0.3s; }
+  .clip { width: 100%; max-width: 150px; overflow: clip; padding: 18px 7% 0; } .clip > span { display: block; transition: transform 0.6s var(--spring); }
+  .slot b { z-index: 1; margin: -8px 0 6px; padding: 4px 13px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform 0.4s var(--spring); }
+  .slot.off { flex-basis: 0; opacity: 0; } .slot.off .clip { padding-inline: 0; } .slot.off .clip > span { transform: translateY(115%); } .slot.off b { transform: scale(0); width: 0; padding-inline: 0; }
+  .vents { display: flex; align-items: center; gap: 7px; height: 34px; padding: 4px 16px 0; } .vents i { width: 34px; height: 7px; border-radius: 9px; background: #3b4757; } .vents u { margin-left: auto; width: 12px; height: 12px; border-radius: 50%; background: #4ade80; animation: on 1.6s steps(2) infinite; } @keyframes on { 50% { opacity: 0.35; } }
+
+  .done-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.6fr); gap: 30px; align-items: end; } .crew { display: flex; justify-content: flex-end; } .crew span { flex: 0 1 112px; min-width: 0; overflow: clip; padding-top: 28px; }
+  .todo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .done-head .lead { margin-bottom: 26px; } .todo > li { padding: clamp(20px, 2.2vw, 32px) clamp(18px, 2.4vw, 36px); border-radius: clamp(28px, 3vw, 42px); background: #fff; }
+  .todo .tick b { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 2.2vw, 32px); line-height: 1.12; letter-spacing: -0.02em; } .how { padding-left: 48px; } .how > p { margin: 8px 0 0; font-size: 17px; line-height: 1.55; max-width: 68ch; }
+  .todo > li:has(> .tick input:checked) { background: transparent; } .todo > li:has(> .tick input:checked) .how { display: none; }
+  .facts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 5px; font-size: 17px; } .facts:empty { display: none; } .facts :global(li) { overflow-wrap: anywhere; font-weight: 600; }
+  .give { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 12px 12px 12px 22px; border-radius: 28px; background: var(--ink); color: #ffe08a; } .give code { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.65; overflow-wrap: anywhere; } .give code[data-long] { max-height: 1.65em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+  .copy { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 19px; border-radius: 999px; background: var(--sun); color: var(--ink); font-weight: 600; font-size: 15px; transition: transform 0.45s var(--spring); } .copy:hover { transform: scale(1.05) rotate(-1deg); } .copy svg { width: 17px; height: 17px; }
+  .how > .secret { display: flex; align-items: center; gap: 9px; margin-top: 12px; font-size: 15.5px; } .secret svg { flex: none; width: 19px; height: 19px; }
+  @media (max-width: 900px) {
+    .grid, .done-head { grid-template-columns: minmax(0, 1fr); } .machine { display: none; } .crew { justify-content: flex-start; } .crew span { flex-basis: 74px; }
+    .trail { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 0 12px; scrollbar-width: none; } .trail button { flex: none; }
+  }
+  @media (max-width: 600px) { .how { padding-left: 0; } .give { flex-direction: column; align-items: stretch; padding: 18px; } .copy { justify-content: center; } .parts, .choice { margin-inline: -10px; } .move .btn-main { flex: 1; } }
+</style>

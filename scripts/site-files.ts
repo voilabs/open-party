@@ -31,9 +31,9 @@ if (what === 'write') {
   if (old.length) { console.error(`behind: ${old.join(', ')}\nrun: bun scripts/site-files.ts write`); process.exit(1); }
   // Every mix has to be a whole: all it names is in it, every file it mounts is there, and every setting it can't do without has a line.
   const all = Object.keys(PARTS), wrong: string[] = [];
-  for (let n = 1; n < 1 << all.length; n++) {
-    const parts = all.filter((_, i) => n & (1 << i)), t = templateOf({ compose, files }, parts, 'example.com'), c = Bun.YAML.parse(t.compose) as any, conf = (Bun.TOML.parse(t.template) as any).config;
-    const say = (m: string) => wrong.push(`${parts.join('-')}: ${m}`), given = new Set(conf.env.map((l: string) => l.split('=')[0]));
+  for (let n = 2; n < 2 << all.length; n++) {   // the lowest bit: your own database
+    const parts = all.filter((_, i) => n & (2 << i)), ownDb = !!(n & 1), t = templateOf({ compose, files }, parts, 'example.com', { ownDb }), c = Bun.YAML.parse(t.compose) as any, conf = (Bun.TOML.parse(t.template) as any).config;
+    const say = (m: string) => wrong.push(`${parts.join('-')}${ownDb ? ' (own database)' : ''}: ${m}`), given = new Set(conf.env.map((l: string) => l.split('=')[0]));
     for (const [name, s] of Object.entries<any>(c.services)) {
       for (const d of [...Object.keys(s.depends_on ?? {}), ...(String(s.ipc ?? '').startsWith('service:') ? [s.ipc.slice(8)] : [])]) if (!c.services[d]) say(`${name} needs ${d}`);
       for (const net of Array.isArray(s.networks) ? s.networks : Object.keys(s.networks ?? {})) if (!c.networks[net]) say(`${name}: no network ${net}`);

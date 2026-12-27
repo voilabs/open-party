@@ -1,20 +1,13 @@
 ---
-// Running it yourself. You choose what a machine does; the parts move in and the command follows (scripts/machine.ts).
-// The commands are those of install.sh in the repository: change them together.
+// Running it yourself: what the parts are, and what to do beyond the setup page. The commands are those of install.sh in
+// the repository: change them together.
 import '@fontsource-variable/jetbrains-mono';
 import { Icon } from 'astro-icon/components';
 import Base from '../layouts/Base.astro';
 import Critter from '../components/Critter.astro';
 import { t } from '../lib/i18n';
-import { PARTS } from '../../dokploy/build.mjs';
 const d = t.devPage, repo = 'https://github.com/clqu/open-party';
-const parts = [['api', 1], ['web', 2], ['site', 3], ['node', 4], ['turn', 5]] as const;
-const modes = [
-  ['full', 'api web site node turn', true], ['local', 'api web site node turn', false], ['node', 'node', false],
-  ['api', 'api', true], ['web', 'web site', true], ['turn', 'turn', false],
-] as const;
-const crew = { app: 2, site: 3, api: 1, node: 4, turn: 5 } as const, dokParts = Object.keys(PARTS) as (keyof typeof crew)[];
-const notes = Object.entries(d.dokploy.notes);
+const parts = [['app', 'web', 2], ['site', 'site', 3], ['api', 'api', 1], ['node', 'node', 4], ['turn', 'turn', 5]] as const, about = t.setupPage.parts.list;
 const get = 'curl -fsSL https://openparty.me/install.sh -o install.sh';
 const care = ['status', 'logs', 'update', 'backup', 'uninstall'];
 ---
@@ -23,59 +16,15 @@ const care = ['status', 'logs', 'update', 'backup', 'uninstall'];
     <div class="wrap">
       <h1 class="page-h1" data-words>{d.title}</h1>
       <div class="intro"><p class="lead">{d.sub}</p><a class="more" href={repo} rel="noopener"><Icon name="ph:github-logo-fill" />{d.source}</a></div>
+      <a class="btn btn-main btn-lg start" href="/setup">{d.start}<Icon name="ph:arrow-right-bold" /></a>
     </div>
   </section>
 
-  <section class="build" data-build>
-    <div class="wrap grid">
-      <fieldset class="modes">
-        <legend>{d.ask}</legend>
-        {modes.map(([id, has, domain], i) => (
-          <label><input type="radio" name="mode" value={id} data-has={has} data-domain={domain ? '' : undefined} checked={i === 0} /><span><b>{d.modes[id][0]}</b><small>{d.modes[id][1]}</small></span></label>
-        ))}
-      </fieldset>
-      <div class="work">
-        <div class="machine" aria-hidden="true">
-          <div class="slots">{parts.map(([id, who]) => <span class="slot" data-part={id}><span class="clip"><span><Critter id={who} /></span></span><b>{d.parts[id]}</b></span>)}</div>
-          <div class="vents"><i></i><i></i><i></i><u></u></div>
-        </div>
-        <div class="term">
-          <label class="domain" data-domain-row>{d.domain}<input type="text" value="example.com" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" maxlength="80" data-domain-in /></label>
-          <pre data-copy-from><code>{get}{'\n'}<span data-cmd>sudo sh install.sh --mode full --domain example.com</span></code></pre>
-          <button type="button" class="copy" data-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button>
-        </div>
-        <p class="after">{d.after}</p>
-      </div>
-    </div>
-    <div class="wrap"><ul class="needs" data-stagger>{d.needs.map(([h, p]) => <li><b>{h}</b><span>{p}</span></li>)}</ul></div>
-  </section>
-
-  <section class="dok" id="dokploy" data-dokploy>
+  <section class="build">
     <div class="wrap">
-      <h2 class="h2" data-words>{d.dokploy.title}</h2>
-      <p class="lead">{d.dokploy.text}</p>
-      <fieldset class="picks">
-        <legend>{d.dokploy.ask}</legend>
-        {dokParts.map((id) => <label><input type="checkbox" value={id} data-card={PARTS[id][1]} checked /><span><Icon name="ph:check-bold" /><Icon name="ph:plus-bold" />{d.dokploy.parts[id]}</span></label>)}
-      </fieldset>
-      <div class="dok-in">
-        <div>
-          <div class="link">
-            <label><span>openparty.me/dokploy/</span><input type="text" value="example.com" aria-label={d.dokploy.link} spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" maxlength="80" data-dok-in /><span data-dok-part></span></label>
-            <button type="button" class="copy" data-dok-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button>
-          </div>
-          <p class="after">{d.dokploy.how}</p>
-          <ul class="then">{notes.map(([k, text]) => <li data-dok-note={k} hidden>{text}{['dns', 'apiAway', 'appAway'].includes(k) && <b></b>}</li>)}</ul>
-        </div>
-        <div aria-hidden="true">
-          <div class="crew">{dokParts.map((id) => <span data-dok-who={id}><span><Critter id={crew[id]} /></span></span>)}</div>
-          <div class="dialog">
-            <div class="bar"><b>{d.dokploy.dialog}</b><Icon name="ph:sliders-horizontal-bold" /></div>
-            <div class="src"><small>{d.dokploy.source}</small><span data-dok-src>https://openparty.me/dokploy/example.com</span></div>
-            <div class="card" data-dok-card><img src="/favicon.svg" alt="" width="54" height="54" /><b data-dok-name>Open Party</b><i data-dok-go>{d.dokploy.create}</i></div>
-          </div>
-        </div>
-      </div>
+      <h2 class="h2" data-words>{d.partsTitle}</h2><p class="lead">{d.partsText}</p>
+      <ul class="what" data-stagger>{parts.map(([id, , who]) => <li><span class="clip" aria-hidden="true" data-hop><Critter id={who} /></span><b>{about[id][0]}</b><span>{about[id][1]}</span></li>)}</ul>
+      <ul class="needs" data-stagger>{d.needs.map(([h, p]) => <li><b>{h}</b><span>{p}</span></li>)}</ul>
     </div>
   </section>
 
@@ -136,55 +85,14 @@ const care = ['status', 'logs', 'update', 'backup', 'uninstall'];
   .intro .more svg { width: 22px; height: 22px; } .intro .more:hover svg { transform: rotate(-12deg) scale(1.1); }
   pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } code { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; }
 
-  .build { background: var(--leaf); padding: clamp(36px, 5vw, 70px) 0 clamp(44px, 5vw, 76px); margin-top: -1px; }
-  .grid { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(24px, 4.4vw, 72px); }
-  .modes { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; align-content: start; gap: 2px; }
-  .modes legend { padding: 0 0 12px; font-weight: 600; font-size: 17px; }
-  .modes label { display: block; cursor: pointer; } .modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .modes span { display: block; margin-left: -20px; padding: 7px 20px; border-radius: 26px; transition: background-color 0.3s, transform 0.45s var(--spring); }
-  .modes b { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(25px, 2.5vw, 38px); line-height: 1.12; letter-spacing: -0.02em; }
-  .modes small { display: grid; grid-template-rows: 0fr; font-size: 16px; line-height: 1.45; max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.45s var(--ease), opacity 0.3s; }
-  .modes label:hover span { transform: translateX(6px); }
-  .modes input:checked + span { margin-left: 0; background: #fff; padding-block: 14px; } .modes input:checked + span small { display: block; max-height: 90px; opacity: 1; margin-top: 3px; }
-  .modes input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-
-  .machine { padding: clamp(10px, 1vw, 16px); border-radius: clamp(28px, 3vw, 46px); background: var(--ink); }
-  .slots { display: flex; height: clamp(170px, 19vw, 262px); padding: 0 2%; border-radius: clamp(20px, 2.2vw, 33px); background: #fff; overflow: hidden; }
-  .slot { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; transition: flex-grow 0.65s var(--spring), opacity 0.3s; }
-  .clip { width: 100%; max-width: 168px; overflow: clip; padding: 20px 5% 0; } .clip > span { display: block; transition: transform 0.6s var(--spring); }
-  .slot b { align-self: stretch; margin: 0 4px 10px; padding: 4px 2px; border-radius: 999px; background: var(--ink); color: #fff; text-align: center; font-size: clamp(11.5px, 1.05vw, 15px); font-weight: 600; white-space: nowrap; z-index: 1; margin-top: -8px; max-width: 168px; align-self: center; width: calc(100% - 8px); transition: transform 0.4s var(--spring); }
-  .slot.off { flex-grow: 0.0001; opacity: 0; } .slot.off .clip > span { transform: translateY(115%); } .slot.off b { transform: scale(0); }
-  .vents { display: flex; align-items: center; gap: 7px; height: 34px; padding: 4px 16px 0; } .vents i { width: 34px; height: 7px; border-radius: 9px; background: #3b4757; }
-  .vents u { margin-left: auto; width: 12px; height: 12px; border-radius: 50%; background: #4ade80; animation: on 1.6s steps(2) infinite; } @keyframes on { 50% { opacity: 0.35; } }
+  .start { margin-top: 26px; } .start svg { width: 19px; height: 19px; }
+  .build { background: var(--leaf); padding: clamp(44px, 5vw, 76px) 0 clamp(52px, 6vw, 92px); margin-top: -1px; }
+  .what { list-style: none; margin: clamp(30px, 4vw, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 26px clamp(16px, 2.2vw, 34px); } .what .clip { display: block; width: min(100%, 150px); overflow: clip; padding-top: 24px; }
+  .what b { display: block; margin-top: 14px; font-family: var(--font-display); font-weight: 700; font-size: clamp(21px, 1.9vw, 28px); line-height: 1.1; letter-spacing: -0.015em; } .what b + span { display: block; margin-top: 7px; font-size: 16px; line-height: 1.5; }
 
   .term { position: relative; border-radius: clamp(22px, 2.2vw, 32px); background: var(--ink); color: #fff; padding: clamp(18px, 1.9vw, 28px); font-size: clamp(13.5px, 1.1vw, 15.5px); line-height: 1.75; }
-  .work .term { margin-top: 12px; }
-  .work code > span { color: #ffe08a; }
-  .domain { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 14.5px; font-weight: 600; } .domain[hidden] { display: none; }
-  .domain input { flex: 1; min-width: 0; max-width: 270px; height: 42px; padding: 0 17px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font: 600 16px var(--font-sans); } .domain input:focus-visible { outline: 3px solid var(--sun); }
-  .copy { display: inline-flex; align-items: center; gap: 8px; height: 42px; margin-top: 16px; padding: 0 19px; border-radius: 999px; background: var(--sun); color: var(--ink); font-weight: 600; font-size: 15px; transition: transform 0.45s var(--spring); } .copy:hover { transform: scale(1.05) rotate(-1deg); } .copy:active { transform: scale(0.95); } .copy svg { width: 17px; height: 17px; }
-  .after { margin: 18px 0 0; font-size: 16.5px; line-height: 1.5; max-width: 58ch; }
   .needs { list-style: none; margin: clamp(36px, 4.6vw, 66px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px clamp(24px, 4vw, 60px); }
   .needs li { max-width: 330px; } .needs b { display: block; font-family: var(--font-display); font-weight: 700; font-size: clamp(20px, 1.7vw, 25px); letter-spacing: -0.01em; } .needs span { font-size: 16px; }
-
-  .dok { background: var(--sky); padding: clamp(56px, 7vw, 104px) 0; scroll-margin-top: 70px; }
-  .dok-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 34px clamp(32px, 6vw, 96px); align-items: start; margin-top: 26px; }
-  .picks { border: 0; margin: clamp(24px, 3vw, 42px) 0 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; } .picks legend { padding: 0 0 12px; font-weight: 600; font-size: 17px; }
-  .picks label { cursor: pointer; } .picks input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .picks span { display: flex; align-items: center; gap: 9px; padding: 9px 20px 10px 15px; border-radius: 999px; background: #b4d8f0; font-family: var(--font-display); font-weight: 700; font-size: clamp(18px, 1.55vw, 23px); line-height: 1.15; letter-spacing: -0.01em; transition: background-color 0.3s, transform 0.45s var(--spring); }
-  .picks svg { width: 19px; height: 19px; } .picks svg:first-child, .picks input:checked + span svg + svg { display: none; } .picks input:checked + span { background: #fff; } .picks input:checked + span svg:first-child { display: block; }
-  .picks label:hover span { transform: translateY(-3px); } .picks label:active span { transform: scale(0.95); } .picks input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .picks label:hover span { transform: translateY(-3px); } .picks input:checked + span { background: #fff; } .picks input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .link { display: flex; align-items: center; gap: 8px; padding: 7px; border-radius: 999px; background: #fff; } .link:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .link label { flex: 1; min-width: 0; display: flex; align-items: center; padding-left: 17px; font-weight: 600; font-size: clamp(15px, 1.25vw, 18px); cursor: text; } .link label > span { flex: none; }
-  .link input { flex: 0 1 auto; field-sizing: content; min-width: 2ch; height: 46px; padding: 0; border: 0; background: none; color: #b4235a; font: inherit; outline: 0; } .link .copy { flex: none; margin: 0; height: 46px; }
-  .link input[hidden] { display: none; } .then { display: grid; gap: 9px; min-height: 13em; align-content: start; margin: 18px 0 0; padding: 0 0 0 1.1em; font-size: 16.5px; line-height: 1.5; max-width: 58ch; } .then b { margin-left: 0.35em; overflow-wrap: anywhere; }
-  .crew { display: flex; align-items: flex-end; height: clamp(76px, 7.6vw, 112px); margin-bottom: -1px; padding: 0 5%; overflow: clip; } .crew > span { flex: 1 1 0; min-width: 0; max-width: 27%; padding: 0 1%; transition: flex-grow 0.65s var(--spring); } .crew > span > span { display: block; transition: transform 0.6s var(--spring); } .crew .off { flex-grow: 0.0001; } .crew .off > span { transform: translateY(115%); }
-  .dialog { padding: clamp(18px, 1.8vw, 26px); border-radius: clamp(28px, 2.8vw, 40px); background: var(--ink); color: #fff; }
-  .bar { display: flex; align-items: center; justify-content: space-between; font-size: 20px; } .bar svg { width: 24px; height: 24px; }
-  .src { margin-top: 16px; } .src small { font-size: 14px; } .src span { display: block; margin-top: 5px; padding: 12px 17px; border-radius: 18px; background: #2b3645; font: 500 14px/1.45 'JetBrains Mono Variable', monospace; color: #ffe08a; overflow-wrap: anywhere; min-height: 45px; }
-  .card { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 15px; border-radius: 24px; background: #fff; color: var(--ink); } .card b { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 21px; line-height: 1.15; }
-  .card i { padding: 9px 17px; border-radius: 999px; background: var(--sun); font-style: normal; font-weight: 600; font-size: 15px; }
 
   .two { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 54px); }
   .side { display: flex; flex-direction: column; padding: clamp(10px, 1vw, 15px); border-radius: clamp(32px, 3.4vw, 50px); background: var(--field); } .side .term { flex: 1; }
@@ -203,10 +111,9 @@ const care = ['status', 'logs', 'update', 'backup', 'uninstall'];
   .end { background: var(--rose); overflow: clip; margin-bottom: clamp(10px, 1.2vw, 18px); } .end-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr); gap: 30px; align-items: end; } .end-in > div:first-child { padding: clamp(56px, 7vw, 100px) 0; } .end .btn { margin-top: 28px; } .end .btn svg { width: 22px; height: 22px; }
   .crowd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3%; } .crowd > span { overflow: clip; padding-top: 24px; } .crowd > span > span { display: block; }
   @media (max-width: 900px) {
-    .grid, .dok-in, .two, .pair, .care-in, .end-in { grid-template-columns: minmax(0, 1fr); }
-    .modes span, .modes input:checked + span { margin-inline: -14px; padding-inline: 14px; }
+    .two, .pair, .care-in, .end-in { grid-template-columns: minmax(0, 1fr); }
+    .what { grid-template-columns: repeat(2, minmax(0, 1fr)); } .what .clip { width: 104px; }
     .needs { grid-template-columns: minmax(0, 1fr); }
     .end-in { gap: 0; } .end-in > div:first-child { padding-bottom: 14px; } .ticket { left: 50%; top: 22%; }
   }
-  @media (max-width: 600px) { .link { flex-wrap: wrap; border-radius: 30px; } .link label { flex-basis: 100%; padding: 0 12px; font-size: 14px; } .link .copy { flex: 1; justify-content: center; } .slots { padding: 0; } .slot b { margin-inline: 0; width: calc(100% - 4px); font-size: 10.5px; letter-spacing: -0.02em; } }
 </style>
