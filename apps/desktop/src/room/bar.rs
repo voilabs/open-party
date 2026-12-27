@@ -6,7 +6,7 @@ use gpui::{Animation, AnimationExt as _, AnyElement, App, Bounds, Context, DragM
 use serde_json::{Value, json};
 
 use super::{Room, Spots, cards, chat, client::Mode, mouse, sounds, stage::picture};
-use crate::{i18n::{t, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, lend, net::{self, J as _}, prefs, shell::{self, Look, Route, Side}, time};
+use crate::{i18n::{tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, lend, net::{self, J as _}, prefs, shell::{self, Look, Route, Side}, time};
 
 /// Full screen: when the controls are up, and the lines of the chat that pass by.
 #[derive(Default)]
@@ -152,7 +152,7 @@ impl Room {
         if md && self.has("breaks") { v.push(Line::new("room.start_a_break", "coffee-02", |_, _, _| {}).sub([2, 5, 10, 15].map(|m| (tf("room.minutes", &[&m]), false, go(move |s, cx| brk(s, m, cx)))).into()).custom(30, brk)) }
         // Here the app does itself what the site can only point to: the room goes out through this computer.
         let mine = self.home.is_object() && self.home.s("id") == self.my_id(); let lending = shell::lender(cx).read(cx).of(&self.id).is_some();
-        v.push(Line::says(t("Use my internet here", "Burada internetimi kullan"), "route-01", |s, _, cx| lend::toggle(s.id.clone(), s.name(), s.room.s("visibility") != "public", cx)).sw(lending));
+        v.push(Line::says(tt("desktop.use_my_internet_here"), "route-01", |s, _, cx| lend::toggle(s.id.clone(), s.name(), s.room.s("visibility") != "public", cx)).sw(lending));
         if mine && !lending { v.push(Line::new("room.stop_using_my_internet", "route-01", |s, _, cx| shell::call(net::send("DELETE", format!("/rooms/{}/home", s.id), None), |_, _| {}, cx))) }
         if md && self.has("route") && !self.home.is_object() { v.push(Line::new("room.refresh_connection", "route-01", |s, _, cx| shell::call(net::post(format!("/rooms/{}/circuit", s.id), json!({})), |_, _| {}, cx))) }
         v.push(Line::new("common.room_settings", "settings-02", |s, _, cx| s.settings("general", cx)).sep()); v.push(Line::new("room.keyboard_shortcuts", "keyboard", |s, _, cx| s.show_keys(cx))); v.push(Line::new("room.quick_tour", "help-circle", |s, _, cx| { s.tour = Some(0); cx.notify() }));

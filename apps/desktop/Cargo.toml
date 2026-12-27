@@ -1,6 +1,6 @@
 [package]
 name = "openparty-desktop"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 publish = false
 description = "Open Party on the desktop: your rooms, watched and driven natively, and your own internet connection for your room's browser."
@@ -20,6 +20,7 @@ serde_json = "1"
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
 open = "5"
 sys-locale = "0.3"
+ring = "0.17"            # the sum of a downloaded update; rustls already builds it
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 anyhow = "1"
 async-trait = "0.1"
@@ -36,7 +37,7 @@ image = "0.25"           # the version GPUI draws with
 smallvec = "1"
 unicode-segmentation = "1"
 qrcodegen = "1.8"        # the picture an authenticator app scans
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
 resvg = { version = "0.45", features = ["text"], default-features = false }   # the version GPUI already builds
 
 [target.'cfg(windows)'.dependencies]

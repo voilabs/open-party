@@ -5,7 +5,7 @@ use gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, ClipboardItem
 use serde_json::{Value, json};
 
 use super::{billing::Billing, night::save_file_as};
-use crate::{billing, i18n::{self, t, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _}, panes::{self, Tone, group, head, mark, rows_as, setting, setting_as, skel}, pics, room::slider, shell::{self, Say, data}, tell, time};
+use crate::{billing, i18n::{self, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _}, panes::{self, Tone, group, head, mark, rows_as, setting, setting_as, skel}, pics, room::slider, shell::{self, Say, data}, tell, time};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab { Profile, Security, Billing, Preferences, Data }
@@ -183,12 +183,13 @@ impl Render for Security {
 }
 
 // ---- preferences ----
-struct Preferences { now: Value, line: Vec<Value>, sending: bool, vol: f32, vol_run: usize, can: bool, langs: Vec<(String, String)> }
+struct Preferences { now: Value, line: Vec<Value>, sending: bool, vol: f32, vol_run: usize, can: bool }
 impl Preferences {
     fn new(cx: &mut Context<Self>) -> Self {
         shell::refresh_billing(cx); cx.later(net::get("/me/preferences"), |s: &mut Self, r, cx| match r { Ok(v) => { s.vol = v["defaultVolume"].as_f64().unwrap_or(100.) as f32; s.now = v } Err(e) => shell::oops(&e, cx) });
-        cx.later(net::get("/oilang/locales"), |s: &mut Self, r, _| if let Ok(v) = r { let l: Vec<(String, String)> = v.a("data").iter().filter_map(|x| Some((x.opt("code")?.to_string(), x.opt("native_name")?.to_string()))).collect(); for x in l { if !s.langs.iter().any(|y| y.0 == x.0) { s.langs.push(x) } } });
-        Self { now: Value::Null, line: vec![], sending: false, vol: 100., vol_run: 0, can: tell::allowed(), langs: vec![("en-GB".into(), "English".into()), ("tr-TR".into(), "Türkçe".into())] }
+        cx.observe(&crate::update::here(cx), |_, _, cx| cx.notify()).detach();
+        cx.later(net::get("/oilang/locales"), |_: &mut Self, r, cx| if let Ok(v) = r { if i18n::keep_languages(v.a("data")) { shell::respoken(cx) } });
+        Self { now: Value::Null, line: vec![], sending: false, vol: 100., vol_run: 0, can: tell::allowed() }
     }
     /// Saves run one after another; a failure rolls back only its own fields.
     fn save(&mut self, k: &str, v: Value, cx: &mut Context<Self>) { let was = self.now[k].clone(); self.now[k] = v.clone(); self.line.push(json!({ "k": k, "v": v, "was": was })); self.next(cx); cx.notify() }
@@ -202,13 +203,13 @@ impl Preferences {
 impl Render for Preferences {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity(); let locks = data(cx).cfg["locks"].clone(); let here = !self.now.is_null();
-        let langs = choices(self.langs.clone()); let lang = select("lang", i18n::locale(), langs, false, w, cx, |v, _, cx| shell::speak(&v, cx)).w(px(192.));
+        let langs = choices(i18n::languages()); let lang = select("lang", i18n::locale(), langs, false, w, cx, |v, _, cx| shell::speak(&v, cx)).w(px(192.));
         let want = tell::wants(cx); let (rooms, nights) = want.as_ref().map_or((true, true), |x| (x.on("rooms"), x.on("nights"))); self.can = if want.is_some() { tell::allowed() } else { self.can };
-        let mut bells = vec![setting(tt("push.notify_me_on_this_device"), Some(if cfg!(windows) { t("The app stays beside the clock when you close its window, so you still hear about it.", "Pencereyi kapatınca uygulama saatin yanında kalır, böylece yine haber alırsın.") } else { t("While the app is open.", "Uygulama açıkken.") }.into()), switch("bell", want.is_some(), false).on_click(cx.listener(|_, _, _, cx| { if tell::wants(cx).is_some() { tell::forget(cx) } else { tell::want(true, true, cx); tell::try_out(cx) } cx.notify() })))];
+        let mut bells = vec![setting(tt("push.notify_me_on_this_device"), Some(if cfg!(windows) { tt("desktop.the_app_stays_beside_the_clock") } else { tt("desktop.while_the_app_is_open") }.into()), switch("bell", want.is_some(), false).on_click(cx.listener(|_, _, _, cx| { if tell::wants(cx).is_some() { tell::forget(cx) } else { tell::want(true, true, cx); tell::try_out(cx) } cx.notify() })))];
         if want.is_some() {
             bells.push(setting(tt("push.when_a_room_opens"), Some(tt("push.a_friend_opens_a_room")), switch("bell-r", rooms, false).on_click(cx.listener(move |_, _, _, cx| { tell::want(!rooms, nights, cx); cx.notify() }))));
             bells.push(setting(tt("admin.settings.film_nights"), Some(tt("push.when_one_is_planned_and")), switch("bell-n", nights, false).on_click(cx.listener(move |_, _, _, cx| { tell::want(rooms, !nights, cx); cx.notify() }))));
-            if !self.can { bells.push(div().pb(px(16.)).child(alarm(t("Windows is not showing this app's notifications. Turn them on in Settings › System › Notifications.", "Windows bu uygulamanın bildirimlerini göstermiyor. Ayarlar › Sistem › Bildirimler bölümünden açabilirsin."), AMBER)).into_any_element()) }
+            if !self.can { bells.push(div().pb(px(16.)).child(alarm(tt("desktop.windows_is_not_showing_this_apps"), AMBER)).into_any_element()) }
         }
         let flip = |k: &'static str, on: bool, cx: &mut Context<Self>| switch(k, on, false).on_click(cx.listener(move |s, _, _, cx| s.save(k, (!on).into(), cx)));
         let rooms_part = if !here { group(tt("common.rooms"), Some(tt("settings.preferences.used_when_opening_a_new")), false, None, false, skel("pw", 4, 44.)) } else {
@@ -220,8 +221,8 @@ impl Render for Preferences {
             setting(tt("settings.preferences.enter_rooms_muted"), None, flip("startMuted", self.now.on("startMuted"), cx))]) };
         div().child(head(tt("common.preferences"), tt("settings.preferences.changes_are_saved_right_away")))
             .child(rows_as(tt("settings.preferences.language"), None, false, None, vec![setting(tt("settings.preferences.app_language"), None, lang)]))
-            .child(rows_as(tt("push.notifications"), Some(tt("push.for_this_phone_or_computer")), false, None, bells)).child(rooms_part).child(play)
-            .when(cfg!(windows), |d| { #[cfg(windows)] { let on = shell::lender(cx).read(cx).auto; return d.child(rows_as(t("This computer", "Bu bilgisayar"), None, false, None, vec![setting(t("Start with my computer", "Bilgisayarımla birlikte başla"), Some(t("Waits beside the clock. A room that was using your internet goes on using it.", "Saatin yanında bekler. İnternetini kullanan oda kaldığı yerden devam eder.").into()), switch("auto", on, false).on_click(cx.listener(move |_, _, _, cx| { shell::lender(cx).update(cx, |l, cx| l.set_auto(!on, cx)); cx.notify() })))])) } #[cfg(not(windows))] d })
+            .child(rows_as(tt("push.notifications"), Some(tt("push.for_this_phone_or_computer")), false, None, bells)).child(rooms_part).child(play).child(rows_as(tt("desktop.update.this_app"), None, false, None, vec![crate::update::row(cx)]))
+            .when(cfg!(windows), |d| { #[cfg(windows)] { let on = shell::lender(cx).read(cx).auto; return d.child(rows_as(tt("desktop.this_computer"), None, false, None, vec![setting(tt("desktop.start_with_my_computer"), Some(tt("desktop.waits_beside_the_clock_a_room").into()), switch("auto", on, false).on_click(cx.listener(move |_, _, _, cx| { shell::lender(cx).update(cx, |l, cx| l.set_auto(!on, cx)); cx.notify() })))])) } #[cfg(not(windows))] d })
     }
 }
 

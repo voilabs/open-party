@@ -24,6 +24,7 @@ mod time;
 #[cfg(windows)]
 mod tray;
 mod tunnel;
+mod update;
 mod views;
 
 use gpui::{App, AppContext as _, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
@@ -37,7 +38,7 @@ fn main() {
     if a.get(1).map(String::as_str) == Some("--probe") { return probe::run(a.get(2).and_then(|x| x.parse().ok()).unwrap_or(20), a.get(3).is_some()) }
     // One copy per person: a second start shows the first one's window.
     #[cfg(windows)]
-    if !tray::only_copy() { return }
+    if !tray::only_copy(a.get(1).map(String::as_str) == Some(update::AFTER)) { return }
     open(a.get(1).map(String::as_str) == Some("--hidden"));  // --hidden: started with the computer
 }
 

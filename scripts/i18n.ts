@@ -1,4 +1,4 @@
-// The translation keys of the whole product, in one place.
+// The translation keys of the whole product, in one place: the web app, the server, the site and the desktop app (desktop.… is what only that one says).
 //
 //   bun scripts/i18n.ts            check: every text has an English word and the seed is up to date (exit 1 if not)
 //   bun scripts/i18n.ts write      rebuild the seed, and drop words no code uses any more
@@ -19,7 +19,7 @@ const P = (...x: string[]) => join(ROOT, ...x);
 
 function files(dir: string, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const f = join(dir, n); if (/node_modules|\.next|dist|i18n-seed/.test(f)) continue;
-    if (statSync(f).isDirectory()) files(f, out); else if (/\.(tsx?|astro|mjs)$/.test(n)) out.push(f); }
+    if (statSync(f).isDirectory()) files(f, out); else if (/\.(tsx?|astro|mjs|rs)$/.test(n)) out.push(f); }
   return out;
 }
 const LIT = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`(?:[^`\\\\$]|\\\\.)*`';
@@ -36,9 +36,10 @@ async function dict(path: string): Promise<Record<string, string>> { return (awa
 /** Every key with its words, plus what is missing. */
 export async function collect() {
   const en = await dict(P('apps/web/src/i18n/en.ts')), tr = await dict(P('apps/web/src/i18n/tr.ts'));
-  const code = [...files(P('apps/web/src')), ...files(P('apps/server/src')), ...files(P('apps/site/src'))].filter((f) => !/[\\/]i18n[\\/](en|tr)\.ts$/.test(f));
+  const code = [...files(P('apps/web/src')), ...files(P('apps/server/src')), ...files(P('apps/site/src')), ...files(P('apps/desktop/src'))].filter((f) => !/[\\/]i18n[\\/](en|tr)\.ts$/.test(f));
   const asked = new Set<string>(); let all = '';
   for (const f of code) { const s = readFileSync(f, 'utf8'); all += s + '\n';
+    if (f.endsWith('.rs')) for (const m of s.matchAll(/\bt[tf]\("([a-z0-9_.]+)"/g)) asked.add(m[1]);
     if (f.includes(join('apps', 'web'))) for (const m of s.matchAll(CALL)) { const k = unq(m[1]); if (ID.test(k)) asked.add(k); else if (k.trim()) loose.add(`${f.slice(ROOT.length + 1)}: ${k}`); }
     for (const m of s.matchAll(SERVER_ID)) if (!NOT_KEYS.has(m[1])) asked.add(m[1]); }
   // a key stays while it is written in quotes somewhere in the code (labels the server sends, keys passed around)

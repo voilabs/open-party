@@ -1029,6 +1029,7 @@ checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
  "num-traits",
+ "pure-rust-locales",
  "windows-link 0.2.1",
 ]
 
@@ -4673,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "openparty-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4692,6 +4693,7 @@ dependencies = [
  "raw-window-handle",
  "reqwest",
  "resvg",
+ "ring",
  "rtc",
  "rustls",
  "serde",
@@ -5126,6 +5128,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "pure-rust-locales"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "869675ad2d7541aea90c6d88c81f46a7f4ea9af8cd0395d38f11a95126998a0d"
 
 [[package]]
 name = "pxfm"

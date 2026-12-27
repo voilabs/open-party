@@ -1,7 +1,7 @@
 //! Dates the way the site writes them, in the reader's language and the computer's time zone.
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 
-use crate::i18n::{tf, tt, turkish};
+use crate::i18n::{english, tf, tt, turkish};
 
 const DAYS: [[&str; 7]; 2] = [["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]];
 const MONTHS: [[&str; 12]; 2] = [["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]];
@@ -12,16 +12,18 @@ pub fn iso(s: &str) -> Option<i64> { DateTime::parse_from_rfc3339(s).ok().map(|d
 /// A moment as the server gives it: a text or milliseconds.
 pub fn of(v: &serde_json::Value) -> Option<i64> { v.as_i64().or_else(|| v.as_f64().map(|x| x as i64)).or_else(|| iso(v.as_str()?)) }
 pub fn clock(ms: i64) -> String { let d = at(ms); format!("{:02}:{:02}", d.hour(), d.minute()) }
-pub fn weekday(ms: i64) -> &'static str { DAYS[turkish() as usize][at(ms).weekday().num_days_from_monday() as usize] }
-fn month(m: u32) -> &'static str { MONTHS[turkish() as usize][m as usize - 1] }
-pub fn day_month(ms: i64) -> String { let d = at(ms); format!("{} {}", d.day(), month(d.month()).chars().take(3).collect::<String>()) }
-pub fn date(ms: i64) -> String { let d = at(ms); format!("{} {} {}", d.day(), month(d.month()), d.year()) }
-pub fn month_year(ms: i64) -> String { let d = at(ms); format!("{} {}", month(d.month()), d.year()) }
-pub fn short(ms: i64) -> String { let d = at(ms); let c = if turkish() { '.' } else { '/' }; format!("{:02}{c}{:02}{c}{}", d.day(), d.month(), d.year()) }
+/// How another language writes a part of a date, where the computer's tables know it.
+fn other(d: DateTime<Local>, how: &str) -> Option<String> { if turkish() || english() { return None } let l = chrono::Locale::try_from(crate::i18n::locale().replace('-', "_").as_str()).ok()?; Some(d.format_localized(how, l).to_string()) }
+pub fn weekday(ms: i64) -> String { let d = at(ms); other(d, "%A").unwrap_or_else(|| DAYS[turkish() as usize][d.weekday().num_days_from_monday() as usize].into()) }
+fn month(d: DateTime<Local>) -> String { other(d, "%B").unwrap_or_else(|| MONTHS[turkish() as usize][d.month() as usize - 1].into()) }
+pub fn day_month(ms: i64) -> String { let d = at(ms); format!("{} {}", d.day(), other(d, "%b").unwrap_or_else(|| month(d).chars().take(3).collect())) }
+pub fn date(ms: i64) -> String { let d = at(ms); format!("{} {} {}", d.day(), month(d), d.year()) }
+pub fn month_year(ms: i64) -> String { let d = at(ms); format!("{} {}", month(d), d.year()) }
+pub fn short(ms: i64) -> String { let d = at(ms); let c = if english() { '/' } else { '.' }; format!("{:02}{c}{:02}{c}{}", d.day(), d.month(), d.year()) }
 pub fn full(ms: i64) -> String { format!("{} {}", short(ms), clock(ms)) }
 pub fn days_to(ms: i64) -> i64 { (at(ms).date_naive() - Local::now().date_naive()).num_days() }
 /// "Today", "Tomorrow", then the weekday.
-pub fn day_name(ms: i64) -> String { match days_to(ms) { 0 => tt("night.today"), 1 => tt("night.tomorrow"), _ => weekday(ms).into() } }
+pub fn day_name(ms: i64) -> String { match days_to(ms) { 0 => tt("night.today"), 1 => tt("night.tomorrow"), _ => weekday(ms) } }
 pub fn night_when(ms: i64) -> String { format!("{}{}, {}", day_name(ms), if days_to(ms) > 1 { format!(" {}", day_month(ms)) } else { String::new() }, clock(ms)) }
 pub fn until(ms: i64) -> String {
     let s = (ms - now() + 999) / 1000; if s <= 0 { return tt("night.its_on") }

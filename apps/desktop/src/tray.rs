@@ -3,7 +3,7 @@
 use std::{cell::Cell, path::PathBuf};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState, menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem}};
-use windows_sys::Win32::{Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND}, System::{Registry::*, Threading::CreateMutexW}, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND}, System::{Registry::*, Threading::{CreateMutexW, OpenMutexW}}, UI::WindowsAndMessaging::*};
 use tokio::sync::mpsc::UnboundedSender;
 
 pub const TITLE: &str = "Open Party";
@@ -13,12 +13,16 @@ pub enum Ask { Show, Stop, Quit }
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 
 /// False when the app already runs: that copy's window is brought up instead.
-pub fn only_copy() -> bool {
+/// `after`: this is a new version the old one has just started, so the old one gets a moment to leave.
+pub fn only_copy(after: bool) -> bool {
+    for _ in 0..if after { 75 } else { 0 } { if !runs() { break } std::thread::sleep(std::time::Duration::from_millis(200)); }
     // Kept until the process ends, which is what makes it a sign of life.
     let first = unsafe { !CreateMutexW(std::ptr::null(), 0, wide(&format!("OpenParty.Desktop{}", crate::net::profile())).as_ptr()).is_null() && GetLastError() != ERROR_ALREADY_EXISTS };
     if !first { unsafe { let w = FindWindowW(wide("Zed::Window").as_ptr(), wide(TITLE).as_ptr()); if !w.is_null() { bring_up(w) } } }
     first
 }
+/// Whether a copy holds the name, without taking it.
+fn runs() -> bool { unsafe { let h = OpenMutexW(0x0010_0000, 0, wide(&format!("OpenParty.Desktop{}", crate::net::profile())).as_ptr()); if h.is_null() { false } else { CloseHandle(h); true } } }
 fn bring_up(w: HWND) { unsafe { ShowWindow(w, if IsIconic(w) != 0 { SW_RESTORE } else { SW_SHOW }); SetForegroundWindow(w); } }
 
 /// The app's window, reachable while it is hidden.

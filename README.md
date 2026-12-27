@@ -48,7 +48,7 @@ that one screen live, and whoever holds control drives it.
 **Run it your way**
 - An admin panel for users, rooms, reports, limits and individual features
 - Free and Premium plans, with optional payments through [Polar](https://polar.sh)
-- English and Turkish, on the web, on phones and in the desktop app
+- English and Turkish built in; the admin panel adds more languages, and the web app, the site and the desktop app all follow it
 
 ## Desktop app
 
@@ -66,8 +66,12 @@ Tor, and websites see your home IP address. It is off until you turn it on.
 
 The tray icon, starting with the computer and the camera are Windows only for now.
 
-[GitHub Actions](.github/workflows/desktop.yml) builds it for all three systems whenever it changes, and each run keeps the files as downloads.
+[GitHub Actions](.github/workflows/desktop.yml) builds it for all three systems whenever it changes and puts
+the files in the release of the version in `apps/desktop/Cargo.toml`. Raise that version to offer an update.
 They are not signed yet, so Windows and macOS ask before the first start.
+
+The app **never updates by itself**. It asks GitHub for the newest version number and shows a button; it downloads only when you
+press it, checks the file against the published SHA-256, and replaces itself only when you confirm.
 
 To build it you need [Rust](https://rustup.rs) 1.97 or newer:
 

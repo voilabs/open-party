@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::HashMap};
 use gpui::App;
 use serde_json::{Value, json};
 
-use crate::{i18n::{t, turkish}, net::J as _, prefs, shell::{self, Route, data, me_id}, time};
+use crate::{i18n::{tf, tt}, net::J as _, prefs, shell::{self, Route, data, me_id}, time};
 
 fn key(cx: &App) -> String { format!("ow:notify:{}", me_id(cx)) }
 /// What this person wants to hear about on this computer: { rooms, nights }, or nothing.
@@ -12,7 +12,7 @@ pub fn wants(cx: &App) -> Option<Value> { Some(prefs::get(&key(cx))).filter(Valu
 pub fn want(rooms: bool, nights: bool, cx: &mut App) { prefs::set(&key(cx), json!({ "rooms": rooms, "nights": nights })) }
 /// Kept with the sign-in: signing out ends them.
 pub fn forget(cx: &mut App) { if !me_id(cx).is_empty() { prefs::set(&key(cx), Value::Null) } }
-pub fn try_out(cx: &mut App) { show("test", t("Notifications are on", "Bildirimler açık"), t("This is how you will hear when a friend opens a room.", "Bir arkadaşın odayı açınca böyle haber vereceğiz."), Route::Settings("preferences".into()), cx) }
+pub fn try_out(cx: &mut App) { show("test", &tt("desktop.notifications_are_on"), &tt("desktop.this_is_how_you_will_hear"), Route::Settings("preferences".into()), cx) }
 
 thread_local! { static TOLD: RefCell<HashMap<String, i64>> = RefCell::default(); }
 /// Once per thing, or again after a while.
@@ -30,15 +30,15 @@ fn news(old: &[Value], new: &[Value], want: &Value, me: &str, name: &str, here: 
     let mut out = vec![];
     for r in new {
         let id = r.s("id"); let Some(was) = old.iter().find(|x| x.s("id") == id) else { continue }; let room = r.s("name");
-        if want.on("rooms") && r.on("live") && !was.on("live") && here != Some(id) { out.push((id.into(), room.into(), t("The room is open. Come on in!", "Oda açıldı, gel!").into())) }
+        if want.on("rooms") && r.on("live") && !was.on("live") && here != Some(id) { out.push((id.into(), room.into(), tt("desktop.the_room_is_open_come_on").into())) }
         let n = &r["night"]; if !want.on("nights") || !n.is_object() { continue }
         let (at, title, by) = (time::of(&n["at"]).unwrap_or(0), n.s("title"), n.s("by")); let before = time::of(&was["night"]["at"]);
         if before != Some(at) && at > now && by != name {
-            let body = if before.is_some() { if turkish() { format!("{by} saati değiştirdi. Yeni saate uyuyor musun?") } else { format!("{by} changed the time. Does it still work for you?") } }
-                else if turkish() { format!("{by}, {room} odasında film gecesi planladı. Geliyor musun?") } else { format!("{by} planned a film night in {room}. Are you in?") };
+            let body = if before.is_some() { tf("desktop.changed_the_time", &[&by]) }
+                else { tf("desktop.planned_a_film_night", &[&by, &room]) };
             out.push((id.into(), title.into(), body));
         } else if at > now && at - now <= HOUR && n.a("answers").iter().any(|a| a.s("id") == me && a.s("a") == "yes") {
-            let tr = turkish(); out.push((id.into(), if tr { format!("{title} bir saat sonra") } else { format!("{title} starts in an hour") }, if tr { format!("{room} odasında görüşürüz.") } else { format!("See you in {room}.") }));
+            out.push((id.into(), tf("desktop.starts_in_an_hour", &[&title]), tf("desktop.see_you_in", &[&room])));
         }
     }
     out

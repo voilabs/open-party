@@ -36,6 +36,7 @@ static NET: LazyLock<Net> = LazyLock::new(|| {
     let http = reqwest::Client::builder().user_agent(format!("OpenParty-Desktop/{} ({})", env!("CARGO_PKG_VERSION"), if cfg!(windows) { "Windows" } else if cfg!(target_os = "macos") { "Mac OS" } else { "Linux" })).connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(40)).build().expect("http client");
     Net { rt: handle, http, keys: RwLock::new(load()), out: RwLock::default() }
 });
+impl Net { pub fn http(&self) -> &reqwest::Client { &self.http } }
 pub fn net() -> &'static Net { &NET }
 
 // ---- the credential store ----
@@ -80,7 +81,7 @@ impl Net {
     }
     async fn ask(&self, m: Method, path: String, body: Body) -> Got {
         let auth = path.starts_with("/auth/");
-        let mut r = self.http.request(m, format!("{}/api{path}", api_url())).header(ORIGIN, api_url()).header("x-lang", if crate::i18n::turkish() { "tr" } else { "en" });
+        let mut r = self.http.request(m, format!("{}/api{path}", api_url())).header(ORIGIN, api_url()).header("x-lang", crate::i18n::short());
         let c = self.cookie(); let had = !c.is_empty(); if had { r = r.header(COOKIE, c) }
         r = match body { Body::None => r, Body::Json(v) => r.json(&v), Body::File { field, name, mime, bytes, more } => {
             let mut f = reqwest::multipart::Form::new().part(field, reqwest::multipart::Part::bytes(bytes).file_name(name).mime_str(&mime).map_err(|_| off())?);

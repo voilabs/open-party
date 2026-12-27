@@ -1,4 +1,4 @@
-//! Every text of the web app under its key, in English and Turkish, with the words admins changed laid over them.
+//! Every text of the web app under its key, in English and Turkish, with the panel's words (OILang) laid over them and the panel's languages to choose from.
 use std::{collections::HashMap, sync::{Arc, LazyLock, RwLock}};
 
 use serde_json::Value;
@@ -12,11 +12,27 @@ static TR: LazyLock<Dict> = LazyLock::new(|| read(include_str!(concat!(env!("OUT
 struct Now { locale: String, more: HashMap<String, String> }
 static NOW: LazyLock<RwLock<Arc<Now>>> = LazyLock::new(|| RwLock::new(Arc::new(load(&first()))));
 
-/// The language chosen here, else the computer's when the app speaks it, else English.
-fn first() -> String {
-    if let Some(l) = prefs::get("lang").as_str() { return l.into() }
-    if sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("tr")) { "tr-TR".into() } else { "en-GB".into() }
+/// The languages the panel has, as this computer last saw them: (code, own name).
+pub fn languages() -> Vec<(String, String)> {
+    let l: Vec<_> = prefs::get("langs").as_array().into_iter().flatten().filter_map(|x| Some((x[0].as_str()?.to_string(), x[1].as_str()?.to_string()))).collect();
+    if l.is_empty() { vec![("en-GB".into(), "English".into()), ("tr-TR".into(), "Türkçe".into())] } else { l }
 }
+/// The language chosen here while the panel has it, else the computer's, else English.
+fn first() -> String { choose(&languages(), prefs::get("lang").as_str(), sys_locale::get_locales()) }
+fn choose(all: &[(String, String)], chosen: Option<&str>, own: impl Iterator<Item = String>) -> String {
+    if let Some(l) = chosen && all.iter().any(|x| x.0 == l) { return l.into() }
+    let base = |s: &str| s.split(['-', '_']).next().unwrap_or("").to_lowercase();
+    for w in own { if let Some(x) = all.iter().find(|x| x.0.eq_ignore_ascii_case(&w.replace('_', "-"))).or_else(|| all.iter().find(|x| base(&x.0) == base(&w))) { return x.0.clone() } }
+    "en-GB".into()
+}
+/// The panel's list of languages. True when another language has to be shown because of it.
+pub fn keep_languages(rows: &[Value]) -> bool {
+    let l: Vec<Value> = rows.iter().filter_map(|x| Some(serde_json::json!([x["code"].as_str()?, x["native_name"].as_str()?]))).collect(); if l.is_empty() { return false }
+    prefs::set("langs", Value::Array(l)); let f = first(); let new = f != locale(); if new { *NOW.write().unwrap() = Arc::new(load(&f)) } new
+}
+/// What the site and the server call it: "tr", "en", or the full code of any other language.
+pub fn short() -> String { match locale().as_str() { "tr-TR" => "tr".into(), "en-GB" => "en".into(), l => l.into() } }
+pub fn english() -> bool { now().locale.starts_with("en") }
 fn load(l: &str) -> Now {
     let more = prefs::get(&format!("words:{l}")).as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default();
     Now { locale: l.into(), more }
@@ -26,10 +42,8 @@ pub fn locale() -> String { now().locale.clone() }
 pub fn turkish() -> bool { now().locale.starts_with("tr") }
 pub fn set(l: &str) { prefs::set("lang", l); *NOW.write().unwrap() = Arc::new(load(l)); }
 /// The admin panel's words for a language, kept for the next start and used at once.
-pub fn keep_words(l: &str, words: &Value) { if words.is_object() { prefs::set(&format!("words:{l}"), words.clone()); if locale() == l { *NOW.write().unwrap() = Arc::new(load(l)); } } }
+pub fn keep_words(l: &str, words: &Value) { if words.is_object() { let own: serde_json::Map<_, _> = words.as_object().into_iter().flatten().filter(|(k, _)| !k.starts_with("site.")).map(|(k, v)| (k.clone(), v.clone())).collect(); prefs::set(&format!("words:{l}"), Value::Object(own)); if locale() == l { *NOW.write().unwrap() = Arc::new(load(l)); } } }
 
-/// A text that only this app has.
-pub fn t(en: &'static str, tr: &'static str) -> &'static str { if turkish() { tr } else { en } }
 fn find(k: &str) -> Option<String> {
     let n = now(); if let Some(w) = n.more.get(k) { return Some(w.clone()) }
     let own = if n.locale.starts_with("tr") { TR.get(k) } else { None };
@@ -79,6 +93,11 @@ mod tests {
     fn both_dictionaries_are_whole() { let miss: Vec<_> = EN.keys().filter(|k| !TR.contains_key(*k)).collect(); assert!(miss.is_empty(), "no Turkish for {miss:?}"); assert!(EN.len() > 1000); }
     #[test]
     fn fills_in() { assert_eq!(fill("{0} of {1} {x}", &[&2, &"five"]), "2 of five {x}"); assert_eq!(fill("ş{0}ı", &[&"ç"]), "şçı"); }
+    #[test]
+    fn follows_the_panels_list() {
+        let all: Vec<(String, String)> = ["en-GB", "tr-TR", "de-DE"].map(|l| (l.into(), l.into())).into(); let own = |l: &'static str| std::iter::once(l.to_string());
+        assert_eq!(choose(&all, None, own("de-AT")), "de-DE"); assert_eq!(choose(&all, None, own("tr_TR")), "tr-TR"); assert_eq!(choose(&all, None, own("fr-FR")), "en-GB"); assert_eq!(choose(&all, Some("tr-TR"), own("de-DE")), "tr-TR"); assert_eq!(choose(&all[..1], Some("tr-TR"), own("tr-TR")), "en-GB");
+    }
     #[test]
     fn languages() { assert_eq!(langs("<en-GB>Hi</en-GB><tr-TR>Selam</tr-TR>").len(), 2); assert_eq!(loc("plain < text"), "plain < text"); }
     /// Every key the program asks for exists: a typo here would show a key on the screen.

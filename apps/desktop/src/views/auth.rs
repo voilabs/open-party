@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use gpui::{Animation, AnimationExt as _, AnyElement, App, Context, Entity, FontWeight, SharedString, Window, div, prelude::*, pulsating_between, px, relative};
 use serde_json::{Value, json};
 
-use crate::{i18n::{self, t, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, Bad, J as _, app_url, net}, shell::{self, Route, Say, data}};
+use crate::{i18n::{self, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, Bad, J as _, app_url, net}, shell::{self, Route, Say, data}};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode { Login, Register, Forgot }
@@ -28,7 +28,7 @@ pub fn words(e: &Bad) -> String {
     tt(k)
 }
 /// The legal texts are on the site, in the reader's language.
-pub fn legal(which: &str) { net::open_page(&format!("{}{}/{which}", net::site_url(), if i18n::turkish() { "/tr" } else { "" })) }
+pub fn legal(which: &str) { net::open_page(&format!("{}/{which}?lang={}", net::site_url(), i18n::short())) }
 
 impl Auth {
     pub fn new(mode: Mode, cx: &mut Context<Self>) -> Self {
@@ -44,17 +44,17 @@ impl Auth {
         if self.busy { return } if matches!(self.step, Step::Code) { return self.second(cx) }
         let v = |i: &Entity<Input>, cx: &App| i.read(cx).text().trim().to_string(); let (mail, pass) = (v(&self.mail, cx), self.pass.read(cx).text().to_string());
         let need = |s: &mut Self, k: String| { s.err = k; };
-        if mail.is_empty() || (pass.is_empty() && self.mode != Mode::Forgot) { return need(self, t("Fill in every field.", "Bütün alanları doldur.").into()) }
+        if mail.is_empty() || (pass.is_empty() && self.mode != Mode::Forgot) { return need(self, tt("desktop.fill_in_every_field").into()) }
         self.err.clear();
         match self.mode {
             Mode::Login => { self.busy = true; let f = if mail.contains('@') { net::post("/auth/sign-in/email", json!({ "email": mail, "password": pass })) } else { net::post("/auth/sign-in/username", json!({ "username": mail, "password": pass })) };
                 cx.later(f, |s, r, cx| { s.busy = false; match r { Ok(v) if v.on("twoFactorRedirect") => { s.step = Step::Code; s.code.update(cx, |i, cx| i.set("", cx)); } Ok(_) => shell::signed_in(cx), Err(e) => s.fail(&e) } }); }
             Mode::Register => {
                 let (name, user) = (v(&self.name, cx), v(&self.user, cx));
-                if name.is_empty() || user.is_empty() { return need(self, t("Fill in every field.", "Bütün alanları doldur.").into()) }
+                if name.is_empty() || user.is_empty() { return need(self, tt("desktop.fill_in_every_field").into()) }
                 if user.chars().count() < 3 || !user.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.')) { return need(self, tt("auth.letters_numbers_dots_and_underscores")) }
                 if pass.chars().count() < 10 { return need(self, tt("auth.the_password_needs_at_least")) }
-                if !self.agree { return need(self, t("Accept the terms of use to continue.", "Devam etmek için kullanım koşullarını kabul et.").into()) }
+                if !self.agree { return need(self, tt("desktop.accept_the_terms_of_use_to").into()) }
                 self.busy = true;
                 cx.later(net::post("/auth/sign-up/email", json!({ "name": name, "email": mail, "password": pass, "username": user, "callbackURL": app_url() })), move |s, r, cx| match r {
                     // If saving the terms fails, the app asks again at the door.
@@ -82,11 +82,11 @@ impl Auth {
         } });
     }
     fn wait(&mut self, ask: Value, until: Instant, mine: usize, cx: &mut Context<Self>) {
-        let late = |s: &mut Self| { s.step = Step::Form; s.err = t("The code ran out. Try again.", "Kodun süresi doldu. Yeniden dene.").into() };
+        let late = |s: &mut Self| { s.step = Step::Form; s.err = tt("desktop.the_code_ran_out_try_again").into() };
         cx.later(gpui::Timer::after(Duration::from_secs(2)), move |s, _, cx| { if s.link != mine { return } if Instant::now() > until { return late(s) }
             cx.later(net::post("/desktop/token", ask.clone()), move |s, r, cx| { if s.link != mine { return } match r {
                 Ok(v) if v["cookie"].is_string() => { net().set_cookie(v.s("cookie")); net().set_token(v["token"].as_str().map(String::from)); shell::signed_in(cx) }
-                Ok(v) if v["token"].is_string() => { s.step = Step::Form; s.err = t("This server is too old for this app.", "Bu sunucu bu uygulama için eski.").into() }
+                Ok(v) if v["token"].is_string() => { s.step = Step::Form; s.err = tt("desktop.this_server_is_too_old_for").into() }
                 Err(e) if e.status == 410 => late(s), _ => s.wait(ask, until, mine, cx),  // not yet, or the network blinked
             } }) });
     }
@@ -118,15 +118,18 @@ fn wide(id: &'static str, v: V, label: String, off: bool) -> gpui::Stateful<gpui
     let (bg, over, ink) = if v == V::Primary { (wh(1.), wh(0.9), c(INK)) } else { (c(SOFT), wh(0.1), c(FG)) };
     div().id(id).w_full().h(px(48.)).flex().items_center().justify_center().gap(px(10.)).rounded(px(14.)).bg(bg).hover(move |d| d.bg(over)).active(|d| d.opacity(0.85)).cursor_pointer().text_color(ink).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).tab_index(0).focus(|d| if by_keys() { d.border_2().border_color(c(BRAND)) } else { d }).child(label).when(off, |d| d.opacity(0.6).cursor_default())
 }
-/// Words one after another that wrap like a sentence, some of them pressed.
-fn sentence(parts: Vec<(String, Option<gpui::Stateful<gpui::Div>>)>) -> gpui::Div {
-    div().flex().flex_wrap().children(parts.into_iter().flat_map(|(s, a)| { let mut v: Vec<AnyElement> = s.split_inclusive(' ').map(|w| div().child(w.replace(' ', "\u{a0}")).into_any_element()).collect(); if let Some(a) = a { v.push(a.into_any_element()) } v }))
+/// A text that wraps like a sentence, with something to press at {0}, {1}…, wherever its language puts them.
+fn sentence(k: &str, press: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
+    let (s, mut press) = (tt(k), press.into_iter().map(Some).collect::<Vec<_>>()); let mut out: Vec<AnyElement> = vec![]; let mut rest = s.as_str();
+    let words = |s: &str, out: &mut Vec<AnyElement>| out.extend(s.split_inclusive(' ').map(|w| div().child(w.replace(' ', "\u{a0}")).into_any_element()));
+    while let Some((i, n)) = (0..press.len()).filter_map(|n| Some((rest.find(&format!("{{{n}}}"))?, n))).min() { words(&rest[..i], &mut out); if let Some(p) = press[n].take() { out.push(p.into_any_element()) } rest = &rest[i + 3..]; }
+    words(rest, &mut out); div().flex().flex_wrap().children(out)
 }
 pub fn agree_box(on: bool, flip: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
-    let tr = i18n::turkish(); let a = |id: &'static str, s: &'static str, p: &'static str| div().id(id).cursor_pointer().child(s).on_click(move |_, _, cx| { cx.stop_propagation(); legal(p) });
-    let terms = a("terms", if tr { "Kullanım koşullarını" } else { "terms of use" }, "terms").border_b_2().border_color(c(BRAND)).hover(|d| d.border_color(c(FG))); let priv_ = a("privacy", if tr { "gizlilik metninde" } else { "privacy policy" }, "privacy").border_b_1().border_color(c(MUTED));
-    col(10.).font_weight(FontWeight::MEDIUM).child(div().id("agree").flex().items_start().gap(px(12.)).cursor_pointer().text_size(px(15.)).line_height(px(20.)).child(check("box", on)).child(sentence(if tr { vec![(String::new(), Some(terms)), (" kabul ediyorum.".into(), None)] } else { vec![("I accept the ".into(), Some(terms)), (".".into(), None)] })).on_click(move |_, w, cx| flip(w, cx)))
-        .child(sentence(if tr { vec![("Verilerini nasıl kullandığımız ".into(), Some(priv_)), (".".into(), None)] } else { vec![("How we use your data is in the ".into(), Some(priv_)), (".".into(), None)] }).pl(px(36.)).text_size(px(14.)).line_height(px(18.)).text_color(c(MUTED))).into_any_element()
+    let a = |id: &'static str, k: &str, p: &'static str| div().id(id).cursor_pointer().child(tt(k)).on_click(move |_, _, cx| { cx.stop_propagation(); legal(p) });
+    let terms = a("terms", "desktop.i_accept_terms", "terms").border_b_2().border_color(c(BRAND)).hover(|d| d.border_color(c(FG))); let priv_ = a("privacy", "desktop.how_we_use_data_policy", "privacy").border_b_1().border_color(c(MUTED));
+    col(10.).font_weight(FontWeight::MEDIUM).child(div().id("agree").flex().items_start().gap(px(12.)).cursor_pointer().text_size(px(15.)).line_height(px(20.)).child(check("box", on)).child(sentence("desktop.i_accept", vec![terms])).on_click(move |_, w, cx| flip(w, cx)))
+        .child(sentence("desktop.how_we_use_data", vec![priv_]).pl(px(36.)).text_size(px(14.)).line_height(px(18.)).text_color(c(MUTED))).into_any_element()
 }
 /// The faint light from above that lies on the sign-in screens.
 pub fn light() -> AnyElement {
@@ -150,9 +153,9 @@ impl Render for Auth {
         let back = |cx: &mut Context<Self>| div().mt(px(24.)).flex().text_size(px(14.)).text_color(c(MUTED)).child(link("back", tt("auth.back_to_log_in")).on_click(cx.listener(|s, _, _, cx| s.turn(Mode::Login, cx))));
         match &self.step {
             Step::Browser { code, url } => { let url = url.clone();
-                return frame("browser", t("Confirm in your browser", "Tarayıcında onayla").into(), Some(t("Your browser has opened. Check that it shows this code, then confirm.", "Tarayıcın açıldı. Orada da bu kodun yazdığına bak, sonra onayla.").into()), col(22.).items_center()
+                return frame("browser", tt("desktop.confirm_in_your_browser").into(), Some(tt("desktop.your_browser_has_opened_check_that").into()), col(22.).items_center()
                     .child(div().text_size(px(44.)).line_height(relative(1.2)).font_weight(FontWeight::BOLD).child(code.clone()).with_animation("code", Animation::new(Duration::from_secs(2)).repeat().with_easing(pulsating_between(0.6, 1.)), |d, v| d.opacity(v)))
-                    .child(line(8.).child(btn("again", t("Open the page again", "Sayfayı yeniden aç"), V::Primary).on_click(move |_, _, _| net::open_page(&url))).child(btn("no", tt("common.cancel"), V::Ghost).on_click(cx.listener(|s, _, _, cx| s.turn(Mode::Login, cx)))))) }
+                    .child(line(8.).child(btn("again", tt("desktop.open_the_page_again"), V::Primary).on_click(move |_, _, _| net::open_page(&url))).child(btn("no", tt("common.cancel"), V::Ghost).on_click(cx.listener(|s, _, _, cx| s.turn(Mode::Login, cx)))))) }
             Step::Mail(to) => { let to2 = to.clone(); return frame("mail", tt("auth.verify_your_email"), Some(tf("auth.we_sent_a_link_to", &[to, &if self.invite.is_some() { tt("auth.click_it_and_well_take") } else { String::new() }])), col(0.)
                 .child(wide("resend", V::Soft, tt("auth.send_the_link_again"), self.busy).on_click(cx.listener(move |s, _, _, cx| { if s.busy { return } s.busy = true; cx.later(net::post("/auth/send-verification-email", json!({ "email": to2, "callbackURL": app_url() })), |s, r, cx| { s.busy = false; match r { Ok(_) => shell::toast(Say::Good, tt("auth.sent_again"), cx), Err(e) => shell::toast(Say::Bad, words(&e), cx) } }) }))).child(back(cx))) }
             Step::Code => { let (i, how) = (&self.code, self.how); let me = cx.entity();
@@ -193,12 +196,12 @@ impl Terms { pub fn new(_: &mut Context<Self>) -> Self { Self { on: false, busy:
 impl Render for Terms {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity(); let off = !self.on || self.busy;
-        let tr = i18n::turkish(); let press = |id: &'static str, s: &'static str| div().id(id).font_weight(FontWeight::SEMIBOLD).text_color(c(FG)).border_b_1().border_color(c(FG)).cursor_pointer().child(s);
-        let data = press("data", if tr { "verilerini indirebilir veya hesabını silebilir" } else { "download your data or delete your account" }).on_click(|_, _, cx| shell::go(Route::Settings("data".into()), cx)); let out = press("out", if tr { "çıkış yapabilirsin" } else { "sign out" }).on_click(|_, _, cx| shell::sign_out(cx));
-        div().size_full().flex().items_center().justify_center().p(px(16.)).child(div().w_full().max_w(px(480.)).rounded(px(28.)).bg(c(PANEL)).p(px(33.)).flex().flex_col().items_start().child(logo(28.)).child(div().mt(px(28.)).text_size(px(28.)).line_height(px(30.8)).snug().child(t("One thing before you go in", "Girmeden önce bir onay")))
-            .child(div().mt(px(10.)).text_size(px(16.)).line_height(px(23.2)).text_color(c(MUTED)).child(t("We updated the terms of use and the privacy policy. Accept them once to carry on.", "Kullanım koşullarını ve gizlilik metnini yeniledik. Devam etmek için bir kez onaylaman yeterli.")))
+        let press = |id: &'static str, k: &str| div().id(id).font_weight(FontWeight::SEMIBOLD).text_color(c(FG)).border_b_1().border_color(c(FG)).cursor_pointer().child(tt(k));
+        let data = press("data", "desktop.dont_want_to_accept_data").on_click(|_, _, cx| shell::go(Route::Settings("data".into()), cx)); let out = press("out", "desktop.dont_want_to_accept_out").on_click(|_, _, cx| shell::sign_out(cx));
+        div().size_full().flex().items_center().justify_center().p(px(16.)).child(div().w_full().max_w(px(480.)).rounded(px(28.)).bg(c(PANEL)).p(px(33.)).flex().flex_col().items_start().child(logo(28.)).child(div().mt(px(28.)).text_size(px(28.)).line_height(px(30.8)).snug().child(tt("desktop.one_thing_before_you_go_in")))
+            .child(div().mt(px(10.)).text_size(px(16.)).line_height(px(23.2)).text_color(c(MUTED)).child(tt("desktop.we_updated_the_terms_of_use")))
             .child(div().mt(px(24.)).child(agree_box(self.on, move |_, cx| me.update(cx, |s, cx| { s.on = !s.on; cx.notify() })))).when(!self.err.is_empty(), |d| d.child(div().mt(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(c(RED)).child(self.err.clone())))
-            .child(btn("go", if self.busy { t("One moment…", "Bir saniye…") } else { t("Continue", "Devam et") }, V::Primary).mt(px(24.)).w_full().h(px(44.)).dis(off).on_click(cx.listener(move |s, _, _, cx| { if off { return } s.busy = true; cx.later(net::post("/me/terms", json!({ "terms": true })), |s, r, cx| { s.busy = false; match r { Ok(_) => shell::inside(cx), Err(e) => s.err = e.msg } }) })))
-            .child(sentence(if tr { vec![("Kabul etmek istemiyorsan ".into(), Some(data)), (", ya da ".into(), Some(out)), (".".into(), None)] } else { vec![("If you don't want to accept, you can ".into(), Some(data)), (", or ".into(), Some(out)), (".".into(), None)] }).mt(px(20.)).text_size(px(14.)).line_height(px(22.75)).text_color(c(MUTED))))
+            .child(btn("go", if self.busy { tt("desktop.one_moment") } else { tt("desktop.continue") }, V::Primary).mt(px(24.)).w_full().h(px(44.)).dis(off).on_click(cx.listener(move |s, _, _, cx| { if off { return } s.busy = true; cx.later(net::post("/me/terms", json!({ "terms": true })), |s, r, cx| { s.busy = false; match r { Ok(_) => shell::inside(cx), Err(e) => s.err = e.msg } }) })))
+            .child(sentence("desktop.dont_want_to_accept", vec![data, out]).w(px(414.)).mt(px(20.)).text_size(px(14.)).line_height(px(22.75)).text_color(c(MUTED))))
     }
 }

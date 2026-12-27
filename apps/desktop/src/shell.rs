@@ -7,7 +7,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use crate::{friends, i18n::{self, loc, t, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, lend::Lend, net::{self, J as _, net}, room::Room, views};
+use crate::{friends, i18n::{self, loc, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, lend::Lend, net::{self, J as _, net}, room::Room, views};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Route { Opening, Offline, Login, Register, Terms, Home, Discover, Settings(String), Invite(String), Room(String) }
@@ -146,10 +146,11 @@ impl Shell {
         let lend = cx.new(Lend::new); cx.set_global(Data::default()); cx.set_global(Ui { shell: cx.weak_entity(), window: window.window_handle(), lend: lend.clone() });
         #[cfg(windows)] let tray = Self::tray(hidden, window, cx);
         #[cfg(not(windows))] let _ = hidden;
+        crate::update::start(cx); cx.observe(&crate::update::here(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&lend, |s, _, cx| { s.tell_tray(cx); cx.notify() }).detach();
         // A sign-in that ended elsewhere (the site, a new password) is noticed by whichever call comes next.
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel(); net().on_signed_out(tx);
-        cx.spawn(async move |this, cx| while rx.recv().await.is_some() { while rx.try_recv().is_ok() {} let r = net::get("/auth/get-session").await; if matches!(r, Ok(ref v) if v["user"].is_null()) && this.update(cx, |s: &mut Self, cx| if !data(cx).me.is_null() { s.gone(cx); toast(Say::Warn, t("You were signed out.", "Oturumun kapatıldı."), cx) }).is_err() { break } }).detach();
+        cx.spawn(async move |this, cx| while rx.recv().await.is_some() { while rx.try_recv().is_ok() {} let r = net::get("/auth/get-session").await; if matches!(r, Ok(ref v) if v["user"].is_null()) && this.update(cx, |s: &mut Self, cx| if !data(cx).me.is_null() { s.gone(cx); toast(Say::Warn, tt("desktop.you_were_signed_out"), cx) }).is_err() { break } }).detach();
         window.on_window_should_close(cx, { let me = cx.weak_entity(); move |window, cx| me.update(cx, |s, cx| s.closing(window, cx)).unwrap_or(true) });
         // A field that goes away with the keyboard hands it back here, so Escape and Tab go on working.
         cx.on_focus_lost(window, |s, w, _| w.focus(&s.focus)).detach();
@@ -158,7 +159,7 @@ impl Shell {
     }
     /// Who is signed in, asked with the kept session.
     fn start(&mut self, cx: &mut Context<Self>) {
-        self.fresh_words(cx); cx.later(net::get("/config"), |_, r, cx| if let Ok(c) = r { cx.global_mut::<Data>().cfg = c; cx.refresh_windows() });
+        self.fresh_words(cx); cx.later(net::get("/oilang/locales"), |s, r, cx| if let Ok(v) = r && i18n::keep_languages(v.a("data")) { s.respoken(cx) }); cx.later(net::get("/config"), |_, r, cx| if let Ok(c) = r { cx.global_mut::<Data>().cfg = c; cx.refresh_windows() });
         if !net().signed_in() { return self.go(Route::Login, cx) }
         self.go(Route::Opening, cx);
         cx.later(net::get("/auth/get-session"), |s, r, cx| match r { Ok(v) if v["user"].is_object() => s.known(v["user"].clone(), cx), Ok(_) => { net().forget(); s.go(Route::Login, cx) } Err(e) if e.status == 401 => { net().forget(); s.go(Route::Login, cx) } Err(_) => s.go(Route::Offline, cx) });
@@ -170,6 +171,12 @@ impl Shell {
     }
     /// The words admins changed, for this language; used at once and kept for the next start.
     fn fresh_words(&mut self, cx: &mut Context<Self>) { let l = i18n::locale(); cx.later(net::get(format!("/oilang/translations/{l}")), move |_, r, cx| if let Ok(v) = r && v.on("success") { i18n::keep_words(&l, &v["data"]); cx.refresh_windows() }); }
+    /// The language has changed: the page, the tray and the server are told.
+    fn respoken(&mut self, cx: &mut Context<Self>) {
+        self.tell_language(cx);
+        #[cfg(windows)] if let Some(t) = &self.tray { t.words(&t_open(), &t_stop(), &t_quit()) }
+        let r = match &self.route { Route::Settings(_) => Route::Settings(views::settings::here()), r => r.clone() }; self.go(r, cx); self.tell_tray(cx); cx.refresh_windows();
+    }
     fn known(&mut self, user: Value, cx: &mut Context<Self>) {
         cx.global_mut::<Data>().me = user;
         cx.later(net::get("/me/terms"), |s, r, cx| if matches!(r, Ok(ref v) if v["accepted"] == false) { s.go(Route::Terms, cx) } else { s.inside(cx) });
@@ -223,7 +230,7 @@ impl Shell {
     #[cfg(windows)]
     fn tray(hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<crate::tray::Tray> {
         use crate::tray::{Ask, Tray, Win}; let (tx, mut asks) = tokio::sync::mpsc::unbounded_channel();
-        let tray = Tray::new(tx, t_open(), t_stop(), t_quit(), "Open Party")?; let win = Win::of(window)?; if hidden { win.hide() }
+        let tray = Tray::new(tx, &t_open(), &t_stop(), &t_quit(), "Open Party")?; let win = Win::of(window)?; if hidden { win.hide() }
         cx.spawn(async move |this, cx| while let Some(a) = asks.recv().await { if this.update(cx, |s, cx| match a { Ask::Show => win.show(), Ask::Stop => lender(cx).update(cx, |l, cx| l.stop(cx)), Ask::Quit => s.quit(cx) }).is_err() { break } }).detach();
         Some(tray)
     }
@@ -236,13 +243,12 @@ impl Shell {
     #[cfg(windows)]
     fn tell_tray(&self, cx: &mut Context<Self>) {
         let Some(tr) = &self.tray else { return }; let l = lender(cx);
-        let words = l.read(cx).lent.as_ref().map(|(id, _)| { let name = data(cx).rooms.iter().flatten().find(|r| r.s("id") == id).map_or("…", |r| r.s("name")); if i18n::turkish() { format!("Open Party: “{name}” senin internetini kullanıyor") } else { format!("Open Party: “{name}” is using your internet") } });
+        let words = l.read(cx).lent.as_ref().map(|(id, _)| { let name = data(cx).rooms.iter().flatten().find(|r| r.s("id") == id).map_or("…", |r| r.s("name")); i18n::tf("desktop.is_using_your_internet", &[&name]) });
         tr.say(words.as_deref());
     }
     /// The room goes back to Tor before the app is gone.
-    #[cfg(windows)]
     fn quit(&mut self, cx: &mut Context<Self>) {
-        self.tray = None; let lent = lender(cx).read(cx).lent.is_some(); if let Some(r) = self.room.take() { r.update(cx, |r, cx| r.leave(cx)) } if !lent { return cx.quit() }
+        #[cfg(windows)] { self.tray = None; } let lent = lender(cx).read(cx).lent.is_some(); if let Some(r) = self.room.take() { r.update(cx, |r, cx| r.leave(cx)) } if !lent { return cx.quit() }
         lender(cx).update(cx, |l, cx| l.pause(cx)); cx.spawn(async move |_, cx| { cx.background_executor().timer(Duration::from_millis(1200)).await; let _ = cx.update(|cx| cx.quit()); }).detach();
     }
 
@@ -271,6 +277,8 @@ impl Shell {
                         .child(first(&name)).when(live, |d| d.child(div().absolute().bottom(px(-2.)).right(px(-2.)).size(px(12.)).rounded_full().border_2().border_color(c(BG)).bg(c(GREEN)))).on_click(move |_, _, cx| go(Route::Room(id.clone()), cx)) }))
                 .child(div().id("new-room").flex_none().size(px(40.)).rounded(px(14.)).flex().items_center().justify_center().cursor_pointer().hover(|d| d.bg(wh(0.06))).tip_at(Side::Right, tt("common.new_room")).child(ic("add-01", 19.).text_color(c(MUTED))).on_click(|_, _, cx| views::create::open(cx))))
             .when_some(self.room.clone().filter(|_| room), |d, r| d.child(sep()).child(r.update(cx, |r, cx| r.dock(cx))))
+            .children(crate::update::here(cx).read(cx).new.as_ref().map(|n| div().id("update").relative().mt(px(8.)).flex_none().size(px(40.)).rounded(px(14.)).flex().items_center().justify_center().cursor_pointer().bg(ca(BRAND, 0.16)).hover(|d| d.bg(ca(BRAND, 0.3))).tip_at(Side::Right, i18n::tf("desktop.update.ready_title", &[&n.version]))
+                .child(ic("download-04", 20.).text_color(c(BRAND))).on_click(|_, _, cx| crate::update::open(cx)).with_animation("update-in", Animation::new(Duration::from_millis(500)).with_easing(gpui::ease_out_quint()), |d, v| d.opacity(v).top(px(14. * (1. - v))))))
             .child(self.account(cx)).into_any_element()
     }
     fn account(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -411,14 +419,14 @@ pub fn inside(cx: &mut App) { with(cx, |s, cx| s.inside(cx)) }
 /// Another language: everything on screen is made again in it.
 pub fn speak(l: &str, cx: &mut App) {
     if i18n::locale() == l { return } i18n::set(l);
-    with(cx, |s, cx| { s.fresh_words(cx); s.tell_language(cx);
-        #[cfg(windows)] if let Some(t) = &s.tray { t.words(t_open(), t_stop(), t_quit()) }
-        let r = match &s.route { Route::Settings(_) => Route::Settings(views::settings::here()), r => r.clone() }; s.go(r, cx); s.tell_tray(cx); cx.refresh_windows() });
+    with(cx, |s, cx| { s.fresh_words(cx); s.respoken(cx) });
 }
+pub fn respoken(cx: &mut App) { with(cx, |s, cx| { s.fresh_words(cx); s.respoken(cx) }) }
+pub fn quit(cx: &mut App) { with(cx, |s, cx| s.quit(cx)) }
 /// Brings up the window, also from beside the clock, with a page in it.
 pub fn show(r: Route, cx: &mut App) { in_window(cx, |w, _| { #[cfg(windows)] if let Some(x) = crate::tray::Win::of(w) { x.show() } w.activate_window() }); go(r, cx) }
 pub fn to_top(cx: &mut App) { with(cx, |s, _| s.scroll.set_offset(point(px(0.), px(0.)))) }
-#[cfg(windows)] fn t_open() -> &'static str { t("Open", "Aç") } #[cfg(windows)] fn t_stop() -> &'static str { t("Stop using my internet", "İnternetimi kullanmayı durdur") } #[cfg(windows)] fn t_quit() -> &'static str { t("Quit", "Çık") }
+#[cfg(windows)] fn t_open() -> String { tt("desktop.open") } #[cfg(windows)] fn t_stop() -> String { tt("desktop.stop_using_my_internet") } #[cfg(windows)] fn t_quit() -> String { tt("desktop.quit") }
 /// Where to go after signing in, for someone who came with an invite.
 pub fn after(r: Option<Route>, cx: &mut App) { with(cx, move |s, _| s.next = r) }
 /// The invite someone came with, before they sign in.

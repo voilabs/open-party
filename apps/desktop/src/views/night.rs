@@ -26,7 +26,7 @@ impl Ticket {
     }
 }
 /// Asks where to put a file and writes it there.
-pub fn save_file(name: &str, bytes: Vec<u8>, cx: &mut App) { save_file_as(name, bytes, crate::i18n::t("Saved.", "Kaydedildi.").into(), cx) }
+pub fn save_file(name: &str, bytes: Vec<u8>, cx: &mut App) { save_file_as(name, bytes, crate::i18n::tt("desktop.saved").into(), cx) }
 pub fn save_file_as(name: &str, bytes: Vec<u8>, said: String, cx: &mut App) {
     let home = std::env::home_dir().unwrap_or_default(); let dir = Some(home.join("Downloads")).filter(|d| d.is_dir()).unwrap_or(home); let ask = cx.prompt_for_new_path(&dir, Some(name));
     cx.spawn(async move |cx| if let Ok(Ok(Some(p))) = ask.await { let r = std::fs::write(&p, bytes); let _ = cx.update(|cx| match r { Ok(()) => shell::toast(Say::Good, said, cx), Err(e) => shell::toast(Say::Bad, e.to_string(), cx) }); }).detach()

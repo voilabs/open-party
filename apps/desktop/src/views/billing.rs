@@ -5,7 +5,7 @@ use std::{collections::HashMap, time::{Duration, Instant}};
 use gpui::{Animation, AnimationExt as _, AnyElement, App, Context, Div, Entity, FontWeight, MouseMoveEvent, SharedString, WeakEntity, Window, div, ease_out_quint, linear_color_stop, linear_gradient, prelude::*, px};
 use serde_json::{Value, json};
 
-use crate::{badges, billing::hours, i18n::{loc, t, tf, tt, turkish}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _, enc}, panes::{Tone, group, head, mark, meter, skel}, shell::{self, Item, Say, Side, data}, time};
+use crate::{badges, billing::hours, i18n::{loc, tf, tt, turkish}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _, enc}, panes::{Tone, group, head, mark, meter, skel}, shell::{self, Item, Say, Side, data}, time};
 
 #[derive(Clone, PartialEq)] enum At { Home, Plans, Pay(String) }
 #[derive(Clone, Copy, PartialEq)] enum Out { Pay, Card }
@@ -19,7 +19,7 @@ pub struct Billing {
 }
 fn paid(b: &Value) -> bool { ["active", "trialing", "past_due"].contains(&b["subscription"].s("status")) }
 fn money(n: f64, cur: &str) -> String {
-    let cur = if cur.is_empty() { "USD".into() } else { cur.to_uppercase() }; let cents = n.abs().round() as i64; let (big, small) = (cents / 100, cents % 100); let (th, dec) = if turkish() { ('.', ',') } else { (',', '.') };
+    let cur = if cur.is_empty() { "USD".into() } else { cur.to_uppercase() }; let cents = n.abs().round() as i64; let (big, small) = (cents / 100, cents % 100); let (th, dec) = if crate::i18n::english() { (',', '.') } else { ('.', ',') };
     let d = big.to_string(); let mut s = String::new(); for (i, ch) in d.chars().enumerate() { if i > 0 && (d.len() - i) % 3 == 0 { s.push(th) } s.push(ch) } if small > 0 { s.push_str(&format!("{dec}{small:02}")) }
     let sign = match cur.as_str() { "USD" => if turkish() { "$" } else { "US$" }.into(), "EUR" => "€".into(), "GBP" => "£".into(), "TRY" if turkish() => "₺".into(), x => format!("{x}\u{a0}") }; format!("{}{sign}{s}", if n < 0. { "-" } else { "" })
 }
@@ -144,8 +144,8 @@ impl Billing {
     }
     /// The browser has the next step; this says so and lets the person look again at once.
     fn waiting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (w, _) = self.out?; Some(rise("out", line(12.).mb(px(16.)).rounded(px(16.)).bg(ca(BRAND, 0.1)).px(px(16.)).py(px(12.)).child(spinner(18.)).child(div().flex_1().min_w_0().text_size(px(13.)).line_height(px(19.)).child(match w { Out::Pay => t("Finish the payment on the page that opened in your browser. This page notices by itself.", "Ödemeyi tarayıcında açılan sayfada tamamla. Burası kendiliğinden fark eder."), Out::Card => t("Add the card on the page that opened in your browser. This page notices by itself.", "Kartı tarayıcında açılan sayfada ekle. Burası kendiliğinden fark eder.") }))
-            .child(btn_sm("look", t("I'm done", "Tamamladım"), V::Outline).on_click(cx.listener(move |s, _, _, cx| s.peek(w, true, cx)))).child(icon_btn("drop", "cancel-01", 28., tt("common.close")).on_click(cx.listener(|s, _, _, cx| { s.out = None; cx.notify() })))))
+        let (w, _) = self.out?; Some(rise("out", line(12.).mb(px(16.)).rounded(px(16.)).bg(ca(BRAND, 0.1)).px(px(16.)).py(px(12.)).child(spinner(18.)).child(div().flex_1().min_w_0().text_size(px(13.)).line_height(px(19.)).child(match w { Out::Pay => tt("desktop.finish_the_payment_on_the_page"), Out::Card => tt("desktop.add_the_card_on_the_page") }))
+            .child(btn_sm("look", tt("desktop.im_done"), V::Outline).on_click(cx.listener(move |s, _, _, cx| s.peek(w, true, cx)))).child(icon_btn("drop", "cancel-01", 28., tt("common.close")).on_click(cx.listener(|s, _, _, cx| { s.out = None; cx.notify() })))))
     }
     fn card_list(&self, cards: &[Value], w: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut list = cards.to_vec(); list.sort_by_key(|m| !m.on("isDefault")); let now = time::now(); let adding = self.busy == "add";
