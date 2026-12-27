@@ -40,23 +40,32 @@ const copy = $('[data-copy]', build)!;
 copy.addEventListener('click', () => write(false));   // before the copying below: never half a typed command
 copies(copy, $('[data-copy-from]', build)!);
 
-// The same link in both places: you choose the parts and type the domain into it, and Dokploy's dialog takes it, finds the
-// card and presses Create.
+// The same link in both places: you switch parts on and off and type the domain into it, and Dokploy's dialog takes it, finds
+// the card and presses Create. The link, the names and what is asked for follow dokploy/build.mjs: change them together.
 const dok = $('[data-dokploy]')!, dokIn = $<HTMLInputElement>('[data-dok-in]', dok)!, dokPart = $('[data-dok-part]', dok)!, src = $('[data-dok-src]', dok)!, card = $('[data-dok-card]', dok)!, go = $('[data-dok-go]', dok)!;
-const link = (first = false) => {
-  const m = $<HTMLInputElement>('input[name="dok"]:checked', dok)!, has = m.dataset.has!.split(' '), needs = m.dataset.domain !== undefined;
-  const part = m.value === 'full' ? '' : `${needs ? '/' : ''}${m.value}`;
-  dokIn.hidden = !needs; dokPart.textContent = part;
-  src.textContent = `https://openparty.me/dokploy/${needs ? hostOf(dokIn) : ''}${part}`;
-  $('[data-dok-name]', dok)!.textContent = m.dataset.card!;
-  $$('[data-dok-then]', dok).forEach((p) => { p.hidden = p.dataset.dokThen !== m.value; });
-  $$('[data-dok-who]', dok).forEach((w, i) => {
-    const on = has.includes(w.dataset.dokWho!), was = !w.classList.contains('off');
-    w.classList.toggle('off', !on); if (on && was && !first) setTimeout(() => hop($('.critter', w), 12), i * 60);
-  });
+const switches = $$('.picks input', dok) as HTMLInputElement[];
+const link = (changed?: string) => {
+  const on = switches.filter((s) => s.checked), has = (p: string) => on.some((s) => s.value === p), all = on.length === switches.length;
+  const named = has('app') || has('site') || has('api'), domain = hostOf(dokIn), key = all ? '' : on.map((s) => s.value).join('-');
+  dokIn.hidden = !named; dokPart.textContent = key && `${named ? '/' : ''}${key}`;
+  src.textContent = `https://openparty.me/dokploy/${named ? domain : ''}${dokPart.textContent}`;
+  $('[data-dok-name]', dok)!.textContent = all ? 'Open Party' : `Open Party: ${on.map((s) => s.dataset.card).join(' + ')}`;
+  const away = !has('api'), notes: Record<string, boolean | string> = {
+    admin: has('api'), secrets: away && (has('node') || has('turn')), turnHost: !has('turn') && (has('api') || has('node')) || has('turn') && has('node') && away,
+    workers: has('api') && !has('node'), bind: has('node') && away,
+    dns: [has('site') && domain, has('app') && `app.${domain}`, has('api') && `api.${domain}`].filter(Boolean).join(', '),
+    auto: named, apiAway: away && named && `api.${domain}`, appAway: has('site') && !has('app') && `app.${domain}`, ports: has('turn'),
+  };
+  notes.ready = !notes.admin && !notes.secrets;
+  $$('[data-dok-note]', dok).forEach((n) => { const v = notes[n.dataset.dokNote!]; n.hidden = !v; if (typeof v === 'string') $('b', n)!.textContent = v; });
+  $$('[data-dok-who]', dok).forEach((w) => { w.classList.toggle('off', !has(w.dataset.dokWho!)); if (w.dataset.dokWho === changed && has(changed)) setTimeout(() => hop($('.critter', w), 14), 380); });
 };
-dokIn.addEventListener('input', () => link(true));
-$$('input[name="dok"]', dok).forEach((i) => i.addEventListener('change', () => link())); link(true);
+dokIn.addEventListener('input', () => link());
+switches.forEach((s) => s.addEventListener('change', () => {
+  if (switches.some((x) => x.checked)) return link(s.value);
+  s.checked = true; if (!calm) animate(s.nextElementSibling!, { x: [0, -7, 7, -4, 0] }, { duration: 0.35 });   // something has to run
+}));
+link();
 copies($('[data-dok-copy]', dok)!, src);
 whileSeen(dok, 5200, () => {
   if (dok.contains(document.activeElement)) return;   // never while you are choosing or typing

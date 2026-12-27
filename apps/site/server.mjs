@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keyOf, nameOf, partsOf, templateOf } from './dokploy/build.mjs';
 
 const ORIGIN = (process.env.SITE_URL || 'http://openparty.localhost:8080').trim().replace(/\/$/, '');
 const LANGS = ['en', 'tr'];
@@ -35,31 +36,25 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://w
 }).join('\n')}\n</urlset>\n`;
 const robots = `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`;
 
-// Template sources for Dokploy, with your domain already filled in: /dokploy/<domain> for everything, /dokploy/<domain>/<part>
-// for one part. Dokploy asks for the list and then the files under it. The files come from scripts/site-files.ts.
-const PARTS = {
-  full: ['Open Party', 'Open one browser together with your friends: same page, same sound, and anyone can take the mouse.'],
-  app: ['Open Party: app', 'Only the app people use. The API runs somewhere else, under the same domain.'],
-  web: ['Open Party: app and site', 'The app and the public pages. The API runs somewhere else, under the same domain.'],
-  api: ['Open Party: API', 'Accounts, rooms and the database. The app and the streaming servers run somewhere else.'],
-  node: ['Open Party: streaming server', 'The browsers and the picture. Adds room to an API you already have.'],
-  turn: ['Open Party: TURN', 'The relay for picture and voice.'],
-};
-const own = (name) => readFileSync(fileURLToPath(new URL(`./dokploy/${name}`, import.meta.url)), 'utf8');
-const dokploy = Object.fromEntries(Object.entries(PARTS).map(([part, [name, description]]) => {
-  const id = part === 'full' ? 'open-party' : `open-party-${part}`;
-  return [part, { [`blueprints/${id}/docker-compose.yml`]: own(`${part}/docker-compose.yml`), [`blueprints/${id}/template.toml`]: own(`${part}/template.toml`), [`blueprints/${id}/logo.svg`]: files.get('/favicon.svg'),
-    'meta.json': JSON.stringify([{ id, name, description, version: 'latest', logo: 'logo.svg', tags: ['media', 'chat', 'streaming'],
-      links: { github: 'https://github.com/clqu/open-party', website: 'https://openparty.me', docs: 'https://openparty.me/developers' } }]) }];
-}));
+// Template sources for Dokploy, with your domain already filled in: /dokploy/<domain> for everything, or with the parts you
+// want behind it, as in /dokploy/<domain>/app-api. Dokploy asks for the list and then the files under it.
+const source = JSON.parse(readFileSync(fileURLToPath(new URL('./dokploy/source.json', import.meta.url)), 'utf8'));
 const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 /** What a /dokploy address stands for: a file, or nothing in particular when a person opens the link itself. */
 const dokployAt = (pathname) => {
   const rest = pathname.split('/').slice(2).filter(Boolean);
   const domain = rest[0] !== 'meta.json' && HOST.test(rest[0]?.toLowerCase() ?? '') ? rest.shift().toLowerCase() : 'example.com';
-  const part = Object.hasOwn(PARTS, rest[0] ?? '') ? rest.shift() : 'full', name = rest.join('/');
+  const parts = partsOf(rest[0] && !['meta.json', 'blueprints'].includes(rest[0]) ? rest.shift() : ''), name = rest.join('/');
   if (!name) return { link: true };
-  return Object.hasOwn(dokploy[part], name) ? { name, body: name.endsWith('.toml') ? dokploy[part][name].replace('__DOMAIN__', domain) : dokploy[part][name] } : {};
+  if (!parts) return {};
+  const key = keyOf(parts), id = key ? `open-party-${key}` : 'open-party';
+  if (name === 'meta.json') return { name, body: JSON.stringify([{ id, name: nameOf(parts), version: 'latest', logo: 'logo.svg', tags: ['media', 'chat', 'streaming'],
+    description: 'Open one browser together with your friends: same page, same sound, and anyone can take the mouse.',
+    links: { github: 'https://github.com/clqu/open-party', website: 'https://openparty.me', docs: 'https://openparty.me/developers' } }]) };
+  if (name === `blueprints/${id}/logo.svg`) return { name, body: files.get('/favicon.svg') };
+  if (name === `blueprints/${id}/docker-compose.yml`) return { name, body: templateOf(source, parts, domain).compose };
+  if (name === `blueprints/${id}/template.toml`) return { name, body: templateOf(source, parts, domain).template };
+  return {};
 };
 
 const languageOf = (req, query) => {

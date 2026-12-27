@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798331716.108611,
-    "seen": 1798331940.8097868,
-    "ast_hash": "261d9f2aa8b8a3656ef1f8970877f33a",
+    "mtime": 1798333583.7282784,
+    "seen": 1798333752.3003082,
+    "ast_hash": "78c6c46ebcd3a86c6ac45f78367cf025",
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "apps/site/src/lib/i18n.ts": {
-    "mtime": 1798331716.0608547,
-    "seen": 1798331940.773018,
-    "ast_hash": "50dfa59c8c7d8fcd9c35917d18bce6fb",
+    "mtime": 1798335075.3447678,
+    "seen": 1798335105.1630979,
+    "ast_hash": "15c6493c99361c8e8a82a525d6bf141e",
     "semantic_hash": ""
   },
   "apps/site/src/lib/birds.ts": {
@@ -1530,15 +1530,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/en-GB.json": {
-    "mtime": 1798331717.2279136,
-    "seen": 1798331940.7654681,
-    "ast_hash": "dd8c813c6b30a7059d58ba1bf8adb6a6",
+    "mtime": 1798335076.0676262,
+    "seen": 1798335105.148919,
+    "ast_hash": "8e3cd9e3396efdcab42baae101bd9e9b",
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/tr-TR.json": {
-    "mtime": 1798331717.2709675,
-    "seen": 1798331940.765471,
-    "ast_hash": "44893e0374ea5894a96f79212e123b2a",
+    "mtime": 1798335076.0984564,
+    "seen": 1798335105.1489227,
+    "ast_hash": "35f88d233e3201f41be457f56388a4e4",
     "semantic_hash": ""
   },
   "apps/server/src/i18n.ts": {
@@ -1602,14 +1602,14 @@
     "semantic_hash": ""
   },
   "apps/site/src/i18n/en-GB.json": {
-    "mtime": 1798331717.3341293,
-    "seen": 1798331940.7719038,
+    "mtime": 1798335076.145261,
+    "seen": 1798335105.1613567,
     "ast_hash": "99914b932bd37a50b983c5e7c90ae93b",
     "semantic_hash": ""
   },
   "apps/site/src/i18n/tr-TR.json": {
-    "mtime": 1798331717.3356667,
-    "seen": 1798331940.771906,
+    "mtime": 1798335076.145261,
+    "seen": 1798335105.1613598,
     "ast_hash": "99914b932bd37a50b983c5e7c90ae93b",
     "semantic_hash": ""
   },
@@ -1776,9 +1776,9 @@
     "semantic_hash": ""
   },
   "apps/site/server.mjs": {
-    "mtime": 1798331667.8457592,
-    "seen": 1798331940.7700486,
-    "ast_hash": "f1f9fde71c73bb1d03185733cdb625b8",
+    "mtime": 1798333549.0784297,
+    "seen": 1798333752.2171412,
+    "ast_hash": "21b6c353a20d0997548c78429f9043ef",
     "semantic_hash": ""
   },
   "apps/site/src/components/Operator.astro": {
@@ -4452,9 +4452,9 @@
     "semantic_hash": ""
   },
   "apps/site/src/pages/developers.astro": {
-    "mtime": 1798331744.3562503,
-    "seen": 1798331940.7731614,
-    "ast_hash": "fd6275bd4f7449b5841005d3d8b73838",
+    "mtime": 1798333583.7254107,
+    "seen": 1798333752.2229507,
+    "ast_hash": "a735efec012aab0ac06b1b85880a9375",
     "semantic_hash": ""
   },
   "apps/site/src/pages/download.astro": {
@@ -4464,9 +4464,9 @@
     "semantic_hash": ""
   },
   "apps/site/src/scripts/machine.ts": {
-    "mtime": 1798331716.108103,
-    "seen": 1798331940.7749622,
-    "ast_hash": "ed1adad81fee27219fa10a433b7724e1",
+    "mtime": 1798335075.34593,
+    "seen": 1798335105.1657114,
+    "ast_hash": "e06287041ea53299973c79d5c424b121",
     "semantic_hash": ""
   },
   "apps/site/src/scripts/places.ts": {
@@ -4476,51 +4476,27 @@
     "semantic_hash": ""
   },
   "apps/site/public/install.sh": {
-    "mtime": 1798331668.018602,
-    "seen": 1798331940.770046,
+    "mtime": 1798333549.4074383,
+    "seen": 1798333752.2171373,
     "ast_hash": "6a3b6b1e8c84f8e1cabb75998f76eaf1",
     "semantic_hash": ""
   },
   "scripts/site-files.ts": {
-    "mtime": 1798331667.5480485,
-    "seen": 1798331940.809374,
-    "ast_hash": "cbf28d1da624883d333a1e7211ff30e1",
+    "mtime": 1798333548.7320464,
+    "seen": 1798333752.2989216,
+    "ast_hash": "2214c174b9706c5fd3050f4d106627cd",
     "semantic_hash": ""
   },
-  "apps/site/dokploy/api/docker-compose.yml": {
-    "mtime": 1798331668.03859,
-    "seen": 1798331940.8103447,
-    "ast_hash": "a5f68becb00d3a591ff7dd26e9fe1094",
+  "apps/site/dokploy/build.mjs": {
+    "mtime": 1798333611.359354,
+    "seen": 1798333752.2166607,
+    "ast_hash": "352e7a3577b213bed8fb8943696794ed",
     "semantic_hash": ""
   },
-  "apps/site/dokploy/app/docker-compose.yml": {
-    "mtime": 1798331668.026283,
-    "seen": 1798331940.810347,
-    "ast_hash": "acea771e859d0a6b72a15620712413f3",
-    "semantic_hash": ""
-  },
-  "apps/site/dokploy/full/docker-compose.yml": {
-    "mtime": 1798331668.0191262,
-    "seen": 1798331940.8103487,
-    "ast_hash": "7e06b305c07df773443a97ebc80bed06",
-    "semantic_hash": ""
-  },
-  "apps/site/dokploy/node/docker-compose.yml": {
-    "mtime": 1798331668.052537,
-    "seen": 1798331940.8103502,
-    "ast_hash": "1dab9775d9c678ec3a06dfe1ad19f4cf",
-    "semantic_hash": ""
-  },
-  "apps/site/dokploy/turn/docker-compose.yml": {
-    "mtime": 1798331668.0607493,
-    "seen": 1798331940.8103516,
-    "ast_hash": "cb7d84228a5105e825f636535ebfeffe",
-    "semantic_hash": ""
-  },
-  "apps/site/dokploy/web/docker-compose.yml": {
-    "mtime": 1798331668.034019,
-    "seen": 1798331940.8103535,
-    "ast_hash": "b47313e8905c1501ced41fa1775cdb46",
+  "apps/site/dokploy/source.json": {
+    "mtime": 1798333549.4100444,
+    "seen": 1798333752.216664,
+    "ast_hash": "c5904c9aae8776dbcb36fbc1850c0131",
     "semantic_hash": ""
   }
 }

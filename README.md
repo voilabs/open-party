@@ -127,17 +127,18 @@ Press Create on the Open Party card, put your e-mail address after `ADMIN_EMAILS
 `app.` and `api.` must point to the server, and ports 3478 (TCP and UDP) and 49160-65535 (UDP) must be open. The secrets and HTTPS are
 set up for you.
 
-To host only one part there, add it to the link. The parts have to share the same domain:
+To run only some of the parts there, add their names to the link, joined with a dash: `app`, `site`, `api`, `node` (a streaming
+server) and `turn`. For example:
 
 | Link | What it runs |
 |---|---|
+| `/dokploy/example.com/app-api` | The app and the API |
 | `/dokploy/example.com/app` | Only the app. The API runs elsewhere, at `api.example.com` |
-| `/dokploy/example.com/web` | The app and the public site |
-| `/dokploy/example.com/api` | Only the API and its database |
+| `/dokploy/example.com/site` | Only the public site |
 | `/dokploy/node` | Only a streaming server |
-| `/dokploy/turn` | Only TURN |
 
-The comments in the Environment tab say what each part needs from the others.
+Parts on different machines have to share the same domain. The [developer page](https://openparty.me/developers#dokploy) makes the
+link for you, and the comments in the Environment tab say what each part needs from the others.
 
 > [!NOTE]
 > Visitors see the IP address of the TURN server. If you want to keep your main server's address to yourself, put TURN on
