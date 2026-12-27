@@ -50,7 +50,7 @@ const dokployAt = (pathname) => {
   const key = keyOf(parts), id = key ? `open-party-${key}` : 'open-party';
   if (name === 'meta.json') return { name, body: JSON.stringify([{ id, name: nameOf(parts), version: 'latest', logo: 'logo.svg', tags: ['media', 'chat', 'streaming'],
     description: 'Open one browser together with your friends: same page, same sound, and anyone can take the mouse.',
-    links: { github: 'https://github.com/clqu/open-party', website: 'https://openparty.me', docs: 'https://openparty.me/developers' } }]) };
+    links: { github: 'https://github.com/voilabs/open-party', website: 'https://openparty.me', docs: 'https://openparty.me/developers' } }]) };
   if (name === `blueprints/${id}/logo.svg`) return { name, body: files.get('/favicon.svg') };
   if (name === `blueprints/${id}/docker-compose.yml`) return { name, body: templateOf(source, parts, domain).compose };
   if (name === `blueprints/${id}/template.toml`) return { name, body: templateOf(source, parts, domain).template };

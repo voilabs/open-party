@@ -43,7 +43,7 @@ services:
   web:
     <<: *hardening
     profiles: [web]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-web:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-web:${OP_VERSION:-latest}
     environment:
       API_URL: ${API_URL:-}
       API_INTERNAL_URL: ${API_INTERNAL_URL:-http://backend:3000}
@@ -57,7 +57,7 @@ services:
   site:
     <<: *hardening
     profiles: [site]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-site:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-site:${OP_VERSION:-latest}
     environment:
       API_INTERNAL_URL: ${API_INTERNAL_URL:-http://backend:3000}
       SITE_URL: ${SITE_URL:-}
@@ -69,7 +69,7 @@ services:
   backend:
     <<: *hardening
     profiles: [api]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-backend:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-backend:${OP_VERSION:-latest}
     env_file: [.env]
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-openparty}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-openparty}}
@@ -111,7 +111,7 @@ services:
   tor:
     <<: *hardening
     profiles: [node]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-tor:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-tor:${OP_VERSION:-latest}
     volumes: [tor:/var/lib/tor]
     networks: [egress-tor, tor-out]
     sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
@@ -128,7 +128,7 @@ services:
   worker:   # no route to the internet: only ctl and tor:9050
     <<: *hardening
     profiles: [node]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-worker:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-worker:${OP_VERSION:-latest}
     environment:
       WORKER_SECRET: ${WORKER_SECRET:-}
       WORKER_MAX_SESSIONS: ${WORKER_MAX_SESSIONS:-4}
@@ -151,7 +151,7 @@ services:
   streamer:
     <<: *hardening
     profiles: [node]
-    image: ${OP_IMAGES:-ghcr.io/clqu/open-party}-streamer:${OP_VERSION:-latest}
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-streamer:${OP_VERSION:-latest}
     environment:
       STREAMER_SECRET: ${WORKER_SECRET:-}
       TURN_URLS: ${STREAMER_TURN_URLS:-${TURN_URLS:-}}

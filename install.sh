@@ -7,7 +7,7 @@
 # After installing, the same file stays in the install folder as `openparty` (status, logs, update, backup, ...).
 set -eu
 
-REPO=${OPENPARTY_REPO:-clqu/open-party}
+REPO=${OPENPARTY_REPO:-voilabs/open-party}
 REF=${OPENPARTY_REF:-main}
 SOURCE=${OPENPARTY_SOURCE:-}      # a folder with the source; empty: download it
 DIR=${OPENPARTY_DIR:-}

@@ -34,7 +34,7 @@ export const signIns = async () => {
 
 export type Download = { url: string; mb: string };
 export type Release = { version: string; windows?: Download; macos?: Download; linux?: Download };
-const RELEASES = () => (process.env.RELEASES_URL || 'https://api.github.com/repos/clqu/open-party/releases/latest').trim();
+const RELEASES = () => (process.env.RELEASES_URL || 'https://api.github.com/repos/voilabs/open-party/releases/latest').trim();
 let latest: { at: number; value: Release | null } | undefined;
 /** The newest published desktop app, asked at most every ten minutes. Null when there is none yet, or GitHub is unreachable. */
 export const release = async (): Promise<Release | null> => {
