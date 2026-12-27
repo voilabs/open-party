@@ -5,4 +5,4 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes: ["./turnserver.conf:/etc/coturn/turnserver.conf:ro"]
-    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${TURN_SECRET:?set TURN_SECRET}", "--external-ip=${TURN_PUBLIC_IP:?set TURN_PUBLIC_IP}"]
+    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${TURN_SECRET:?set TURN_SECRET}", "--external-ip=${TURN_PUBLIC_IP:?set TURN_PUBLIC_IP}", "--allowed-peer-ip=$$(hostname -I | cut -d' ' -f1)"]

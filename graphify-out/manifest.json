@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "infra/turn/docker-compose.turn.yml": {
-    "mtime": 1797711357.9015632,
-    "seen": 1797721086.9806504,
-    "ast_hash": "1dd53ffbd17e386900b7075ee83da3b4",
+    "mtime": 1798350416.0926027,
+    "seen": 1798350486.2721426,
+    "ast_hash": "38c46e93a5f9875a393df7c8dfdd1109",
     "semantic_hash": ""
   },
   "README.md": {
@@ -4446,9 +4446,9 @@
     "semantic_hash": ""
   },
   "deploy/compose.yml": {
-    "mtime": 1798340289.0184338,
-    "seen": 1798342939.1655397,
-    "ast_hash": "b19cbea55b0737c8059696ddda8950d7",
+    "mtime": 1798350415.9795048,
+    "seen": 1798350486.2694736,
+    "ast_hash": "bbbb72d43c3f1672618a3830eb67fea7",
     "semantic_hash": ""
   },
   "apps/site/src/pages/developers.astro": {
@@ -4476,8 +4476,8 @@
     "semantic_hash": ""
   },
   "apps/site/public/install.sh": {
-    "mtime": 1798340289.2348514,
-    "seen": 1798342939.0977345,
+    "mtime": 1798350434.5987465,
+    "seen": 1798350486.1928592,
     "ast_hash": "3563f1058c88d84a126f9c3433e4c6f7",
     "semantic_hash": ""
   },
@@ -4494,9 +4494,9 @@
     "semantic_hash": ""
   },
   "apps/site/dokploy/source.json": {
-    "mtime": 1798340289.2348514,
-    "seen": 1798342939.0971959,
-    "ast_hash": "2ed882c059df14d40c73a16031191166",
+    "mtime": 1798350434.5998077,
+    "seen": 1798350486.1920042,
+    "ast_hash": "cf145b0971fa48b8c5f3b4fda1fb65b3",
     "semantic_hash": ""
   },
   "apps/site/src/lib/setup.ts": {
