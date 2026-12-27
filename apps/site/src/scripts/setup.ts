@@ -64,6 +64,7 @@ const finish = async () => {
   const show: Record<string, boolean> = { dns: n.named, ports: n.has('turn') || (!dok && n.named && a.https), create: dok, paste: dok, deploy: dok, run: !dok, proxy: !dok && n.named && !a.https, tell: n.bind, turn: n.ip && n.away,
     open: n.has('api') && n.has('app'), see: n.named && !(n.has('api') && n.has('app')) };
   if (dok) texts('paste', importOf((await import('../../dokploy/source.json')).default, a)); else texts('run', commandOf(a));
+  $('[data-isolated]', root)!.hidden = !(n.has('node') || n.has('turn'));
   if (n.named) { facts('dns', names.map((x) => `${x}${n.ip ? ` → ${a.ip.trim()}` : ''}`)); facts('proxy', names); texts('proxy', 'http://127.0.0.1:8080'); }
   facts('ports', [...(!dok && n.named && a.https ? ['80, 443 (TCP)'] : []), ...(n.has('turn') ? ['3478 (TCP, UDP)', '49160-65535 (UDP)'] : [])]);
   if (n.bind) { const w = workerLine(a); texts('tell', w.setting, w.command); } if (n.ip) texts('turn', a.ip.trim());

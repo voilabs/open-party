@@ -35,10 +35,12 @@ if (what === 'write') {
     const parts = all.filter((_, i) => n & (2 << i)), ownDb = !!(n & 1), t = templateOf({ compose, files }, parts, 'example.com', { ownDb }), c = Bun.YAML.parse(t.compose) as any, conf = (Bun.TOML.parse(t.template) as any).config;
     const say = (m: string) => wrong.push(`${parts.join('-')}${ownDb ? ' (own database)' : ''}: ${m}`), given = new Set(conf.env.map((l: string) => l.split('=')[0]));
     for (const [name, s] of Object.entries<any>(c.services)) {
+      if (s.image.includes('OP_VERSION') !== (s.pull_policy === 'always')) say(`${name}: Deploy would keep the old image`);
       for (const d of [...Object.keys(s.depends_on ?? {}), ...(String(s.ipc ?? '').startsWith('service:') ? [s.ipc.slice(8)] : [])]) if (!c.services[d]) say(`${name} needs ${d}`);
       for (const net of Array.isArray(s.networks) ? s.networks : Object.keys(s.networks ?? {})) if (!c.networks[net]) say(`${name}: no network ${net}`);
       for (const v of s.volumes ?? []) { const from = v.split(':')[0]; if (from.startsWith('../files/') ? !conf.mounts.some((m: any) => m.filePath === from.slice(9)) : !(from in c.volumes)) say(`${name}: no volume ${from}`); }
     }
+    if (!!c.services.openparty !== !!conf.domains?.length || (c.services.openparty && !Array.isArray(c.services.openparty.labels))) say('its domains would not show in Dokploy');
     for (const [, k] of t.compose.matchAll(/\$\{(\w+):\?\}/g)) if (!given.has(k)) say(`no line for ${k}`);
   }
   if (wrong.length) { console.error([...new Set(wrong)].join('\n')); process.exit(1); }

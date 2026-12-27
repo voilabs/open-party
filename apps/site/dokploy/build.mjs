@@ -15,12 +15,17 @@ export const nameOf = (parts) => parts.length === ALL.length ? 'Open Party' : `O
 
 const file = (n, to) => `../files/${n}:${to}:ro`;
 const near = ['web', 'site', 'backend'];
+/** The addresses this mix answers at. */
+const namesOf = (parts, domain) => [parts.includes('site') && domain, parts.includes('app') && `app.${domain}`, parts.includes('api') && `api.${domain}`].filter(Boolean);
 
 function composeFor(source, parts, ownDb) {
   const c = structuredClone(source.compose), has = (p) => parts.includes(p);
   const wanted = [...parts.map((p) => PARTS[p][0]), ...(has('node') && !has('api') ? ['gate'] : [])];
   let s = Object.fromEntries(Object.entries(c.services).filter(([, x]) => x.profiles.some((p) => wanted.includes(p))));
-  for (const x of Object.values(s)) delete x.profiles;
+  for (const x of Object.values(s)) {
+    delete x.profiles;
+    if (x.image.includes('OP_VERSION')) x.pull_policy = 'always';   // so Dokploy's Deploy button also brings the newest version
+  }
 
   // The addresses all follow from DOMAIN, so it is the one thing to change.
   const urls = { PUBLIC_URL: 'https://app.${DOMAIN:?}', API_URL: 'https://api.${DOMAIN:?}', SITE_URL: 'https://${DOMAIN:?}', COOKIE_DOMAIN: '${DOMAIN:?}',
@@ -56,23 +61,27 @@ function composeFor(source, parts, ownDb) {
     s.turn.command = s.turn.command.map((x) => x.startsWith('--external-ip') ? '--external-ip=${TURN_PUBLIC_IP:-$$(detect-external-ip)}' : x.replace('${TURN_SECRET:-}', '${TURN_SECRET:?}'));
   }
   if (s.nginx) {
-    const { nginx, ...rest } = s, key = keyOf(parts), name = key ? `openparty-${key}` : 'openparty';   // a server can hold two mixes side by side
-    const rule = [has('site') && '${DOMAIN:?}', has('app') && 'app.${DOMAIN:?}', has('api') && 'api.${DOMAIN:?}'].filter(Boolean).map((h) => `Host(\`${h}\`)`).join(' || ');
+    const { nginx, ...rest } = s;
+    // Traefik drops a router that two containers define differently, so the names carry this service's own name.
+    const name = 'openparty-${COMPOSE_PROJECT_NAME}', rule = namesOf(parts, '${DOMAIN:?}').map((h) => `Host(\`${h}\`)`).join(' || ');
     delete nginx.ports;
     Object.assign(nginx, {
       volumes: [file('nginx.conf', '/etc/nginx/nginx.conf'), file('proxy.inc', '/etc/nginx/proxy.inc'), file('edge.conf', '/etc/nginx/edge.conf')],
       networks: ['public', 'dokploy-network'],
       expose: ['8080'],
-      labels: {
-        'traefik.enable': 'true',
-        'traefik.docker.network': 'dokploy-network',
-        [`traefik.http.services.${name}.loadbalancer.server.port`]: '8080',
-        ...Object.fromEntries([[name, 'websecure'], [`${name}-http`, 'web']].flatMap(([r, entry]) => [
-          [`traefik.http.routers.${r}.rule`, rule], [`traefik.http.routers.${r}.entrypoints`, entry], [`traefik.http.routers.${r}.service`, name],
-        ])),
-        [`traefik.http.routers.${name}.tls.certresolver`]: 'letsencrypt',
-        [`traefik.http.routers.${name}-http.middlewares`]: 'redirect-to-https@file',
-      },
+      healthcheck: { ...nginx.healthcheck, interval: '5s' },   // Traefik sends nobody here before the first check
+      // A list: Dokploy adds the labels of its Domains tab only to a list. Its own routers know nothing of certificates, so
+      // these go first.
+      labels: [
+        'traefik.enable=true',
+        'traefik.docker.network=dokploy-network',
+        `traefik.http.services.${name}.loadbalancer.server.port=8080`,
+        ...[[name, 'websecure'], [`${name}-http`, 'web']].flatMap(([r, entry]) => [
+          `traefik.http.routers.${r}.rule=${rule}`, `traefik.http.routers.${r}.entrypoints=${entry}`, `traefik.http.routers.${r}.service=${name}`, `traefik.http.routers.${r}.priority=1000`,
+        ]),
+        `traefik.http.routers.${name}.tls.certresolver=letsencrypt`,
+        `traefik.http.routers.${name}-http.middlewares=redirect-to-https@file`,
+      ],
     });
     s = { openparty: nginx, ...rest };
     c.networks['dokploy-network'] = { external: true };
@@ -97,8 +106,7 @@ function templateFor(source, parts, compose, domain, { ownDb, set = {} }) {
   const has = (p) => parts.includes(p), env = [];
   const say = (...l) => env.push(...l.map((x) => { const k = x.slice(0, x.indexOf('=')); return !x.startsWith('#') && set[k] ? `${k}=${set[k]}` : x; }));
   if (has('app') || has('site') || has('api')) {
-    const names = [has('site') && domain, has('app') && `app.${domain}`, has('api') && `api.${domain}`].filter(Boolean);
-    say(`# Your domain. Point ${names.join(', ')} to this server.${has('api') ? '' : ` The API is expected at api.${domain}.`}`, `DOMAIN=${domain}`);
+    say(`# Your domain. Point ${namesOf(parts, domain).join(', ')} to this server.${has('api') ? '' : ` The API is expected at api.${domain}.`}`, `DOMAIN=${domain}`);
   }
   if (has('api')) say('# Your e-mail address: the account that signs up with it becomes the admin.', 'ADMIN_EMAILS=',
     ...(ownDb ? ['# Your PostgreSQL database.', 'DATABASE_URL='] : []),
@@ -116,7 +124,10 @@ function templateFor(source, parts, compose, domain, { ownDb, set = {} }) {
   }
   if (has('api')) say('# Mail is optional. With it, new accounts must confirm their address.', 'SMTP_URL=', 'MAIL_FROM=');
   const mounts = Object.entries(source.files).filter(([n]) => compose.includes(`../files/${n}:`) || compose.includes(`=../files/${n}"`));
-  return `[variables]\n\n[config]\nenv = [\n${env.map((l) => `  ${JSON.stringify(l)},\n`).join('')}]\ndomains = []\n${
+  // Isolated: older Dokploys put every service on one more network then. That would let the browser in the room around Tor,
+  // and TURN and ipc could not start. A template can say no to it; for an import the setup page asks people to switch it off.
+  return `[variables]\n\n[config]\nisolated = false\nenv = [\n${env.map((l) => `  ${JSON.stringify(l)},\n`).join('')}]\n${
+    namesOf(parts, domain).map((host) => `\n[[config.domains]]\nserviceName = "openparty"\nhost = "${host}"\nport = 8080\npath = "/"\nhttps = true\n`).join('')}${
     mounts.map(([n, text]) => `\n[[config.mounts]]\nfilePath = "${n}"\ncontent = '''\n${text.trimEnd()}\n'''\n`).join('')}`;
 }
 

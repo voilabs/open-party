@@ -85,6 +85,7 @@ const todo = ['dns', 'ports', 'create', 'paste', 'deploy', 'run', 'proxy', 'tell
               <div class="how"><p>{f[id][1]}</p>
                 {['dns', 'ports', 'proxy', 'open', 'see'].includes(id) && <ul class="facts" data-facts></ul>}
                 {['paste', 'run', 'tell', 'turn', 'proxy'].includes(id) && (id === 'tell' ? [0, 1] : [0]).map(() => <div class="give"><code data-text></code><button type="button" class="copy" data-copy data-done={d.copied}><Icon name="ph:copy-bold" /><span aria-live="polite">{d.copy}</span></button></div>)}
+                {id === 'paste' && <p data-isolated hidden>{f.isolated}</p>}
                 {['paste', 'run'].includes(id) && <p class="secret"><Icon name="ph:lock-key-fill" />{f.secret}</p>}
               </div>
             </li>
