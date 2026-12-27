@@ -36,11 +36,15 @@ export async function voiceState(room: string, sid: string, x: { mic?: boolean; 
 export async function voiceLeave(room: string, sid: string) { if (await redis.hdel(VK(room), sid)) await voicePublish(room); }
 export const inVoice = (room: string, ...sids: string[]) => redis.hmget(VK(room), ...sids).then((r) => r.every(Boolean));
 
+/** A relayed candidate names the sender's own address too (raddr): that part goes. Any other kind of candidate: null. */
+export const relayOnly = (c: string) => / typ relay/.test(c) ? c.replace(/ raddr \S+ rport \d+/g, ' raddr 0.0.0.0 rport 0') : null;
+export const relayOnlySdp = (sdp: string) => sdp.split(/\r?\n/).map((l) => l.startsWith('a=candidate:') ? relayOnly(l) : l).filter((l) => l !== null).join('\r\n');
+
 /** A signalling message as it may be passed on: known fields only, sizes capped, and only relayed addresses. */
 export function cleanSignal(m: any): { n: string; sdp?: { type: 'offer' | 'answer'; sdp: string }; ice?: { candidate: string; mline: number }; again?: true } | null {
   const n = typeof m.n === 'string' && m.n.length <= 40 ? m.n : ''; if (!n) return null;
   if (m.again === true) return { n, again: true };
-  if (m.ice) { const c = m.ice.candidate, i = m.ice.mline; return typeof c === 'string' && c.length < 1000 && / typ relay/.test(c) && Number.isInteger(i) && i >= 0 && i < 4 ? { n, ice: { candidate: c.replace(/ raddr \S+ rport \d+/, ' raddr 0.0.0.0 rport 0'), mline: i } } : null; }
+  if (m.ice) { const c = typeof m.ice.candidate === 'string' && m.ice.candidate.length < 1000 && relayOnly(m.ice.candidate), i = m.ice.mline; return c && Number.isInteger(i) && i >= 0 && i < 4 ? { n, ice: { candidate: c, mline: i } } : null; }
   const s = m.sdp; if (!s || !['offer', 'answer'].includes(s.type) || typeof s.sdp !== 'string' || s.sdp.length > 20_000) return null;
-  return { n, sdp: { type: s.type, sdp: s.sdp.split(/\r?\n/).filter((l: string) => !l.startsWith('a=candidate:') || / typ relay/.test(l)).map((l: string) => l.replace(/ raddr \S+ rport \d+/, ' raddr 0.0.0.0 rport 0')).join('\r\n') } };
+  return { n, sdp: { type: s.type, sdp: relayOnlySdp(s.sdp) } };
 }

@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/hub.ts": {
-    "mtime": 1798295841.04,
-    "seen": 1798295918.590842,
-    "ast_hash": "53f471219c61979fe82b12d7aad865e2",
+    "mtime": 1798342986.4546802,
+    "seen": 1798343017.230013,
+    "ast_hash": "916dde36f880b0b51ea6d3b5efdafa19",
     "semantic_hash": ""
   },
   "apps/server/src/index.ts": {
@@ -1776,9 +1776,9 @@
     "semantic_hash": ""
   },
   "apps/site/server.mjs": {
-    "mtime": 1798336084.639678,
-    "seen": 1798336737.0345254,
-    "ast_hash": "12e89df34a7d3d66501ed36948902993",
+    "mtime": 1798340288.964725,
+    "seen": 1798342939.097742,
+    "ast_hash": "0da00c335d362b36f6fa9c3f3ff236bc",
     "semantic_hash": ""
   },
   "apps/site/src/components/Operator.astro": {
@@ -1818,9 +1818,9 @@
     "semantic_hash": ""
   },
   "apps/site/src/lib/api.ts": {
-    "mtime": 1798325001.082349,
-    "seen": 1798325266.8707805,
-    "ast_hash": "47c8723430fdaad90016c3e66bbe8881",
+    "mtime": 1798340288.984797,
+    "seen": 1798342939.102822,
+    "ast_hash": "421e6798629f832277a5954adb306972",
     "semantic_hash": ""
   },
   "apps/site/src/scripts/rooms.ts": {
@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/voice.ts": {
-    "mtime": 1798292367.6997354,
-    "seen": 1798292632.1042216,
-    "ast_hash": "2da2b0b6013cc2af3659daf80553de19",
+    "mtime": 1798342882.909715,
+    "seen": 1798342939.0956876,
+    "ast_hash": "ba01e177a8e28da7a6758c2bdb2ac266",
     "semantic_hash": ""
   },
   "apps/web/src/app/(public)/link/page.tsx": {
@@ -4434,9 +4434,9 @@
     "semantic_hash": ""
   },
   "install.sh": {
-    "mtime": 1798336097.4978092,
-    "seen": 1798336737.1005738,
-    "ast_hash": "68a21af342bf65a70a8b1fbad3137547",
+    "mtime": 1798340289.031875,
+    "seen": 1798342939.1618304,
+    "ast_hash": "3563f1058c88d84a126f9c3433e4c6f7",
     "semantic_hash": ""
   },
   "deploy/build.yml": {
@@ -4446,15 +4446,15 @@
     "semantic_hash": ""
   },
   "deploy/compose.yml": {
-    "mtime": 1798336084.6341805,
-    "seen": 1798336737.1048138,
-    "ast_hash": "846b0133f3151290677478c5384f81b3",
+    "mtime": 1798340289.0184338,
+    "seen": 1798342939.1655397,
+    "ast_hash": "b19cbea55b0737c8059696ddda8950d7",
     "semantic_hash": ""
   },
   "apps/site/src/pages/developers.astro": {
-    "mtime": 1798336322.1971555,
-    "seen": 1798336737.0399024,
-    "ast_hash": "db77308cf68e60c58fc47ebb8eb55d4c",
+    "mtime": 1798340289.002855,
+    "seen": 1798342939.1040266,
+    "ast_hash": "d94cefa71a2a2a9997910466eeb7db8d",
     "semantic_hash": ""
   },
   "apps/site/src/pages/download.astro": {
@@ -4476,9 +4476,9 @@
     "semantic_hash": ""
   },
   "apps/site/public/install.sh": {
-    "mtime": 1798336097.7004821,
-    "seen": 1798336737.0345223,
-    "ast_hash": "68a21af342bf65a70a8b1fbad3137547",
+    "mtime": 1798340289.2348514,
+    "seen": 1798342939.0977345,
+    "ast_hash": "3563f1058c88d84a126f9c3433e4c6f7",
     "semantic_hash": ""
   },
   "scripts/site-files.ts": {
@@ -4494,9 +4494,9 @@
     "semantic_hash": ""
   },
   "apps/site/dokploy/source.json": {
-    "mtime": 1798336097.70149,
-    "seen": 1798336737.0340598,
-    "ast_hash": "02620c3bea2cd419da3ec7bb1a408a45",
+    "mtime": 1798340289.2348514,
+    "seen": 1798342939.0971959,
+    "ast_hash": "2ed882c059df14d40c73a16031191166",
     "semantic_hash": ""
   },
   "apps/site/src/lib/setup.ts": {

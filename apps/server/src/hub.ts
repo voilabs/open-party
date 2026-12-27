@@ -22,7 +22,7 @@ import { hasAccepted } from './legal';
 import { logAdmin, reviewable } from './admin';
 import { WHERE, WHERE_TTL } from './friends';
 import { homeOf } from './desktop';
-import { cleanSignal, inVoice, voiceBeat, voiceJoin, voiceLeave, voiceList, voicePublish, voiceStale, voiceState, voiceView } from './voice';
+import { cleanSignal, inVoice, relayOnly, relayOnlySdp, voiceBeat, voiceJoin, voiceLeave, voiceList, voicePublish, voiceStale, voiceState, voiceView } from './voice';
 
 type U = { id: string; name: string; image: string | null; username?: string | null; role?: string };
 export type SockData = { review?: boolean; leaseUntil?: number; busyAt?: number; presAt?: number; presChecked?: number; id: string; user: U; roomId: string; acc: Access; peer?: string; gen?: number; mode?: 'webrtc' | 'ws'; input: () => boolean; cursor: () => boolean; color: string };
@@ -641,7 +641,8 @@ sub.on('pmessage', (_p, ch, raw) => {
 // Streaming engine → this replica's sockets.
 setStreamHandler({
   json(m) {
-    if (m.peer) { const w = byPeer.get(m.peer); if (!w) return; if (m.op === 'offer') send(w, { t: 'offer', negotiationId: m.peer, sdp: m.sdp }); else if (m.op === 'ice') send(w, { t: 'ice', negotiationId: m.peer, mline: m.mline, candidate: m.candidate }); else if (m.op === 'state') send(w, { t: 'peer', state: m.state }); return; }
+    if (m.peer) { const w = byPeer.get(m.peer); if (!w) return; if (m.op === 'offer') send(w, { t: 'offer', negotiationId: m.peer, sdp: relayOnlySdp(String(m.sdp)) }); else if (m.op === 'ice') { const candidate = m.candidate ? relayOnly(String(m.candidate)) : ''; if (candidate !== null) send(w, { t: 'ice', negotiationId: m.peer, mline: m.mline, candidate }); }  // viewers never learn the streaming server's own address
+      else if (m.op === 'state') send(w, { t: 'peer', state: m.state }); return; }
     const socks = local(m.room);
     // Sound playing in the browser (a video, music) is activity: the idle warning must not interrupt a film.
     if (m.op === 'audible') { void touch(m.room); return; }
