@@ -1,7 +1,7 @@
 #!/bin/sh
 # Open Party: installs and looks after your own server, or one part of it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/clqu/open-party/main/install.sh | sh
+#   curl -fsSL https://openparty.me/install.sh | sh
 #
 # It asks what this machine should do. Everything it asks can also be given as an option: sh install.sh --help
 # After installing, the same file stays in the install folder as `openparty` (status, logs, update, backup, ...).

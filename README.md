@@ -94,7 +94,7 @@ You need Linux with Docker (the installer offers to install it), about 2.5 GB of
 To look around first, choose **Try it here**: it runs on your own computer and needs no domain.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/clqu/open-party/main/install.sh -o install.sh
+curl -fsSL https://openparty.me/install.sh -o install.sh
 sudo sh install.sh
 ```
 
@@ -115,6 +115,29 @@ Or mix them yourself, for example `--parts api,node`. Every question also has an
 ```bash
 sudo sh install.sh --mode full --domain example.com --admin you@example.com --https --yes
 ```
+
+**On [Dokploy](https://dokploy.com)** you don't need the installer. Choose Create Service → Template, press the settings button and paste
+this under *Template source*, with your own domain at the end:
+
+```text
+https://openparty.me/dokploy/example.com
+```
+
+Press Create on the Open Party card, put your e-mail address after `ADMIN_EMAILS` in the Environment tab, then deploy. Your domain,
+`app.` and `api.` must point to the server, and ports 3478 (TCP and UDP) and 49160-65535 (UDP) must be open. The secrets and HTTPS are
+set up for you.
+
+To host only one part there, add it to the link. The parts have to share the same domain:
+
+| Link | What it runs |
+|---|---|
+| `/dokploy/example.com/app` | Only the app. The API runs elsewhere, at `api.example.com` |
+| `/dokploy/example.com/web` | The app and the public site |
+| `/dokploy/example.com/api` | Only the API and its database |
+| `/dokploy/node` | Only a streaming server |
+| `/dokploy/turn` | Only TURN |
+
+The comments in the Environment tab say what each part needs from the others.
 
 > [!NOTE]
 > Visitors see the IP address of the TURN server. If you want to keep your main server's address to yourself, put TURN on

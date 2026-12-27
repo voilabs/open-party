@@ -12,7 +12,7 @@ const LANGS = ['en', 'tr'];
 const LIVE = ['/download', '/pricing', '/privacy', '/terms'];
 const MOVED = { '/faq': '/how-it-works', '/gizlilik': '/privacy', '/kosullar': '/terms' };
 const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.ico': 'image/x-icon' };
+  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.ico': 'image/x-icon', '.sh': 'text/plain; charset=utf-8' };
 
 const pages = { en: new Map(), tr: new Map() }, files = new Map(), render = {};
 for (const lang of LANGS) {
@@ -35,6 +35,33 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://w
 }).join('\n')}\n</urlset>\n`;
 const robots = `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`;
 
+// Template sources for Dokploy, with your domain already filled in: /dokploy/<domain> for everything, /dokploy/<domain>/<part>
+// for one part. Dokploy asks for the list and then the files under it. The files come from scripts/site-files.ts.
+const PARTS = {
+  full: ['Open Party', 'Open one browser together with your friends: same page, same sound, and anyone can take the mouse.'],
+  app: ['Open Party: app', 'Only the app people use. The API runs somewhere else, under the same domain.'],
+  web: ['Open Party: app and site', 'The app and the public pages. The API runs somewhere else, under the same domain.'],
+  api: ['Open Party: API', 'Accounts, rooms and the database. The app and the streaming servers run somewhere else.'],
+  node: ['Open Party: streaming server', 'The browsers and the picture. Adds room to an API you already have.'],
+  turn: ['Open Party: TURN', 'The relay for picture and voice.'],
+};
+const own = (name) => readFileSync(fileURLToPath(new URL(`./dokploy/${name}`, import.meta.url)), 'utf8');
+const dokploy = Object.fromEntries(Object.entries(PARTS).map(([part, [name, description]]) => {
+  const id = part === 'full' ? 'open-party' : `open-party-${part}`;
+  return [part, { [`blueprints/${id}/docker-compose.yml`]: own(`${part}/docker-compose.yml`), [`blueprints/${id}/template.toml`]: own(`${part}/template.toml`), [`blueprints/${id}/logo.svg`]: files.get('/favicon.svg'),
+    'meta.json': JSON.stringify([{ id, name, description, version: 'latest', logo: 'logo.svg', tags: ['media', 'chat', 'streaming'],
+      links: { github: 'https://github.com/clqu/open-party', website: 'https://openparty.me', docs: 'https://openparty.me/developers' } }]) }];
+}));
+const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+/** What a /dokploy address stands for: a file, or nothing in particular when a person opens the link itself. */
+const dokployAt = (pathname) => {
+  const rest = pathname.split('/').slice(2).filter(Boolean);
+  const domain = rest[0] !== 'meta.json' && HOST.test(rest[0]?.toLowerCase() ?? '') ? rest.shift().toLowerCase() : 'example.com';
+  const part = Object.hasOwn(PARTS, rest[0] ?? '') ? rest.shift() : 'full', name = rest.join('/');
+  if (!name) return { link: true };
+  return Object.hasOwn(dokploy[part], name) ? { name, body: name.endsWith('.toml') ? dokploy[part][name].replace('__DOMAIN__', domain) : dokploy[part][name] } : {};
+};
+
 const languageOf = (req, query) => {
   const asked = query.get('lang'); if (LANGS.includes(asked)) return asked;
   const cookie = /(?:^|;\s*)OPENPARTY_LOCALE=(tr|en)/.exec(req.headers.cookie ?? '')?.[1]; if (cookie) return cookie;
@@ -50,7 +77,12 @@ const server = createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Method not allowed', 'no-store', { allow: 'GET, HEAD' });
     const { pathname, searchParams } = new URL(req.url, 'http://site');
     const file = files.get(pathname);
-    if (file) return send(200, TYPES[extname(pathname)] ?? 'application/octet-stream', file, pathname.startsWith('/_astro/') ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
+    if (file) return send(200, TYPES[extname(pathname)] ?? 'application/octet-stream', file, pathname.startsWith('/_astro/') ? 'public, max-age=31536000, immutable' : pathname === '/install.sh' ? 'no-cache' : 'public, max-age=86400');
+    if (pathname === '/dokploy' || pathname.startsWith('/dokploy/')) {
+      const { link, name, body } = dokployAt(pathname);
+      if (link) return send(302, 'text/plain', '', 'no-cache', { location: '/developers#dokploy' });
+      return body ? send(200, TYPES[extname(name)] ?? 'text/plain; charset=utf-8', body) : send(404, 'text/plain', 'Not found');
+    }
     if (pathname === '/robots.txt') return send(200, 'text/plain; charset=utf-8', robots, 'public, max-age=3600');
     if (pathname === '/sitemap.xml') return send(200, 'application/xml; charset=utf-8', sitemap, 'public, max-age=3600');
     if (Object.hasOwn(MOVED, pathname)) return send(301, 'text/plain', '', 'public, max-age=3600', { location: MOVED[pathname] });

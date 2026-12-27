@@ -1,0 +1,143 @@
+# Made by scripts/site-files.ts from deploy/compose.yml. Change that file, not this one.
+[variables]
+
+[config]
+env = [
+  "# Your domain. Point api. to this server.",
+  "DOMAIN=__DOMAIN__",
+  "# Your e-mail address: the account that signs up with it becomes the admin.",
+  "ADMIN_EMAILS=",
+  "# Keep these. A new DATA_KEY makes old chat unreadable.",
+  "POSTGRES_PASSWORD=${password:40}",
+  "BETTER_AUTH_SECRET=${password:64}",
+  "DATA_KEY=${password:64}",
+  "# Streaming and TURN servers on other machines need the same two.",
+  "WORKER_SECRET=${password:64}",
+  "TURN_SECRET=${password:64}",
+  "# Your streaming servers, by their private address, separated by commas: name=http://10.0.0.7:9400|http://10.0.0.7:9500",
+  "WORKERS=",
+  "# The public address of your TURN server.",
+  "TURN_HOST=",
+  "# Mail is optional. With it, new accounts must confirm their address.",
+  "SMTP_URL=",
+  "MAIL_FROM=",
+]
+domains = []
+
+[[config.mounts]]
+filePath = "nginx.conf"
+content = '''
+worker_processes auto;
+events { worker_connections 4096; }
+http {
+  include /etc/nginx/mime.types;
+  server_tokens off;
+  access_log off;                       # no access logs: we do not store who visited
+  error_log /dev/stderr warn;
+  client_max_body_size 3m;
+  map $http_upgrade $conn_upgrade { default upgrade; '' close; }
+  # Only the trusted edge proxy may set the client address (EDGE_PROXY_CIDR); see docs/DEPLOYMENT.md
+  include /etc/nginx/edge.conf;
+  # Docker's DNS, asked again every 10 s: a recreated container gets a new address, and a name resolved once at
+  # start would keep pointing at whatever container takes the old one.
+  resolver 127.0.0.11 valid=10s ipv6=off;
+  # Upstreams as variables, so nginx looks them up again through Docker's DNS: a recreated container gets a new address.
+  map "" $backend_up { default http://openparty-backend:3000; }
+  map "" $site_up { default http://openparty-site:8080; }
+  limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+  limit_req_zone $binary_remote_addr zone=auth:10m rate=10r/m;
+  # Two sites on one port, told apart by the host name: app.<domain> is the app, the bare domain is the marketing
+  # site (apps/site). Locally that is app.localhost:8080 and localhost:8080. Each one sends the other's paths across.
+  map $host $host_target { app.localhost app.openparty.localhost:$server_port; default openparty.localhost:$server_port; }
+  map $http_host $site_host { ~^app\.(?<rest>.+)$ $rest; default $http_host; }
+
+
+  # Locally, use openparty.localhost / app.openparty.localhost: browsers will not share a cookie across bare
+  # localhost and app.localhost (Domain=localhost is refused), and the language cookie must reach both.
+  server {
+    listen 8080;
+    server_name localhost app.localhost;
+    location / { return 302 $scheme://$host_target$request_uri; }
+  }
+  # The API on its own host (api.openparty.me / api.openparty.localhost): the Next.js app calls it straight from the
+  # browser with credentials. The backend itself allows only the app's origin (CORS + Origin check, PUBLIC_URL).
+  server {
+    listen 8080;
+    server_name ~^api\.;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+    location = /api/auth/get-session { limit_req zone=api burst=60 nodelay; proxy_pass $backend_up; include /etc/nginx/proxy.inc; }
+    location /api/auth/ { limit_req zone=auth burst=20 nodelay; proxy_pass $backend_up; include /etc/nginx/proxy.inc; }
+    location ~ ^/api/rooms/[0-9a-f-]+/media$ { client_max_body_size 9m; limit_req zone=api burst=20 nodelay; proxy_pass $backend_up; include /etc/nginx/proxy.inc; }
+    location /api/ {
+      limit_req zone=api burst=60 nodelay;
+      proxy_pass $backend_up;
+      include /etc/nginx/proxy.inc;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $conn_upgrade;
+      proxy_read_timeout 1h;
+    }
+    location / { return 404; }
+  }
+  # The app (Next.js, apps/web). It sets its own security headers (CSP with a per-request nonce) and talks to the
+  # API on api.<domain>; nothing here goes to the backend. The old React app is in apps/web_old (compose profile "old").
+  server {
+    listen 8080;
+    server_name ~^app\.;
+    # The legal pages belong to the marketing site.
+    location ~ ^/(gizlilik|kosullar|privacy|terms|how-it-works|features|features/(watch|drive|decide|talk|door)|pricing|download|developers|faq)$ { return 302 $scheme://$site_host$request_uri; }
+    set $web http://openparty-web:3000;
+    location /_next/static/ { proxy_pass $web; include /etc/nginx/proxy.inc; }
+    location / {
+      limit_req zone=api burst=60 nodelay;
+      proxy_pass $web;
+      include /etc/nginx/proxy.inc;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $conn_upgrade;
+    }
+  }
+
+  server {
+    listen 8080 default_server;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Frame-Options DENY always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: blob: https://*.giphy.com https://fonts.gstatic.com https://cdn.jsdelivr.net; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" always;
+    gzip on; gzip_comp_level 6; gzip_min_length 512; gzip_proxied any; gzip_vary on;
+    gzip_types text/css text/javascript application/javascript application/json application/xml image/svg+xml;
+    # Only the health check: the site's own server fetches prices and legal details inside the network.
+    location = /api/health { limit_req zone=api burst=20 nodelay; proxy_pass $backend_up; include /etc/nginx/proxy.inc; }
+    location /api/ { return 404; }
+    location ~ ^/(gizlilik|kosullar|privacy|terms|how-it-works|features|features/(watch|drive|decide|talk|door)|pricing|download|developers|faq)?$ { proxy_pass $site_up; include /etc/nginx/proxy.inc; }
+    location ~ ^/(_astro|avatars|voilabs-family|dokploy)/ { proxy_pass $site_up; include /etc/nginx/proxy.inc; }
+    location ~ ^/(favicon\.svg|anim\.js|robots\.txt|sitemap\.xml|install\.sh|dokploy)$ { proxy_pass $site_up; include /etc/nginx/proxy.inc; }
+    # Anything else is the app: /login, /app, /r/..., invites.
+    location / { return 302 $scheme://app.$http_host$request_uri; }
+  }
+}
+'''
+
+[[config.mounts]]
+filePath = "proxy.inc"
+content = '''
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+proxy_hide_header X-Powered-By;
+proxy_hide_header Server;
+'''
+
+[[config.mounts]]
+filePath = "edge.conf"
+content = '''
+# Replace with your edge proxy's range, e.g. Cloudflare's ranges. Docker networks are trusted by default.
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 10.0.0.0/8;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+'''

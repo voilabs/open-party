@@ -1,0 +1,157 @@
+# Made by scripts/site-files.ts from deploy/compose.yml. Change that file, not this one.
+services: 
+  tor: 
+    logging: 
+      driver: local
+      options: 
+        max-size: 5m
+        max-file: "2"
+    security_opt: 
+      - no-new-privileges:true
+    cap_drop: 
+      - ALL
+    restart: unless-stopped
+    image: "${OP_IMAGES:-ghcr.io/clqu/open-party}-tor:${OP_VERSION:-latest}"
+    volumes: 
+      - tor:/var/lib/tor
+    networks: 
+      - egress-tor
+      - tor-out
+    sysctls: 
+      net.ipv6.conf.all.disable_ipv6: 1
+  ipc: 
+    logging: 
+      driver: local
+      options: 
+        max-size: 5m
+        max-file: "2"
+    security_opt: 
+      - no-new-privileges:true
+    cap_drop: 
+      - ALL
+    restart: unless-stopped
+    image: alpine:3.22
+    command: 
+      - sleep
+      - infinity
+    ipc: shareable
+    network_mode: none
+    read_only: true
+  worker: 
+    logging: 
+      driver: local
+      options: 
+        max-size: 5m
+        max-file: "2"
+    security_opt: 
+      - no-new-privileges:true
+      - seccomp=../files/seccomp.json
+    cap_drop: 
+      - ALL
+    restart: unless-stopped
+    image: "${OP_IMAGES:-ghcr.io/clqu/open-party}-worker:${OP_VERSION:-latest}"
+    environment: 
+      WORKER_SECRET: "${WORKER_SECRET:?}"
+      WORKER_MAX_SESSIONS: "${WORKER_MAX_SESSIONS:-4}"
+      TOR_SOCKS_HOST: tor
+      TOR_SOCKS_PORT: 9050
+    read_only: true
+    tmpfs: 
+      - "/tmp:size=${WORKER_TMP:-2g},mode=1777"
+      - "/home/ow:size=64m,uid=1000,gid=1000"
+    volumes: 
+      - ow-run:/tmp/.X11-unix
+    cap_add: 
+      - SYS_CHROOT
+    shm_size: 1g
+    ipc: service:ipc
+    mem_limit: "${WORKER_MEMORY:-6g}"
+    cpus: "${WORKER_CPUS:-1}"
+    pids_limit: 2048
+    networks: 
+      - ctl
+      - egress-tor
+    sysctls: 
+      net.ipv6.conf.all.disable_ipv6: 1
+    depends_on: 
+      ipc: 
+        condition: service_started
+      tor: 
+        condition: service_started
+  streamer: 
+    logging: 
+      driver: local
+      options: 
+        max-size: 5m
+        max-file: "2"
+    security_opt: 
+      - no-new-privileges:true
+    cap_drop: 
+      - ALL
+    restart: unless-stopped
+    image: "${OP_IMAGES:-ghcr.io/clqu/open-party}-streamer:${OP_VERSION:-latest}"
+    environment: 
+      STREAMER_SECRET: "${WORKER_SECRET:?}"
+      TURN_URLS: "turn:${TURN_HOST:?}:3478?transport=udp,turn:${TURN_HOST:?}:3478?transport=tcp"
+      TURN_SECRET: "${TURN_SECRET:?}"
+      ENCODER: "${ENCODER:-auto}"
+    read_only: true
+    tmpfs: 
+      - /tmp
+    volumes: 
+      - ow-run:/tmp/.X11-unix
+    ipc: service:ipc
+    depends_on: 
+      ipc: 
+        condition: service_started
+    mem_limit: "${STREAMER_MEMORY:-3g}"
+    cpus: "${STREAMER_CPUS:-1}"
+    networks: 
+      - ctl
+      - media
+    sysctls: 
+      net.ipv6.conf.all.disable_ipv6: 1
+  gate: 
+    logging: 
+      driver: local
+      options: 
+        max-size: 5m
+        max-file: "2"
+    security_opt: 
+      - no-new-privileges:true
+    cap_drop: 
+      - ALL
+    restart: unless-stopped
+    image: nginx:1.27-alpine
+    ports: 
+      - "${NODE_BIND:?}:9400:9400"
+      - "${NODE_BIND:?}:9500:9500"
+    volumes: 
+      - ../files/gate.conf:/etc/nginx/nginx.conf:ro
+    tmpfs: 
+      - /var/cache/nginx
+      - /var/run
+    read_only: true
+    cap_add: 
+      - CHOWN
+      - SETUID
+      - SETGID
+    networks: 
+      - ctl
+      - gate
+networks: 
+  ctl: 
+    internal: true
+  egress-tor: 
+    internal: true
+  tor-out: 
+    {}
+  media: 
+    {}
+  gate: 
+    {}
+volumes: 
+  tor: 
+    {}
+  ow-run: 
+    {}
