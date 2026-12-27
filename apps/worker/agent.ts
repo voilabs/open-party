@@ -37,7 +37,7 @@ function freeDisplay() { for (let n = 10; n < 200; n++) if (![...sessions.values
 async function waitFor(path: string, ms = 10000) { const t = Date.now(); while (!existsSync(path)) { if (Date.now() - t > ms) throw new Error('timeout ' + path); await wait(50); } }
 
 // fresh: the control plane has no record of this room, so whatever runs here is an orphan and must not be handed out.
-async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30) {
+async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30, home = false) {
   if (!/^[0-9a-f-]{36}$/.test(room)) throw new Error('bad room id');
   if (sessions.has(room)) { if (!fresh) return sessions.get(room)!; await stop(room); }
   if (sessions.size >= MAX) throw new Error('worker full');
@@ -60,8 +60,8 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
     await waitFor(`${pa}/native`);
     spawn(['pactl', 'set-default-sink', 'room'], { env }).exited;
     // No local DNS in this container: the proxy must be given as an address.
-    const socksIp = /^\d+\.\d+\.\d+\.\d+$/.test(SOCKS_HOST) ? SOCKS_HOST : (await lookup(SOCKS_HOST, { family: 4 })).address;
-    const relay = await startRelay(socksIp, SOCKS_PORT);
+    const socksIp = /^\d+\.\d+\.\d+\.\d+$/.test(SOCKS_HOST) ? SOCKS_HOST : (await lookup(SOCKS_HOST, { family: 4 }).catch((e) => { if (home) return { address: SOCKS_HOST }; throw e; })).address;
+    const relay = await startRelay(socksIp, SOCKS_PORT, home);
     if (sessions.get(room) !== s) { relay.close(); throw new Error('session stopped during start'); }  // stopped meanwhile: leave no orphan
     s.relay = relay;
     // No part of the browser UI is a window-drag handle: Firefox never asks the window manager to move the window,
@@ -221,10 +221,11 @@ Bun.serve<TunnelData>({
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
     const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
     if (m && req.method === 'PUT') {
-      if (!(await torReachable())) return json({ error: 'tor unavailable' }, 503); // fail closed: no browser without Tor
-      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number };
+      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number; home?: boolean };
+      // Fail closed: no browser without Tor, unless the owner's own connection takes its place.
+      if (!body.home && !(await torReachable())) return json({ error: 'tor unavailable' }, 503);
       const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
-      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
+      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
     }
     if (m && req.method === 'DELETE') return json({ stopped: await stop(m[1]) });
     const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);

@@ -112,6 +112,8 @@ Oturum kaydı (session recording) bilinçli olarak yoktur ve eklenmeyecektir.
   - Uygulamanın anahtarı yalnızca `/api/desktop/*` yollarını açar: sohbet okuyamaz, odaya giremez, hesabı değiştiremez.
   - Uygulama yerel ve özel IP aralıklarını reddeder, adı kendi çözer ve denetlediği adrese bağlanır (DNS rebinding olmaz). Yalnızca 80, 443, 8080 ve 8443 portları.
   - **Bilinen sınır:** kişinin kendi genel IP adresi engellenmez. Modem yönetim sayfası bu adresten içeriye de açılıyorsa odadan erişilebilir.
+  - İnternetini veren biri varken açılan tarayıcı hiçbir sayfayı Tor'dan yüklemez: tünel bağlanana kadar bekler (en çok 60 saniye, tünel gelmezse Tor'a döner). Tor çalışmıyorsa oda yine de açılır.
+  - Sohbetteki link önizlemeleri bu modda da Tor'dan alınır; yoksa odadaki herkes, yalnızca bir link yazarak kişinin evinden istek yaptırabilirdi.
   - Tünel beklenmedik biçimde koparsa oda 20 saniye hiçbir yere bağlanamaz, geri gelmezse Tor'a döner. Bilerek kapatılınca hemen Tor'a döner.
   - Backend tünelden geçen baytları görür ama kaydetmez. HTTPS sitelerde içerik şifrelidir; gidilen alan adları tünel mesajlarında açıktır.
 - **Sesli ve kameralı sohbet** tarayıcılar arasında WebRTC ile, yalnızca TURN üzerinden gider. Sunucu `typ relay` dışındaki adayları iletmez ve `raddr` alanını siler,

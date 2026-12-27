@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/sessions.ts": {
-    "mtime": 1798257322.1240346,
-    "seen": 1798257553.0479012,
-    "ast_hash": "62f03be90e1613d133c78a8845507277",
+    "mtime": 1798339645.8757434,
+    "seen": 1798339716.3278763,
+    "ast_hash": "ee5cec705fb4e5d2f1409ba118fe0694",
     "semantic_hash": ""
   },
   "apps/server/src/settings.ts": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/workers.ts": {
-    "mtime": 1798224846.3354962,
-    "seen": 1798245566.0140886,
-    "ast_hash": "9232b44bde9dbddd70cf90252dbe6061",
+    "mtime": 1798339645.8737364,
+    "seen": 1798339716.3292496,
+    "ast_hash": "73a38c9c376dcb024a863f70898b9333",
     "semantic_hash": ""
   },
   "apps/server/tsconfig.json": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "apps/worker/agent.ts": {
-    "mtime": 1798254722.0725288,
-    "seen": 1798255904.5384798,
-    "ast_hash": "be512dfb2d856d7f42c01c7f587154f2",
+    "mtime": 1798339664.4905448,
+    "seen": 1798339716.3948169,
+    "ast_hash": "fc3209611e0a7f2c397ba2573aced535",
     "semantic_hash": ""
   },
   "apps/worker/policies.json": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {
-    "mtime": 1798295259.0868742,
-    "seen": 1798295364.1649735,
-    "ast_hash": "e2932bb7718c15539b9510919b87d20d",
+    "mtime": 1798339664.713242,
+    "seen": 1798339716.4026327,
+    "ast_hash": "7434e36cb9c831f1d60edc75b3f84c55",
     "semantic_hash": ""
   },
   "apps/server/src/avatars.ts": {
@@ -1854,9 +1854,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/desktop.ts": {
-    "mtime": 1798295805.092816,
-    "seen": 1798295918.5900898,
-    "ast_hash": "589f2890cc6b75ba7da2c9fc73a1fda0",
+    "mtime": 1798339881.3265893,
+    "seen": 1798339912.384721,
+    "ast_hash": "18908b68d64922f8ebe0d18588661a2a",
     "semantic_hash": ""
   },
   "apps/server/src/voice.ts": {
@@ -1890,9 +1890,9 @@
     "semantic_hash": ""
   },
   "apps/worker/relay.ts": {
-    "mtime": 1798254797.0138059,
-    "seen": 1798255904.5387244,
-    "ast_hash": "3abf46ebb5e17129d703f7349986941b",
+    "mtime": 1798339881.3255868,
+    "seen": 1798339912.4642973,
+    "ast_hash": "1648c648b15fe4ed89af838b40b6c76f",
     "semantic_hash": ""
   },
   "docs/FIKIRLER.md": {

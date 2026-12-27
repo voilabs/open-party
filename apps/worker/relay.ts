@@ -13,19 +13,24 @@ export type Relay = { clients: number; port: number; ns: string; srv: Server; so
   /** The owner's own connection, while it is lent to the room. Every connection then goes through it, none through Tor. */
   home: Tunnel | null;
   /** The lent connection dropped by itself: nothing leaves until this time, so the room's sites do not flip to Tor and back. */
-  heldUntil: number };
+  heldUntil: number;
+  /** A browser started for a room whose owner lends a connection: what it opens waits here for the tunnel, so nothing goes
+   *  through Tor first. Null once the tunnel is there, or when it did not come in time. */
+  waiting: Set<() => void> | null };
 const RELAY_MAX_CONN = 256;
-export function startRelay(upHost: string, upPort: number): Promise<Relay> {
-  const r = { ns: crypto.randomUUID(), port: 0, clients: 0, socks: new Set<Socket>(), home: null, heldUntil: 0 } as Relay;
+const WAIT_MS = 60_000;
+export function startRelay(upHost: string, upPort: number, expectHome = false): Promise<Relay> {
+  const r = { ns: crypto.randomUUID(), port: 0, clients: 0, socks: new Set<Socket>(), home: null, heldUntil: 0, waiting: expectHome ? new Set() : null } as Relay;
+  const late = expectHome ? setTimeout(() => letGo(r), WAIT_MS) : undefined;
   const track = (x: Socket) => { r.socks.add(x); x.on('close', () => r.socks.delete(x)); };
-  r.close = () => { r.home?.close(); r.home = null; try { r.srv.close(); } catch {} for (const x of r.socks) x.destroy(); r.socks.clear(); };
+  r.close = () => { clearTimeout(late); r.waiting = null; r.home?.close(); r.home = null; try { r.srv.close(); } catch {} for (const x of r.socks) x.destroy(); r.socks.clear(); };
   r.srv = createServer((c: Socket) => {
     if (r.clients >= RELAY_MAX_CONN) return void c.destroy();
     track(c); r.clients++; c.on('close', () => r.clients--);
     let buf = Buffer.alloc(0), stage = 0, user = '', pass = '';
     const bye = () => c.destroy();
     c.on('error', bye);
-    const deadline = setTimeout(bye, 10_000);  // the whole handshake (both sides) must finish in 10 s
+    let deadline = setTimeout(bye, 10_000);  // the whole handshake (both sides) must finish in 10 s
     c.on('close', () => clearTimeout(deadline));
     const onData = (d: Buffer) => {
       buf = Buffer.concat([buf, d]);
@@ -43,6 +48,10 @@ export function startRelay(upHost: string, upPort: number): Promise<Relay> {
     };
     c.on('data', onData);
     const up = () => {
+      if (r.waiting) {
+        clearTimeout(deadline); const go = () => { deadline = setTimeout(bye, 10_000); up(); };
+        r.waiting.add(go); c.on('close', () => r.waiting?.delete(go)); return;
+      }
       if (r.home) return viaHome(r.home);
       if (Date.now() < r.heldUntil) return bye();
       const u = connect(upPort, upHost); track(u); let ub = Buffer.alloc(0), us = 0;
@@ -97,7 +106,7 @@ const CHUNK = 16 * 1024;
 /** What a home connection is used for: web pages. No mail, no remote desktops, no file shares. */
 export const PORTS = new Set([80, 443, 8080, 8443]);
 type Stream = { c: Socket; credit: number; owed: number; up: boolean; wait: Buffer[]; opened: () => Buffer; refused: () => void };
-export type TunnelData = { relay: Relay; tunnel: Tunnel };
+export type TunnelData = { relay: Relay; tunnel: Tunnel; over?: boolean };
 
 export class Tunnel {
   private next = 1; private dead = false;
@@ -136,12 +145,15 @@ export class Tunnel {
   close() { this.dead = true; for (const s of this.streams.values()) s.c.destroy(); this.streams.clear(); }
 }
 
-/** How the backend says the owner took the connection back; any other end means it dropped. */
+/** How the backend says the owner took the connection back; any other end means it dropped. It says 'bye' and this
+ *  side closes: a close sent right after traffic loses its code (Bun's client; 1006 arrives instead). */
 export const TAKEN_BACK = 4000;
 const HOLD_MS = 20_000;
 export function attachTunnel(req: Request, srv: { upgrade(r: Request, o: { data: TunnelData }): boolean }, relay: Relay) {
   return srv.upgrade(req, { data: { relay, tunnel: null as unknown as Tunnel } }) ? undefined : new Response('websocket only', { status: 400 });
 }
+/** The wait is over: what the browser asked for meanwhile goes the way the room now has. */
+const letGo = (r: Relay) => { const w = r.waiting; r.waiting = null; for (const go of w ?? []) go(); };
 /** Connections made the other way are cut, so nothing keeps using the old route after a switch. */
 const cut = (r: Relay) => { for (const x of r.socks) x.destroy(); };
 export const tunnelSocket = {
@@ -149,11 +161,12 @@ export const tunnelSocket = {
   open(ws: ServerWebSocket<TunnelData>) {
     const r = ws.data.relay, old = r.home;
     ws.data.tunnel = new Tunnel((b) => ws.send(b) !== 0, () => ws.close(1011, 'overflow'));
-    r.home = ws.data.tunnel; r.heldUntil = 0; old?.close(); cut(r);
+    r.home = ws.data.tunnel; r.heldUntil = 0; old?.close();
+    if (r.waiting) letGo(r); else cut(r);
   },
-  message(ws: ServerWebSocket<TunnelData>, m: string | Buffer) { if (typeof m !== 'string') ws.data.tunnel.message(m); },
+  message(ws: ServerWebSocket<TunnelData>, m: string | Buffer) { if (typeof m !== 'string') ws.data.tunnel.message(m); else if (m === 'bye') { ws.data.over = true; ws.close(1000, 'bye'); } },
   close(ws: ServerWebSocket<TunnelData>, code: number) {
     const r = ws.data.relay; ws.data.tunnel.close(); if (r.home !== ws.data.tunnel) return;  // a newer one took over
-    r.home = null; r.heldUntil = code === TAKEN_BACK ? 0 : Date.now() + HOLD_MS; cut(r);
+    r.home = null; r.heldUntil = ws.data.over || code === TAKEN_BACK ? 0 : Date.now() + HOLD_MS; cut(r);
   },
 };

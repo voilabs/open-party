@@ -55,21 +55,22 @@ export async function health(id: string): Promise<Health | null> { const v = awa
 /** Live probe, bypassing the 5 s cache: confirm a suspicious observation before tearing anything down. */
 export async function freshHealth(id: string): Promise<Health | null> { const w = await getWorker(id); return w ? ((await poll(w)) ?? null) : null; }
 
-/** Least-loaded healthy worker with a free slot and a working Tor connection (fail-closed). */
+/** Least-loaded healthy worker with a free slot and a working Tor connection (fail-closed). A room that uses its owner's
+ *  own connection does without Tor. */
 /** A server with roles serves only owners who hold one of them; one without serves everyone. */
 export const mayUse = (w: { roles: string[] }, roleIds?: string[]) => !roleIds || !w.roles.length || w.roles.some((r) => roleIds.includes(r));
-export async function pickWorker(exclude?: string, region?: string | null, roleIds?: string[]): Promise<W | null> {
+export async function pickWorker(exclude?: string, region?: string | null, roleIds?: string[], needTor = true): Promise<W | null> {
   // A room with a region tries that region's workers first, then any other it may use.
   const list = (await listWorkers()).filter((w) => mayUse(w, roleIds));
-  if (region) { const w = await best(list.filter((x) => x.region === region), exclude); if (w) return w; }
-  return (await best(list, exclude)) ?? (exclude ? best(list) : null);  // the only worker left is the one that failed: try it again
+  if (region) { const w = await best(list.filter((x) => x.region === region), exclude, needTor); if (w) return w; }
+  return (await best(list, exclude, needTor)) ?? (exclude ? best(list, undefined, needTor) : null);  // the only worker left is the one that failed: try it again
 }
-async function best(list: W[], exclude?: string) {
+async function best(list: W[], exclude?: string, needTor = true) {
   const all = list.filter((w) => w.enabled && w.id !== exclude);
   let best: { w: W; score: number } | null = null;
   for (const w of all) {
     const h = await health(w.id);
-    if (!h || !h.ok || !h.tor || h.live >= h.max) continue;
+    if (!h || !h.ok || (needTor && !h.tor) || h.live >= h.max) continue;
     const score = h.live / h.max + h.load / Math.max(1, h.cpus) + (1 - h.memFree / h.memTotal);
     if (!best || score < best.score) best = { w, score };
   }
@@ -79,7 +80,7 @@ async function best(list: W[], exclude?: string) {
 export const workerApi = {
   og: (w: W, url: string) => call(`${w.browserUrl}/og?url=${encodeURIComponent(url)}`, {}, 25000) as Promise<{ title?: string; description?: string; site?: string; image?: string; error?: string }>,
   newCircuit: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}/circuit`, { method: 'POST' }, 5000),
-  startBrowser: (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}) }) }, 30000) as Promise<{ display: number; gen?: string }>,
+  startBrowser: (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}) }) }, 30000) as Promise<{ display: number; gen?: string }>,
   resumeFile: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/resume`, {}, 5000) as Promise<{ data?: string }>).then((r) => r?.data ?? null).catch(() => null),
   stopBrowser: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
   startStream: (w: W, room: string, cfg: object) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'PUT', body: JSON.stringify(cfg) }),

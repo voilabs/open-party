@@ -103,11 +103,12 @@ export async function ensureSession(roomId: string, userId: string, exclude?: st
     const owner = room.ownerId; try {
     const phase = (p: 'worker' | 'browser' | 'stream') => publish(roomId, { t: 'session', state: 'starting', phase: p, since: Date.now() }).catch(() => {});
     await phase('worker');
-    const w = await pickWorker(exclude === '__retry__' ? undefined : exclude, lim.s.regionChoice ? room.region : null, lim.roleIds);  // a region only while the owner may still choose one
+    const home = !!(await (await import('./desktop')).homeOf(roomId));  // the owner lends a connection: Tor has no part in this room
+    const w = await pickWorker(exclude === '__retry__' ? undefined : exclude, lim.s.regionChoice ? room.region : null, lim.roleIds, !home);  // a region only while the owner may still choose one
     if (!w) {
       // Tell "Tor is down" apart from "every worker is full": the first needs patience, the second the operator.
       const hs = await Promise.all((await listWorkers()).filter((x) => x.enabled).map((x) => health(x.id)));
-      if (hs.some((h) => h?.ok) && !hs.some((h) => h?.ok && h.tor)) throw new SessionError('tor', 'server.the_shared_browser_isnt_online');
+      if (!home && hs.some((h) => h?.ok) && !hs.some((h) => h?.ok && h.tor)) throw new SessionError('tor', 'server.the_shared_browser_isnt_online');
       throw new SessionError('capacity', 'server.no_free_browser_right_now');
     }
     // The owner's browser time and open browsers, checked and claimed in one transaction (see reserveBrowser).
@@ -117,7 +118,7 @@ export async function ensureSession(roomId: string, userId: string, exclude?: st
     await phase('browser');
     // The browser opens at the room's viewport size, so the first frames are not a smaller window on a black screen.
     const view = streamCfg(room, 0, st, lim);
-    const { display, gen: bgen } = await workerApi.startBrowser(w, roomId, await redis.getdel(`ow:resume:${roomId}`), { w: view.viewW, h: view.viewH }, view.fps);
+    const { display, gen: bgen } = await workerApi.startBrowser(w, roomId, await redis.getdel(`ow:resume:${roomId}`), { w: view.viewW, h: view.viewH }, view.fps, home);
     await phase('stream');
     try {
       await workerApi.startStream(w, roomId, streamCfg(room, display, st, lim)).catch((e) => { throw new SessionError('stream', msg('server.stream_failed', (e as Error).message)); });

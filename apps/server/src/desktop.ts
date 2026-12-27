@@ -169,7 +169,9 @@ export const tunnelHandlers = {
   async close(ws: WS) {
     const T = ws.data.tunnel; clearInterval(T.timer);
     // Taken back on purpose: the room returns to Tor at once. Dropped: the worker holds everything for a moment first.
-    const up = T.worker; T.worker = undefined; up?.close(T.over ? 4000 : 4002, 'closed');
+    const up = T.worker; T.worker = undefined;
+    if (T.over && up?.readyState === WebSocket.OPEN) { up.send('bye'); setTimeout(() => up.close(4000, 'closed'), 1000); }  // the worker closes; a close right behind the word would swallow it
+    else up?.close(T.over ? 4000 : 4002, 'closed');
     if (T.said && (await redis.eval(RELEASE, 1, HOME(T.room), T.said)) === 1) await publish(T.room, { t: 'home', home: null });
   },
 };
