@@ -58,8 +58,10 @@ function composeFor(source, parts, ownDb) {
   if (s.gate) { s.gate.volumes = [file('gate.conf', '/etc/nginx/nginx.conf')]; s.gate.ports = s.gate.ports.map((p) => p.replace('${NODE_BIND:-127.0.0.1}', '${NODE_BIND:?}')); }
   if (s.turn) {
     s.turn.volumes = [file('turnserver.conf', '/etc/coturn/turnserver.conf')];
+    // Nothing fetches a new secret here (that is our own service's work), so it is a plain setting.
+    delete s.turn.entrypoint; delete s.turn.environment; delete s.turn.tmpfs;
     // The image runs $(...) in its arguments itself.
-    s.turn.command = s.turn.command.map((x) => x.startsWith('--external-ip') ? '--external-ip=${TURN_PUBLIC_IP:-$$(detect-external-ip)}' : x.replace('${TURN_SECRET:-}', '${TURN_SECRET:?}'));
+    s.turn.command = [...s.turn.command.map((x) => x.startsWith('--external-ip') ? '--external-ip=${TURN_PUBLIC_IP:-$$(detect-external-ip)}' : x), '--static-auth-secret=${TURN_SECRET:?}'];
   }
   if (s.nginx) {
     const { nginx, ...rest } = s;

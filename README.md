@@ -150,6 +150,8 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
    on that machine with one name for `http://localhost:9400` and one for `http://localhost:9500`, and add the server in the admin panel with those `https://` names.
 3. Back on the API machine, run `openparty add-node NAME ADDRESS`. Repeat for as many streaming servers as you like.
 4. For TURN, use `openparty code turn` and `--mode turn`. That code leaves out the streaming secret.
+   From then on you change the TURN secret on the admin panel's TURN page: the machine fetches it over https within seconds,
+   and running streams go on. A TURN machine from before this needs `openparty update` and `openparty connect CODE` once.
 
 The interface can live on another host with `--mode web`, but it has to stay under the same domain as the API
 (`app.example.com` and `api.example.com`), because they share the session cookie.
@@ -166,6 +168,7 @@ The installer leaves a command in the install folder, `/opt/openparty/openparty`
 | `start`, `stop`, `restart` | Run `restart` after changing `.env` |
 | `update` | Makes a backup, then gets the newest version |
 | `remote on`, `remote off` | Allows updates from the admin panel (**Updates**, Super Admins only), or not. On by default on Linux with systemd |
+| `connect CODE` | On a TURN machine: takes new secrets from the admin panel by itself |
 | `backup` | Saves the database, uploads and settings in one file. Your own database (`--db`) is not included |
 | `uninstall` | Removes it and keeps your data. With `--data`, deletes the data too |
 

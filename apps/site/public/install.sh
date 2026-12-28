@@ -63,6 +63,7 @@ Komutlar:
   code [turn]                başka makineye kurulum kodu (turn: yalnızca TURN için)
   add-node AD ADRES          yayın sunucusu ekle
   remote on|off              yönetim panelinden güncellemeyi aç, kapat
+  connect KOD                TURN makinesi: yeni şifreyi panelden kendisi alsın
   uninstall [--data]         kaldır; --data verileri de siler
 E
   else cat <<'E'
@@ -102,6 +103,7 @@ Commands:
   code [turn]                a code for another machine (turn: for a TURN server only)
   add-node NAME ADDRESS      add a streaming server
   remote on|off              allow updates from the admin panel, or not
+  connect CODE               TURN machine: take new secrets from the panel by itself
   uninstall [--data]         remove it; --data deletes the data too
 E
   fi
@@ -234,6 +236,7 @@ read_code() {
   _raw=$(printf '%s' "$JOIN" | base64 -d 2>/dev/null) || _raw=''
   case "$_raw" in op1\|*) ;; *) die "$(t 'That code is not valid. Copy it again from `openparty code`.' 'Kod geçerli değil. `openparty code` çıktısından tekrar kopyala.')";; esac
   J_WORKER=$(printf '%s' "$_raw" | cut -d'|' -f2); J_TURN=$(printf '%s' "$_raw" | cut -d'|' -f3); J_URLS=$(printf '%s' "$_raw" | cut -d'|' -f4); J_DOMAIN=$(printf '%s' "$_raw" | cut -d'|' -f5)
+  J_KEY=$(printf '%s' "$_raw" | cut -d'|' -f6 | tr -cd 'a-f0-9'); J_API=$(printf '%s' "$_raw" | cut -d'|' -f7); case "$J_API" in https://*) is_host "${J_API#https://}" || J_API='';; *) J_API='';; esac   # secrets only travel encrypted
   if has node && [ -z "$J_WORKER" ]; then die "$(t 'That code is for a TURN server only. For a streaming server run `openparty code`.' 'Bu kod yalnızca TURN sunucusu için. Yayın sunucusu için `openparty code` çalıştır.')"; fi
 }
 
@@ -244,7 +247,7 @@ install() {
   if [ -f "$DIR/.env" ]; then die "$(t "Already installed in $DIR. Use $DIR/openparty update, or choose another place with --dir." "$DIR içinde zaten kurulu. $DIR/openparty update kullan ya da --dir ile başka yer seç.")"; fi
   mkdir -p "$DIR" 2>/dev/null && [ -w "$DIR" ] || die "$(t "Cannot write to $DIR. Run this with sudo, or choose a folder with --dir." "$DIR klasörüne yazılamıyor. sudo ile çalıştır ya da --dir ile klasör seç.")"
   pick; parts
-  J_WORKER='' J_TURN='' J_URLS='' J_DOMAIN='' OUTSIDE=''
+  J_WORKER='' J_TURN='' J_URLS='' J_DOMAIN='' J_KEY='' J_API='' OUTSIDE=''
   if ! has api && { has node || has turn; }; then
     ask JOIN "$(t 'Code from the main server (run `openparty code` there):' 'Ana sunucudaki kod (orada `openparty code` çalıştır):')" ''
     [ -n "$JOIN" ] || die "$(t 'The code is needed: install the API first, then run `openparty code` there.' 'Kod gerekli: önce API'"'"'yi kur, sonra orada `openparty code` çalıştır.')"
@@ -326,7 +329,7 @@ install() {
     if has node || has turn; then put TURN_SECRET "$J_TURN"; fi
   fi
   if has api && [ "$MODE" != local ]; then put TURN_URLS "turn:$TURN_HOST:3478?transport=udp,turn:$TURN_HOST:3478?transport=tcp"; fi
-  if has turn; then put TURN_PUBLIC_IP "$PUBLIC_IP"; fi
+  if has turn; then put TURN_PUBLIC_IP "$PUBLIC_IP"; has api || turn_from; fi
   if has node; then
     _rooms=$(min 4 $((_mem / 3))); [ "$_rooms" -ge 1 ] || _rooms=1
     put WORKER_MAX_SESSIONS "$_rooms"; put WORKER_MEMORY "$(min 10 $((_rooms * 5 / 2 + 1)))g"
@@ -369,14 +372,14 @@ node_name() { hostname 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' | cut -c1
 # ---------- updates from the admin panel ----------
 # No container gets to use Docker. The API and the streamer can only leave an empty file in ops/ask, and this machine's own
 # service then runs the same `openparty update` you would. The file says nothing: whoever breaks into the panel can ask for the
-# newest version, and for nothing else. What the service tells them back is in ops/state, which they can only read.
+# newest version, and for nothing else (and change the TURN secret, see below). What the service tells them back is in ops/state, which they can only read.
 unit() { _u=$(get OP_PROJECT); echo "${_u:-openparty}-updates"; }
 can_remote() { [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
-ops_dirs() { mkdir -p "$DIR/ops/ask" "$DIR/ops/state"; chmod 755 "$DIR/ops" "$DIR/ops/state"; chown 1000:1000 "$DIR/ops/ask" 2>/dev/null || true; }   # 1000: who the containers run as
+ops_dirs() { mkdir -p "$DIR/ops/ask" "$DIR/ops/state" "$DIR/ops/turn"; chmod 755 "$DIR/ops" "$DIR/ops/state" "$DIR/ops/turn"; [ -s "$DIR/ops/id" ] || random | cut -c1-16 > "$DIR/ops/id"; chown 1000:1000 "$DIR/ops/ask" 2>/dev/null || true; }   # 1000: who the containers run as
 remote_on() {
   ops_dirs; cat > "/etc/systemd/system/$(unit).service" <<E
 [Unit]
-Description=Open Party: updates asked for in the admin panel
+Description=Open Party: updates and TURN secrets from the admin panel
 After=docker.service network-online.target
 Wants=network-online.target
 
@@ -411,10 +414,10 @@ tell() {
   mv -f "$DIR/ops/state/new" "$DIR/ops/state/state.json"
 }
 agent() {
-  ops_dirs; [ -s "$DIR/ops/id" ] || random | cut -c1-16 > "$DIR/ops/id"
+  ops_dirs
   ID=$(cat "$DIR/ops/id"); PHASE=${OP_PHASE:-idle} ERR='' _n=0 _ask=$DIR/ops/ask/update
   while :; do
-    [ $((_n % 6)) != 0 ] || running; _n=$((_n + 1)); tell
+    [ $((_n % 6)) != 0 ] || running; [ $((_n % 3)) != 0 ] || sync_turn || true; _n=$((_n + 1)); tell
     if [ -e "$_ask" ] || [ -L "$_ask" ]; then
       PHASE=working ERR=''; echo backup > "$DIR/ops/step"; rm -f "$DIR/ops/result"; tell; rm -rf "$_ask"
       ( if OP_AGENT=1 sh "$DIR/openparty" update --yes > "$DIR/ops/update.log" 2>&1; then _r=ok; else _r=no; fi; echo $_r > "$DIR/ops/result.new"; mv "$DIR/ops/result.new" "$DIR/ops/result" ) &
@@ -425,6 +428,48 @@ agent() {
       PHASE=failed; ERR=$(grep -v '^[[:space:]]*$' "$DIR/ops/update.log" | tail -n 1 | sed 's/^✗ //' | tr '\n\t' '  ' | tr -d '\000-\037"\\' | cut -c1-300) || ERR=''; _n=0
     else sleep 5; fi
   done
+}
+
+# ---------- the TURN secret from the admin panel ----------
+# The machine with TURN asks the API which secrets to take, so nobody has to sign in here to change it and no port is opened for
+# it. ops/turn.key is what it proves itself with (from the server code), ops/turn.from where the API is.
+turn_name() { case ",$(get COMPOSE_PROFILES)," in *,turn,*) echo turn;; *,localturn,*) echo coturn;; esac; }
+turn_admin() { _r=openparty.me; [ "$_t" = turn ] || _r=openparty.local; dc exec -T "$_t" turnadmin "$@" -r "$_r" -b /run/turn/db 2>/dev/null; }
+turn_has() { turn_admin -S | sed -n 's/\[openparty\.[a-z]*\][[:space:]]*$//p'; }
+# The code as the API makes it, so with what the panel says; older versions of the API can't.
+api_code() { dc exec -T -e "KIND=$1" backend bun -e 'const { serverCode } = await import("/srv/src/turn.ts"); console.log("code " + await serverCode(process.env.KIND)); process.exit(0)' 2>/dev/null | sed -n 's/^code //p'; }
+ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines
+  _have=$(for _s in $1; do printf '%s' "$_s" | sha256sum | cut -c1-12; done | tr '\n' ',')
+  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have"
+  _url=$(cat "$DIR/ops/turn.from" 2>/dev/null || true)
+  if has api; then _url=http://127.0.0.1:$(get HTTP_PORT); set -- "$@" "host: $(get API_URL | sed 's#^https*://##')"; fi
+  # curl takes the headers from stdin, so the key is not in the list of processes.
+  if command -v curl >/dev/null 2>&1; then { printf 'url = "%s/api/turn/sync"\nrequest = POST\n' "$_url"; for _h in "$@"; do printf 'header = "%s"\n' "$_h"; done; } | curl -fsS -m 10 -K - 2>/dev/null
+  else for _h in "$@"; do set -- "$@" "--header=$_h"; shift; done; wget -qO- -T 10 --post-data='' "$@" "$_url/api/turn/sync" 2>/dev/null; fi
+}
+sync_turn() {
+  _t=$(turn_name); [ -n "$_t" ] || return 0
+  if [ ! -s "$DIR/ops/turn.key" ]; then
+    has api || return 0   # a machine from before this: `openparty connect CODE`
+    _c=$(api_code turn | base64 -d 2>/dev/null | cut -d'|' -f6); [ -n "$_c" ] || return 0
+    ( umask 077; printf '%s\n' "$_c" > "$DIR/ops/turn.key" )
+  fi
+  _now=$(turn_has) || _now=''
+  _want=$(ask_api "$_now" | sed -n 's/^secret //p' | grep -E '^[A-Za-z0-9_+/=.~-]{16,200}$') || _want=''
+  [ -n "$_want" ] || return 0   # no answer: what is here stays
+  if [ "$_want" != "$(cat "$DIR/ops/turn/secrets" 2>/dev/null)" ]; then
+    ( umask 077; printf '%s\n' "$_want" > "$DIR/ops/turn.new" ); chown 65534:65534 "$DIR/ops/turn.new" 2>/dev/null || chmod 644 "$DIR/ops/turn.new"   # coturn runs as nobody
+    mv -f "$DIR/ops/turn.new" "$DIR/ops/turn/secrets"; fi
+  [ -n "$_now" ] || return 0   # not running: it reads the file when it starts
+  _new=''
+  for _s in $_want; do printf '%s\n' "$_now" | grep -qxF -- "$_s" || { turn_admin "--set-secret=$_s" >/dev/null && _new=1; }; done
+  for _s in $_now; do printf '%s\n' "$_want" | grep -qxF -- "$_s" || turn_admin "--delete-secret=$_s" >/dev/null; done
+  [ -z "$_new" ] || ask_api "$(turn_has)" >/dev/null   # it is in: the API may use it from now on
+}
+
+turn_from() {  # keeps what the code says about where new secrets come from
+  [ -n "$J_KEY" ] && [ -n "$J_API" ] || return 0
+  ops_dirs; ( umask 077; printf '%s\n' "$J_KEY" > "$DIR/ops/turn.key"; printf '%s\n' "$J_API" > "$DIR/ops/turn.from" )
 }
 
 # ---------- after installing ----------
@@ -484,11 +529,20 @@ case "$CMD" in
       off) put OP_REMOTE 0; remote_off; ok "$(t 'The admin panel can no longer update this machine.' 'Yönetim paneli artık bu makineyi güncelleyemez.')";;
       *) die 'openparty remote on|off';; esac;;
   agent) here; agent;;
+  connect) here; has turn && ! has api || die "$(t 'Run this on the machine that has TURN and not the API.' "Bunu TURN'ün olduğu, API'nin olmadığı makinede çalıştır.")"
+    JOIN=${1:-}; [ -n "$JOIN" ] || die 'openparty connect CODE'; read_code
+    [ -n "$J_KEY" ] && [ -n "$J_API" ] || die "$(t 'This code is from an older version, or the API has no https address. Update the API first and make a new code.' "Bu kod eski bir sürümden ya da API'nin https adresi yok. Önce API'yi güncelle, sonra yeni kod al.")"
+    turn_from; put TURN_SECRET "$J_TURN"; rm -f "$DIR/ops/turn/secrets"; dc up -d --force-recreate turn; sleep 3; sync_turn || true
+    [ -s "$DIR/ops/turn/secrets" ] || die "$(t "$J_API did not answer. Can this machine reach it?" "$J_API cevap vermedi. Bu makine ona ulaşabiliyor mu?")"
+    if can_remote; then put OP_REMOTE 1; remote_on; ok "$(t 'Connected. From now on this machine takes a new secret from the admin panel by itself.' 'Bağlandı. Bu makine artık yeni şifreyi yönetim panelinden kendisi alır.')"
+    else warn "$(t 'The secret matches now, but new ones are fetched by a service that needs root and systemd (sudo, on Linux).' "Şifre artık eşleşiyor, ama yenilerini alan servis root ve systemd ister (Linux'ta sudo).")"; fi;;
   backup) here; backup;;
   code) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
     _s=$(get WORKER_SECRET); [ "${1:-}" != turn ] || _s=''   # a TURN server has no use for the streaming secret
+    _k=node; [ "${1:-}" != turn ] || _k=turn; _c=$(api_code "$_k") || _c=''
+    if [ -n "$_c" ]; then say "$_c"; else   # the API is not running: what .env says
     printf 'op1|%s|%s|%s|%s' "$_s" "$(get TURN_SECRET)" "$(get TURN_URLS)" "$(get COOKIE_DOMAIN)" | base64 | tr -d '\n'; say
-    say "$(t 'If you set TURN in the admin panel, take the code from there (Servers): this one has the values of .env.' 'TURN'"'"'ü yönetim panelinden ayarladıysan kodu oradan al (Sunucular): buradaki .env değerlerini taşır.')" >&2
+    say "$(t 'If you set TURN in the admin panel, take the code from there (Servers): this one has the values of .env.' 'TURN'"'"'ü yönetim panelinden ayarladıysan kodu oradan al (Sunucular): buradaki .env değerlerini taşır.')" >&2; fi
     warn "$(t 'This code holds secrets. Paste it only on your own machines.' 'Bu kodun içinde gizli anahtarlar var. Yalnızca kendi makinelerine yapıştır.')";;
   add-node) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
     [ $# = 2 ] || die 'openparty add-node NAME ADDRESS'

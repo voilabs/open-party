@@ -12,13 +12,13 @@ import { api, cn } from '@/lib/utils';
 type Kind = 'node' | 'turn';
 const KINDS: [Kind, string, string, any][] = [['node', tt('admin.workers.code_node'), tt('admin.workers.code_node_desc'), HardDriveIcon], ['turn', tt('admin.workers.code_turn'), tt('admin.workers.code_turn_desc'), Route01Icon]];
 
-function Copyable({ label, text, only }: { label: string; text: string; only: string }) {
+export function Copyable({ label, text, only }: { label: string; text: string; only?: string }) {
   const [ok, setOk] = useState(false);
   const copy = (what: string) => navigator.clipboard.writeText(what).then(() => { setOk(true); setTimeout(() => setOk(false), 1800); }, () => toast.error(tt('common.couldnt_copy')));
   return <div><div className="mb-1.5 flex items-center justify-between gap-3"><p className="text-[12.5px] font-[500] text-[var(--muted)]">{label}</p>
     <button type="button" onClick={() => copy(text)} className="inline-flex h-7 items-center gap-1.5 rounded-[9px] px-2 text-[12.5px] font-[500] transition-colors hover:bg-[var(--hover)]"><AnimatePresence mode="wait" initial={false}><motion.span key={String(ok)} initial={{ scale: .6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: .6, opacity: 0 }} transition={{ duration: .12 }} className="inline-flex"><Icon icon={ok ? Tick02Icon : Copy01Icon} size={14} className={ok ? 'text-emerald-400' : undefined} /></motion.span></AnimatePresence>{ok ? tt('common.copied') : tt('common.copy')}</button></div>
     <code className="block rounded-[12px] bg-[var(--field)] p-3 text-[12px] leading-relaxed"><span className="line-clamp-3 select-all [overflow-wrap:anywhere]">{text}</span></code>
-    <button type="button" onClick={() => copy(only)} className="mt-1.5 text-[12.5px] font-[500] text-[var(--muted)] underline-offset-4 transition-colors hover:text-[var(--fg)] hover:underline">{tt('admin.workers.code_only')}</button></div>;
+    {only && <button type="button" onClick={() => copy(only)} className="mt-1.5 text-[12.5px] font-[500] text-[var(--muted)] underline-offset-4 transition-colors hover:text-[var(--fg)] hover:underline">{tt('admin.workers.code_only')}</button>}</div>;
 }
 
 export function ServerCode({ open, onOpenChange, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; onAdd: () => void }) {

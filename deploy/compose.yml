@@ -187,23 +187,29 @@ services:
     image: coturn/coturn:4.6
     network_mode: host
     restart: unless-stopped
-    volumes: ["./infra/turn/turnserver.conf:/etc/coturn/turnserver.conf:ro"]
+    volumes: ["./infra/turn/turnserver.conf:/etc/coturn/turnserver.conf:ro", "./infra/turn/start.sh:/start.sh:ro", "./ops/turn:/ops/turn:ro"]
+    tmpfs: ["/run/turn:mode=1777"]
+    environment: { TURN_SECRET: "${TURN_SECRET:-}", TURN_REALM: openparty.me }
+    entrypoint: ["/bin/sh", "/start.sh"]   # puts the secrets where they can change without a restart
     # Both ends of a stream meet at this machine's own address. Behind NAT (Oracle, AWS) that is a private one,
     # which turnserver.conf refuses, so it is allowed by name. The image runs $(...) in its arguments itself.
-    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${TURN_SECRET:-}", "--external-ip=${TURN_PUBLIC_IP:-}", "--allowed-peer-ip=$$(hostname -I | cut -d' ' -f1)"]
+    command: ["-c", "/etc/coturn/turnserver.conf", "--external-ip=${TURN_PUBLIC_IP:-}", "--allowed-peer-ip=$$(hostname -I | cut -d' ' -f1)"]
 
   # Trying it on one computer only: no encryption, reachable from this computer alone.
   coturn:
     profiles: [localturn]
     image: coturn/coturn:4.6
     restart: unless-stopped
+    volumes: ["./infra/turn/start.sh:/start.sh:ro", "./ops/turn:/ops/turn:ro"]
+    tmpfs: ["/run/turn:mode=1777"]
+    environment: { TURN_SECRET: "${TURN_SECRET:-}", TURN_REALM: openparty.local }
+    entrypoint: ["/bin/sh", "/start.sh"]
     command:
       - -n
       - --listening-port=3478
       - --min-port=49160
       - --max-port=65535
       - --use-auth-secret
-      - --static-auth-secret=${TURN_SECRET:-}
       - --realm=openparty.local
       - --no-tls
       - --no-dtls
