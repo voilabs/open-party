@@ -64,11 +64,16 @@ Tor, and websites see your home IP address. It is off until you turn it on.
 | Linux | Compiles and passes its tests; not yet tried on a real desktop |
 | macOS | Not tried yet |
 
-The tray icon, starting with the computer and the camera are Windows only for now.
+The setup window, the tray icon, starting with the computer and the camera are Windows only for now.
 
 [GitHub Actions](.github/workflows/desktop.yml) builds it for all three systems whenever it changes and puts
 the files in the release of the version in `apps/desktop/Cargo.toml`. Raise that version to offer an update.
 They are not signed yet, so Windows and macOS ask before the first start.
+
+On **Windows** the download is its own setup: open it, press Install, and the app is in the Start menu and in the list of installed
+apps, where it can also be removed. It installs for your account only, so no administrator is needed; “Use it without installing”
+runs it from where it lies. `--setup --quiet` and `--uninstall --quiet` do the same without a window. On **Linux** run `install.sh`
+from the archive (`install.sh remove` undoes it); on **macOS** drag the app into Applications.
 
 The app **never updates by itself**. It asks GitHub for the newest version number and shows a button; it downloads only when you
 press it, checks the file against the published SHA-256, and replaces itself only when you confirm.

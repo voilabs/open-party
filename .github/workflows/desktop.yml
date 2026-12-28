@@ -103,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(ls | sed -n 's/^open-party-\(.*\)-windows-x64\.exe$/\1/p'); [ -n "$version" ]
+          version=$(ls | sed -n 's/^open-party-setup-\(.*\)-windows-x64\.exe$/\1/p'); [ -n "$version" ]
           sha256sum open-party-* > SHA256SUMS.txt
           notes="Built from $GITHUB_SHA. The programs are not signed yet, so Windows and macOS ask before the first start."
           if gh release view "v$version" >/dev/null 2>&1; then

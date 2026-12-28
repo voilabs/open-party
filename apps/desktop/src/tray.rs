@@ -3,7 +3,7 @@
 use std::{cell::Cell, path::PathBuf};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState, menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem}};
-use windows_sys::Win32::{Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND}, System::{Registry::*, Threading::{CreateMutexW, OpenMutexW}}, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND}, System::{Registry::*, Threading::{CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, OpenMutexW, SetEvent, WaitForSingleObject}}, UI::WindowsAndMessaging::*};
 use tokio::sync::mpsc::UnboundedSender;
 
 pub const TITLE: &str = "Open Party";
@@ -23,6 +23,20 @@ pub fn only_copy(after: bool) -> bool {
 }
 /// Whether a copy holds the name, without taking it.
 fn runs() -> bool { unsafe { let h = OpenMutexW(0x0010_0000, 0, wide(&format!("OpenParty.Desktop{}", crate::net::profile())).as_ptr()); if h.is_null() { false } else { CloseHandle(h); true } } }
+fn quit_name() -> Vec<u16> { wide(&format!("OpenParty.Desktop.Quit{}", crate::net::profile())) }
+/// Setup asks the running copy to end, the way "Quit" in the tray's menu does.
+fn hear_quit(asks: UnboundedSender<Ask>) {
+    std::thread::spawn(move || unsafe { let e = CreateEventW(std::ptr::null(), 0, 0, quit_name().as_ptr()); if e.is_null() { return } while WaitForSingleObject(e, INFINITE) == 0 { if asks.send(Ask::Quit).is_err() { break } } CloseHandle(e); });
+}
+/// Ends the running copy. False when it is still there after `most`: a version from before this could be asked.
+pub fn end_other(most: std::time::Duration) -> bool {
+    let from = std::time::Instant::now();
+    while runs() {
+        unsafe { let e = OpenEventW(EVENT_MODIFY_STATE, 0, quit_name().as_ptr()); if e.is_null() { return false } SetEvent(e); CloseHandle(e); }
+        if from.elapsed() > most { return false } std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    true
+}
 fn bring_up(w: HWND) { unsafe { ShowWindow(w, if IsIconic(w) != 0 { SW_RESTORE } else { SW_SHOW }); SetForegroundWindow(w); } }
 
 /// The app's window, reachable while it is hidden.
@@ -66,6 +80,7 @@ impl Tray {
         let (o, s, q) = (MenuItem::with_id("open", open, true, None), MenuItem::with_id("stop", stop, false, None), MenuItem::with_id("quit", quit, true, None));
         let menu = Menu::with_items(&[&o, &s, &PredefinedMenuItem::separator(), &q]).ok()?;
         let icon = TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_icon(picture(false)).with_tooltip(idle).build().ok()?;
+        hear_quit(asks.clone());
         let a = asks.clone();
         MenuEvent::set_event_handler(Some(move |e: MenuEvent| { let _ = a.send(match e.id.as_ref() { "open" => Ask::Show, "stop" => Ask::Stop, _ => Ask::Quit }); }));
         TrayIconEvent::set_event_handler(Some(move |e| if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { let _ = asks.send(Ask::Show); }));
@@ -90,12 +105,12 @@ pub fn starts_with_computer() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(NAME).as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) == 0 }
 }
 pub fn start_with_computer(on: bool) -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    unsafe {
-        if !on { return RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(NAME).as_ptr()) == 0 }
-        let v = wide(&format!("\"{}\" --hidden", exe.display()));
-        RegSetKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(NAME).as_ptr(), REG_SZ, v.as_ptr().cast(), (v.len() * 2) as u32) == 0
-    }
+    if !on { return unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(NAME).as_ptr()) == 0 } }
+    std::env::current_exe().is_ok_and(|exe| start_with_computer_as(&exe))
+}
+pub fn start_with_computer_as(exe: &std::path::Path) -> bool {
+    let v = wide(&format!("\"{}\" --hidden", exe.display()));
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), wide(NAME).as_ptr(), REG_SZ, v.as_ptr().cast(), (v.len() * 2) as u32) == 0 }
 }
 
 /// The room to go on lending to after a restart. Only its id is kept, one file per server.

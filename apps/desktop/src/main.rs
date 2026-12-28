@@ -18,6 +18,8 @@ mod prefs;
 mod probe;
 mod room;
 mod rtc;
+#[cfg(windows)]
+mod setup;
 mod shell;
 mod tell;
 mod time;
@@ -36,6 +38,8 @@ fn main() {
     if a.get(1).map(String::as_str) == Some("--lend") { return headless(a.get(2).cloned().unwrap_or_default()) }
     #[cfg(debug_assertions)]
     if a.get(1).map(String::as_str) == Some("--probe") { return probe::run(a.get(2).and_then(|x| x.parse().ok()).unwrap_or(20), a.get(3).is_some()) }
+    #[cfg(windows)]
+    if setup::took_over(&a) { return }
     // One copy per person: a second start shows the first one's window.
     #[cfg(windows)]
     if !tray::only_copy(a.get(1).map(String::as_str) == Some(update::AFTER)) { return }

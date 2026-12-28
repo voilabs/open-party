@@ -61,9 +61,9 @@ const tr = {
     get: '{0} için indir', open: 'Tarayıcıda aç', others: 'Diğer sistemler', soon: 'İlk sürüm hazırlanıyor. O zamana kadar tarayıcıda açabilirsin.', poke: 'Uyandır', sleepy: ['henüz değil…', 'beş dakika daha', 'az kaldı!'],
     systems: 'İlk açılışta bilgisayarın soru sorabilir', why: 'Dosyalar henüz imzalı değil, bu yüzden Windows ve macOS bir kez onay ister.', version: 'Sürüm {0}', size: '{0} MB', wait: 'Hazırlanıyor',
     list: {
-      windows: ['Windows', 'Windows 10 ve 11', 'Mavi pencere çıkarsa “Ek bilgi”ye, sonra “Yine de çalıştır”a bas.'],
+      windows: ['Windows', 'Windows 10 ve 11', 'Dosyayı aç, Kur düğmesine bas. Mavi pencere çıkarsa “Ek bilgi”ye, sonra “Yine de çalıştır”a bas.'],
       macos: ['macOS', 'Deneme sürümü, henüz az denendi', 'Uygulamayı Applications klasörüne taşı ve aç. Engellenirse Sistem Ayarları, Gizlilik ve Güvenlik bölümünde “Yine de Aç”a bas.'],
-      linux: ['Linux', 'Deneme sürümü, x86-64', 'Arşivi aç, içindeki openparty dosyasını çalıştır.'],
+      linux: ['Linux', 'Deneme sürümü, x86-64', 'Arşivi aç, içindeki install.sh dosyasını çalıştır. Uygulamayı menüne ekler.'],
     },
     own: ['Kendi sunucunu mu kuracaksın?', 'Open Party açık kaynak. Kendi makinende çalıştırabilir, yayın sunucusu ekleyebilirsin.', 'Geliştirici sayfasına git'],
   },
@@ -194,9 +194,9 @@ const en: Dict = {
     get: 'Download for {0}', open: 'Open in the browser', others: 'Other systems', soon: 'The first version is being prepared. Until then you can open it in the browser.', poke: 'Wake it up', sleepy: ['not yet…', 'five more minutes', 'nearly there!'],
     systems: 'Your computer may ask first', why: 'The files aren’t signed yet, so Windows and macOS want a yes from you once.', version: 'Version {0}', size: '{0} MB', wait: 'Being prepared',
     list: {
-      windows: ['Windows', 'Windows 10 and 11', 'If a blue window shows up, choose “More info”, then “Run anyway”.'],
+      windows: ['Windows', 'Windows 10 and 11', 'Open the file and press Install. If a blue window shows up, choose “More info”, then “Run anyway”.'],
       macos: ['macOS', 'Early version, not tested much yet', 'Move the app to Applications and open it. If it is blocked, choose “Open Anyway” in System Settings, under Privacy & Security.'],
-      linux: ['Linux', 'Early version, x86-64', 'Unpack the archive and run the openparty file inside.'],
+      linux: ['Linux', 'Early version, x86-64', 'Unpack the archive and run install.sh inside. It adds the app to your menu.'],
     },
     own: ['Want a server of your own?', 'Open Party is open source. Run it on your own machine and add streaming servers as you grow.', 'Go to the developer page'],
   },

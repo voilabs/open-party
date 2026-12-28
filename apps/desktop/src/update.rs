@@ -30,7 +30,7 @@ impl Global for Here {}
 pub fn here(cx: &App) -> Entity<Update> { cx.global::<Here>().0.clone() }
 
 fn numbers(v: &str) -> Option<[u64; 3]> { let mut p = v.trim_start_matches('v').split('.').map(|x| x.parse().ok()); let n = [p.next()??, p.next()??, p.next()??]; p.next().is_none().then_some(n) }
-fn newer(v: &str, than: &str) -> bool { matches!((numbers(v), numbers(than)), (Some(a), Some(b)) if a > b) }
+pub fn newer(v: &str, than: &str) -> bool { matches!((numbers(v), numbers(than)), (Some(a), Some(b)) if a > b) }
 /// What our releases call the file for this computer.
 fn fits(name: &str) -> bool {
     if cfg!(windows) { name.ends_with("-windows-x64.exe") } else if cfg!(target_os = "macos") { name.contains("-macos-") && name.ends_with(".dmg") } else { name.ends_with(&format!("-linux-{}.tar.gz", std::env::consts::ARCH)) }
@@ -74,10 +74,12 @@ fn swap(new: &Path, old: &Path) -> std::io::Result<()> {
     std::fs::rename(old, &away)?; std::fs::rename(new, old).inspect_err(|_| { let _ = std::fs::rename(&away, old); })
 }
 #[cfg(not(target_os = "macos"))]
-fn swap_program(from: &Path, exe: &Path) -> std::io::Result<()> {
-    let next = beside(exe, ".new"); let r = std::fs::copy(from, &next).and_then(|_| {
+pub fn swap_program(from: &Path, exe: &Path) -> std::io::Result<()> {
+    // Only the bytes: `fs::copy` would also carry over Windows' "came from the internet" mark, which was answered when this one was opened.
+    let copy = |to: &Path| { let mut out = std::fs::File::create(to)?; std::io::copy(&mut std::fs::File::open(from)?, &mut out)?; out.sync_all() };
+    let next = beside(exe, ".new"); let r = copy(&next).and_then(|_| {
         #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755))?; }
-        swap(&next, exe)
+        if exe.exists() { swap(&next, exe) } else { std::fs::rename(&next, exe) }
     });
     if r.is_err() { let _ = std::fs::remove_file(&next); } r
 }

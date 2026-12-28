@@ -66,6 +66,9 @@ impl Net {
     /// A finished sign-in through the browser hands the session over as "name=value".
     pub fn set_cookie(&self, c: &str) { if let Some((n, v)) = c.split_once('=') { let mut k = self.keys.write().unwrap(); k.jar.insert(n.trim().into(), v.trim().into()); save(&k); } }
     pub fn forget(&self) { let mut k = self.keys.write().unwrap(); k.jar.retain(|n, _| n.ends_with("trust_device")); k.token = None; save(&k); }
+    /// Also the mark that skips the second step at sign-in: nothing of this account stays on the computer.
+    #[cfg(windows)]
+    pub fn forget_all(&self) { if let Ok(e) = entry() { let _ = e.delete_credential(); } }
     /// Told once when the server no longer knows this session.
     pub fn on_signed_out(&self, tx: mpsc::UnboundedSender<()>) { *self.out.write().unwrap() = Some(tx); }
 

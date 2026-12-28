@@ -25,11 +25,12 @@ case "$(uname -s)" in
     ;;
   Linux)
     name="open-party-$version-linux-$(uname -m)"; tmp=$(mktemp -d); mkdir "$tmp/$name"
-    cp target/release/openparty packaging/openparty.desktop "$tmp/$name/"; cp assets/app/icon.png "$tmp/$name/openparty.png"
+    cp target/release/openparty packaging/openparty.desktop packaging/install.sh "$tmp/$name/"; chmod +x "$tmp/$name/install.sh"; cp assets/app/icon.png "$tmp/$name/openparty.png"
     tar czf "dist/$name.tar.gz" -C "$tmp" "$name"
     ;;
   *)
-    cp target/release/openparty.exe "dist/open-party-$version-windows-x64.exe"
+    # The program is its own setup (src/setup.rs). Copies already out there look for a name that ends in -windows-x64.exe.
+    cp target/release/openparty.exe "dist/open-party-setup-$version-windows-x64.exe"
     ;;
 esac
 ls -l dist

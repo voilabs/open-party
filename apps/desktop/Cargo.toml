@@ -1,6 +1,6 @@
 [package]
 name = "openparty-desktop"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 publish = false
 description = "Open Party on the desktop: your rooms, watched and driven natively, and your own internet connection for your room's browser."
@@ -44,7 +44,7 @@ resvg = { version = "0.45", features = ["text"], default-features = false }   # 
 tray-icon = { version = "0.21", default-features = false }
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell", "UI_Notifications", "Data_Xml_Dom", "Foundation"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "UI_Notifications", "Data_Xml_Dom", "Foundation"] }
 
 [profile.dev]
 debug = "line-tables-only"
