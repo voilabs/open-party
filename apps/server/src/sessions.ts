@@ -65,6 +65,12 @@ export async function restreamAll(before: Settings, after: Settings, onlyOwner?:
     const w = await getWorker(s.worker); if (w) await workerApi.startStream(w, room.id, b).catch((e) => console.warn('[settings] restream failed', room.id, (e as Error).message));
   }
 }
+/** The TURN settings changed: every open room's stream gets them for its next viewers. */
+export async function turnChanged() {
+  for (const { room } of await db.select({ room: schema.browserSessions.roomId }).from(schema.browserSessions).where(eq(schema.browserSessions.status, 'running'))) {
+    const s = await getSession(room), w = s && (await getWorker(s.worker)); if (w) await workerApi.tellTurn(w, room).catch((e) => console.warn('[turn] not told', room, (e as Error).message));
+  }
+}
 /** An account's plan changed (payment, cancellation, admin): its rooms get the new limits now, on every replica. */
 export async function planChanged(uid: string, was: Plan | null, onlyRoom?: string) {
   forgetPlan(uid); await redis.publish('ow:plan', uid);

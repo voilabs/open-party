@@ -25,7 +25,7 @@ try {
 } catch { console.log('[worker] KSM merging unavailable'); }
 const SCREEN = { w: 1920, h: 1080 };
 
-type Sess = { ff?: Subprocess; launchFf?: () => void; relaunches?: number[]; relay?: Relay; room: string; gen: string; display: number; dir: string; procs: Subprocess[]; started: number; cpu: number; rss: number; lastTicks?: number; lastAt?: number };
+type Sess = { ff?: Subprocess; launchFf?: () => void; relaunches?: number[]; relay?: Relay; room: string; gen: string; display: number; dir: string; procs: Subprocess[]; started: number; cpu: number; rss: number; lastTicks?: number; lastAt?: number; pssAt?: number };
 const sessions = new Map<string, Sess>();
 
 const same = (got: string | null) => { const a = Buffer.from(got ?? ''), b = Buffer.from(SECRET); return a.length === b.length && timingSafeEqual(a, b); };
@@ -100,8 +100,9 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
     // The browser alone can be relaunched in place (same display, same RAM profile): a crash or the memory cap
     // then keeps the room's logins and open tabs instead of tearing the whole session down.
     s.launchFf = () => {
-      const p = spawn([FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
-        ...env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_APP_LAUNCHER: 'encriva',
+      // A step below the display and the sound: when the machine is short of time, those must not wait for a page.
+      const p = spawn(['nice', '-n', '5', FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
+        ...env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_APP_LAUNCHER: 'encriva', OW_RATE_FILE: `/tmp/.X11-unix/rate-${display}`,
       }, stdout: 'ignore', stderr: 'ignore' });
       s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
       p.exited.then(() => { if (s.ff === p) browserExited(s); });
@@ -118,7 +119,7 @@ async function stop(room: string) {
   for (const p of s.procs.reverse()) try { p.kill('SIGKILL'); } catch {}
   // Profile, downloads, cache: all in tmpfs (RAM). Removed once every process has really exited.
   await Promise.race([Promise.all(s.procs.map((p) => p.exited)), wait(5000)]);
-  rmSync(s.dir, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/pa-${s.display}`, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/X${s.display}`, { force: true });
+  rmSync(s.dir, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/pa-${s.display}`, { recursive: true, force: true }); rmSync(`/tmp/.X11-unix/X${s.display}`, { force: true }); rmSync(`/tmp/.X11-unix/rate-${s.display}`, { force: true });
   return true;
 }
 
@@ -146,21 +147,23 @@ function treeOf(pids: number[]) {
 }
 setInterval(() => {
   for (const s of sessions.values()) {
-    let ticks = 0, rss = 0;
-    for (const p of treeOf(s.procs.map((x) => x.pid))) try {
-      const f = readFileSync(`/proc/${p}/stat`, 'utf8').slice(0).split(') ')[1].split(' ');
-      ticks += Number(f[11]) + Number(f[12]);
-      // PSS, not RSS: Firefox runs many processes sharing the same libraries, and summing RSS counted those pages
-      // once per process (a ~1 GB browser looked like 1.8 GB and was killed for nothing).
-      let pss = NaN; try { pss = Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))?.[1]) * 1024; } catch {}
-      rss += Number.isFinite(pss) ? pss : Number(f[21]) * 4096;
+    let ticks = 0, rss = 0; const pids = treeOf(s.procs.map((x) => x.pid)), now = Date.now();
+    for (const p of pids) try {
+      const f = readFileSync(`/proc/${p}/stat`, 'utf8').split(') ')[1].split(' '); ticks += Number(f[11]) + Number(f[12]); rss += Number(f[21]) * 4096;
     } catch {}
-    const now = Date.now();
     if (s.lastTicks !== undefined) s.cpu = Math.round(((ticks - s.lastTicks) / TICK) / ((now - s.lastAt!) / 1000) * 100);
-    s.lastTicks = ticks; s.lastAt = now; s.rss = Math.round(rss / 1048576);
+    s.lastTicks = ticks; s.lastAt = now;
+    // PSS, not RSS: Firefox runs many processes sharing the same libraries, and summing RSS counted those pages
+    // once per process (a ~1 GB browser looked like 1.8 GB and was killed for nothing). But the kernel walks every page to
+    // add it up and holds the browser up meanwhile, so it is asked now and then, and at once when RSS says it may matter.
+    if (now - (s.pssAt ?? 0) > 30_000 || (rss / 1048576 > SESSION_MEM_MB && now - (s.pssAt ?? 0) > 6000)) {
+      let sum = 0;
+      for (const p of pids) try { sum += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))?.[1]) * 1024 || 0; } catch {}
+      s.rss = Math.round((sum || rss) / 1048576); s.pssAt = now;
+    }
     if (s.rss > SESSION_MEM_MB) {
       // Over the cap: kill only the browser's process tree; browserExited() brings it back with the same profile.
-      if (s.ff && s.launchFf) { console.log(`[worker] ${s.room} over memory cap (${s.rss} MB), restarting the browser`); for (const p of treeOf([s.ff.pid]).reverse()) try { process.kill(p, 'SIGKILL'); } catch {} }
+      s.pssAt = 0; if (s.ff && s.launchFf) { console.log(`[worker] ${s.room} over memory cap (${s.rss} MB), restarting the browser`); for (const p of treeOf([s.ff.pid]).reverse()) try { process.kill(p, 'SIGKILL'); } catch {} }
       else { console.log(`[worker] ${s.room} over memory cap (${s.rss} MB), stopping`); crashed.set(s.room, s.gen); crashedAt.set(s.room, Date.now()); stop(s.room); }
     }
   }
@@ -250,5 +253,5 @@ function drain() { const now = Date.now(); for (const [room] of crashed) { const
 process.on('SIGTERM', () => { for (const r of [...sessions.keys()]) stop(r); process.exit(0); });
 // A restarted worker owns no displays: X/pulse sockets left in the shared volume are dead and would make the streamer
 // (and freeDisplay) treat them as live. Remove them before serving.
-try { for (const f of readdirSync('/tmp/.X11-unix')) if (/^(X\d+|pa-\d+)$/.test(f)) rmSync(`/tmp/.X11-unix/${f}`, { recursive: true, force: true }); } catch {}
+try { for (const f of readdirSync('/tmp/.X11-unix')) if (/^(X\d+|pa-\d+|rate-\d+)$/.test(f)) rmSync(`/tmp/.X11-unix/${f}`, { recursive: true, force: true }); } catch {}
 console.log(`[worker] ready, max ${MAX} sessions`);

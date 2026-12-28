@@ -77,7 +77,7 @@ services:
       WORKERS: ${WORKERS:-}
     read_only: true
     tmpfs: [/tmp]
-    volumes: [uploads:/data/uploads]
+    volumes: [uploads:/data/uploads, "./ops/ask:/ops/ask", "./ops/state:/ops/state:ro"]   # ops: updates from the admin panel (install.sh)
     networks: [public, data, ctl]
     depends_on:
       postgres: { condition: service_healthy }
@@ -142,7 +142,8 @@ services:
     shm_size: 1g
     ipc: "service:ipc"
     mem_limit: ${WORKER_MEMORY:-6g}
-    cpus: ${WORKER_CPUS:-1}
+    # No CPU limit unless you set one: a limit makes the browser wait even while the processor is idle, and the picture stutters.
+    cpus: ${WORKER_CPU_LIMIT:-0}
     pids_limit: 2048
     networks: [ctl, egress-tor]
     sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
@@ -159,11 +160,12 @@ services:
       ENCODER: ${ENCODER:-auto}
     read_only: true
     tmpfs: [/tmp]
-    volumes: [ow-run:/tmp/.X11-unix]
+    volumes: [ow-run:/tmp/.X11-unix, "./ops/ask:/ops/ask", "./ops/state:/ops/state:ro"]
     ipc: "service:ipc"
     depends_on: { ipc: { condition: service_started } }
     mem_limit: ${STREAMER_MEMORY:-3g}
-    cpus: ${STREAMER_CPUS:-1}
+    cpus: ${STREAMER_CPU_LIMIT:-0}
+    cpu_shares: 2048        # when the processor is full, the picture that is already drawn goes out first
     networks: [ctl, media]
     sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
 

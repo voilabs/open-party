@@ -163,3 +163,6 @@ user_pref("browser.profiles.enabled", false);
 user_pref("devtools.policy.disabled", true);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.aboutConfig.showWarning", false);
+// Everything is painted by the processor here. A blur behind a panel (video players, menus) repaints on every frame of what
+// is under it; pages have a plain background ready for browsers without it.
+user_pref("layout.css.backdrop-filter.enabled", false);

@@ -11,7 +11,7 @@ REPO=${OPENPARTY_REPO:-voilabs/open-party}
 REF=${OPENPARTY_REF:-main}
 SOURCE=${OPENPARTY_SOURCE:-}      # a folder with the source; empty: download it
 DIR=${OPENPARTY_DIR:-}
-MODE='' PARTS='' DOMAIN='' EMAIL='' JOIN='' BIND='' TURN_HOST='' PUBLIC_IP='' NAME='' DB='' HTTPS='' BUILD='' YES='' LANGUAGE='' START=1 INSECURE='' TMP=''
+MODE='' PARTS='' DOMAIN='' EMAIL='' JOIN='' BIND='' TURN_HOST='' PUBLIC_IP='' NAME='' DB='' HTTPS='' BUILD='' YES='' LANGUAGE='' START=1 REMOTE=1 INSECURE='' TMP=''
 
 # ---------- words ----------
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in tr*) LANGUAGE='tr';; *) LANGUAGE='en';; esac
@@ -54,6 +54,7 @@ Seçenekler:
   --build                 hazır imaj indirme, kaynaktan derle
   --dir KLASÖR            kurulum yeri (varsayılan /opt/openparty)
   --no-start              dosyaları hazırla ama başlatma
+  --no-remote             yönetim paneli bu makineyi güncelleyemesin
   --lang tr|en            dil
   --yes                   soru sorma
 
@@ -61,6 +62,7 @@ Komutlar:
   status  logs [servis]  start  stop  restart  update  backup
   code [turn]                başka makineye kurulum kodu (turn: yalnızca TURN için)
   add-node AD ADRES          yayın sunucusu ekle
+  remote on|off              yönetim panelinden güncellemeyi aç, kapat
   uninstall [--data]         kaldır; --data verileri de siler
 E
   else cat <<'E'
@@ -91,6 +93,7 @@ Options:
   --build                 build from source instead of downloading images
   --dir FOLDER            where to install (default /opt/openparty)
   --no-start              prepare the files but do not start
+  --no-remote             the admin panel may not update this machine
   --lang tr|en            language
   --yes                   do not ask anything
 
@@ -98,6 +101,7 @@ Commands:
   status  logs [service]  start  stop  restart  update  backup
   code [turn]                a code for another machine (turn: for a TURN server only)
   add-node NAME ADDRESS      add a streaming server
+  remote on|off              allow updates from the admin panel, or not
   uninstall [--data]         remove it; --data deletes the data too
 E
   fi
@@ -190,7 +194,7 @@ place() {  # copies what this install needs from $SRC to $DIR; .env is never tou
   set -- deploy infra apps/worker/seccomp.json install.sh .env.example
   [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer install.sh .env.example
   tar cf - -C "$SRC" --exclude=node_modules --exclude=.next --exclude=dist --exclude=.astro --exclude='.env' "$@" | tar xf - -C "$DIR"
-  mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
+  ops_dirs; mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
 }
 
 # ---------- the questions ----------
@@ -286,7 +290,7 @@ install() {
   # The published images are for x86-64.
   case "$(uname -m)" in x86_64|amd64) ;; *) if [ -z "$BUILD" ] && [ "$PARTS" != turn ]; then warn "$(t "No ready images for $(uname -m): building from source." "$(uname -m) için hazır imaj yok: kaynaktan derlenecek.")"; BUILD=1; fi;; esac
 
-  _cpu=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2); _mem=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo 2>/dev/null || echo 8); _mem=${_mem:-8}
+  _mem=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo 2>/dev/null || echo 8); _mem=${_mem:-8}
   if has node && [ "$_mem" -lt 4 ]; then warn "$(t "This machine has $_mem GB of memory. Each room needs about 2.5 GB." "Bu makinede $_mem GB bellek var. Her oda yaklaşık 2,5 GB ister.")"; fi
 
   say; say "  $(t 'Parts' 'Parçalar'):  $B$PARTS$N"; [ -z "$DOMAIN" ] || say "  $(t 'Domain' 'Alan adı'): $B$DOMAIN$N"; say "  $(t 'Folder' 'Klasör'):   $B$DIR$N"; say
@@ -325,11 +329,12 @@ install() {
   if has turn; then put TURN_PUBLIC_IP "$PUBLIC_IP"; fi
   if has node; then
     _rooms=$(min 4 $((_mem / 3))); [ "$_rooms" -ge 1 ] || _rooms=1
-    put WORKER_MAX_SESSIONS "$_rooms"; put WORKER_CPUS "$(min 4 "$_cpu")"; put STREAMER_CPUS "$(min 4 "$_cpu")"; put WORKER_MEMORY "$(min 10 $((_rooms * 5 / 2 + 1)))g"
+    put WORKER_MAX_SESSIONS "$_rooms"; put WORKER_MEMORY "$(min 10 $((_rooms * 5 / 2 + 1)))g"
   fi
   dc config -q || die "$(t 'The settings do not fit together (see above).' 'Ayarlar birbirine uymuyor (yukarıya bak).')"
   ok "$(t "Files and secrets are ready in $DIR" "Dosyalar ve gizli anahtarlar hazır: $DIR")"
-  if [ "$START" = 1 ]; then up; fi
+  [ "$REMOTE" = 1 ] || put OP_REMOTE 0
+  if [ "$START" = 1 ]; then up; if [ "$REMOTE" = 1 ] && can_remote; then remote_on; fi; fi
   after
 }
 
@@ -338,10 +343,12 @@ up() {
   else say "$(t 'Downloading the images...' 'İmajlar indiriliyor...')"
     dc pull --policy missing || die "$(t 'Could not download the images. If they are private, run `docker login ghcr.io` first, or use --build.' 'İmajlar indirilemedi. Gizliyseler önce `docker login ghcr.io` çalıştır ya da --build kullan.')"; fi
   dc up -d --remove-orphans || die "$(t "Not everything could start (see above). Fix it, then run: $DIR/openparty start" "Her şey başlayamadı (yukarıya bak). Düzelttikten sonra çalıştır: $DIR/openparty start")"
+  wait_api; ok "$(t 'Running' 'Çalışıyor')"
+}
+wait_api() {
   case ",$(get COMPOSE_PROFILES)," in *,api,*)
     _i=0; until dc exec -T backend bun -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; do
       _i=$((_i + 1)); [ $_i -lt 60 ] || { dc logs --tail 20 backend; die "$(t 'The API did not start (see above).' 'API başlamadı (yukarıya bak).')"; }; sleep 2; done;; esac
-  ok "$(t 'Running' 'Çalışıyor')"
 }
 
 after() {
@@ -358,6 +365,67 @@ after() {
   say; say "  $D$(t 'Later' 'Sonrası'): $DIR/openparty status | logs | update | backup$N"; say
 }
 node_name() { hostname 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' | cut -c1-32; }
+
+# ---------- updates from the admin panel ----------
+# No container gets to use Docker. The API and the streamer can only leave an empty file in ops/ask, and this machine's own
+# service then runs the same `openparty update` you would. The file says nothing: whoever breaks into the panel can ask for the
+# newest version, and for nothing else. What the service tells them back is in ops/state, which they can only read.
+unit() { _u=$(get OP_PROJECT); echo "${_u:-openparty}-updates"; }
+can_remote() { [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
+ops_dirs() { mkdir -p "$DIR/ops/ask" "$DIR/ops/state"; chmod 755 "$DIR/ops" "$DIR/ops/state"; chown 1000:1000 "$DIR/ops/ask" 2>/dev/null || true; }   # 1000: who the containers run as
+remote_on() {
+  ops_dirs; cat > "/etc/systemd/system/$(unit).service" <<E
+[Unit]
+Description=Open Party: updates asked for in the admin panel
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=HOME=/root
+ExecStart=/bin/sh "$DIR/openparty" agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+E
+  systemctl daemon-reload; systemctl enable -q "$(unit)"; systemctl restart "$(unit)"
+}
+remote_off() {
+  if can_remote && [ -f "/etc/systemd/system/$(unit).service" ]; then
+    systemctl disable -q --now "$(unit)" || true; rm -f "/etc/systemd/system/$(unit).service"; systemctl daemon-reload; fi
+  rm -f "$DIR/ops/state/state.json" "$DIR/ops/ask/update"
+}
+step() { [ -z "${OP_AGENT:-}" ] || echo "$1" > "$DIR/ops/step"; }
+running() {  # which build runs here, from the labels CI puts on the images
+  REV='' MADE=''; for _s in backend streamer web site; do
+    _c=$(dc ps -q "$_s" 2>/dev/null | head -1) || _c=''; [ -n "$_c" ] || continue
+    _l=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "org.opencontainers.image.created"}}' "$_c" 2>/dev/null) || continue
+    case "$_l" in *no\ value*) _l='|';; esac
+    REV=$(printf '%s' "${_l%%|*}" | tr -cd 'a-f0-9'); MADE=$(printf '%s' "${_l#*|}" | tr -cd '0-9TZ:.+-'); break; done
+}
+tell() {
+  _st=''; [ "$PHASE" != working ] || _st=$(tr -cd 'a-z' < "$DIR/ops/step" 2>/dev/null) || _st=''
+  _b=false; [ "$(get OP_BUILD)" != 1 ] || _b=true
+  printf '{"id":"%s","at":%s,"phase":"%s","step":"%s","revision":"%s","created":"%s","built":%s,"error":"%s"}\n' "$ID" "$(date +%s)" "$PHASE" "$_st" "$REV" "$MADE" "$_b" "$ERR" > "$DIR/ops/state/new"
+  mv -f "$DIR/ops/state/new" "$DIR/ops/state/state.json"
+}
+agent() {
+  ops_dirs; [ -s "$DIR/ops/id" ] || random | cut -c1-16 > "$DIR/ops/id"
+  ID=$(cat "$DIR/ops/id"); PHASE=${OP_PHASE:-idle} ERR='' _n=0 _ask=$DIR/ops/ask/update
+  while :; do
+    [ $((_n % 6)) != 0 ] || running; _n=$((_n + 1)); tell
+    if [ -e "$_ask" ] || [ -L "$_ask" ]; then
+      PHASE=working ERR=''; echo backup > "$DIR/ops/step"; rm -f "$DIR/ops/result"; tell; rm -rf "$_ask"
+      ( if OP_AGENT=1 sh "$DIR/openparty" update --yes > "$DIR/ops/update.log" 2>&1; then _r=ok; else _r=no; fi; echo $_r > "$DIR/ops/result.new"; mv "$DIR/ops/result.new" "$DIR/ops/result" ) &
+      _p=$!; while [ ! -f "$DIR/ops/result" ] && kill -0 "$_p" 2>/dev/null; do tell; sleep 2; done
+      wait "$_p" 2>/dev/null || true
+      # From here on with the new file.
+      if [ "$(cat "$DIR/ops/result" 2>/dev/null)" = ok ]; then OP_PHASE='done'; export OP_PHASE; exec /bin/sh "$DIR/openparty" agent; fi
+      PHASE=failed; ERR=$(grep -v '^[[:space:]]*$' "$DIR/ops/update.log" | tail -n 1 | sed 's/^✗ //' | tr '\n\t' '  ' | tr -d '\000-\037"\\' | cut -c1-300) || ERR=''; _n=0
+    else sleep 5; fi
+  done
+}
 
 # ---------- after installing ----------
 here() {
@@ -383,7 +451,7 @@ while [ $# -gt 0 ]; do
     --mode) MODE=$2; shift;; --parts) PARTS=$2; shift;; --domain) DOMAIN=$2; shift;; --admin) EMAIL=$2; shift;; --db) DB=$2; shift;;
     --turn-host) TURN_HOST=$2; shift;; --public-ip) PUBLIC_IP=$2; shift;; --bind) BIND=$2; shift;; --join) JOIN=$2; shift;;
     --name) NAME=$2; shift;; --port) HTTP_PORT=$2; shift;; --dir) DIR=$2; shift;; --lang) LANGUAGE=$2; shift;;
-    --https) HTTPS=1;; --no-https) HTTPS=0;; --build) BUILD=1;; --yes|-y) YES=1;; --no-start) START=0;; --insecure) INSECURE=1;; --data) ARGS="$ARGS --data";;
+    --https) HTTPS=1;; --no-https) HTTPS=0;; --build) BUILD=1;; --yes|-y) YES=1;; --no-start) START=0;; --no-remote) REMOTE=0;; --insecure) INSECURE=1;; --data) ARGS="$ARGS --data";;
     -h|--help|help) help; exit 0;;
     -*) die "$(t "Unknown option: $1 (see --help)" "Bilinmeyen seçenek: $1 (bkz. --help)")";;
     *) if [ -z "$CMD" ]; then CMD=$1; else ARGS="$ARGS $1"; fi;;
@@ -400,14 +468,27 @@ case "$CMD" in
   start) here; dc up -d;;
   stop) here; dc stop;;
   restart) here; dc up -d --force-recreate "$@";;   # recreated, so a changed .env counts
-  update) here; BUILD=$(get OP_BUILD); if has api; then backup; fi; fetch new; place
-    if [ "$BUILD" = 1 ]; then dc build --pull; else dc pull; fi; dc up -d --remove-orphans
+  update) here; BUILD=$(get OP_BUILD)
+    if command -v flock >/dev/null 2>&1; then exec 9>"$DIR/.update.lock"; flock -n 9 || die "$(t 'An update is already running.' 'Zaten bir güncelleme sürüyor.')"; fi
+    step backup; if has api; then backup; fi
+    step download; fetch new; place; if [ "$BUILD" = 1 ]; then dc build --pull; else dc pull; fi
+    step start; dc up -d --remove-orphans
     # Their settings are files, which a plain `up` does not notice.
-    for _s in $(dc ps --services); do case $_s in nginx|gate|caddy|turn) dc restart "$_s";; esac; done; ok "$(t 'Up to date' 'Güncel')";;
+    for _s in $(dc ps --services); do case $_s in nginx|gate|caddy|turn) dc restart "$_s";; esac; done; wait_api
+    # The versions this one replaced: only ours, and only those nothing uses any more.
+    docker image prune -f --filter "label=org.opencontainers.image.source=https://github.com/$REPO" >/dev/null 2>&1 || true
+    # When it is the service that updates, it starts over with the new file by itself.
+    if [ -z "${OP_AGENT:-}" ] && [ "$(get OP_REMOTE)" != 0 ] && can_remote; then remote_on; fi; ok "$(t 'Up to date' 'Güncel')";;
+  remote) here; case "${1:-}" in
+      on) can_remote || die "$(t 'This needs root and systemd: run it with sudo, on Linux.' "Bunun için root ve systemd gerekir: Linux'ta sudo ile çalıştır.")"; put OP_REMOTE 1; remote_on; ok "$(t 'This machine can now be updated from the admin panel.' 'Bu makine artık yönetim panelinden güncellenebilir.')";;
+      off) put OP_REMOTE 0; remote_off; ok "$(t 'The admin panel can no longer update this machine.' 'Yönetim paneli artık bu makineyi güncelleyemez.')";;
+      *) die 'openparty remote on|off';; esac;;
+  agent) here; agent;;
   backup) here; backup;;
   code) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
     _s=$(get WORKER_SECRET); [ "${1:-}" != turn ] || _s=''   # a TURN server has no use for the streaming secret
     printf 'op1|%s|%s|%s|%s' "$_s" "$(get TURN_SECRET)" "$(get TURN_URLS)" "$(get COOKIE_DOMAIN)" | base64 | tr -d '\n'; say
+    say "$(t 'If you set TURN in the admin panel, take the code from there (Servers): this one has the values of .env.' 'TURN'"'"'ü yönetim panelinden ayarladıysan kodu oradan al (Sunucular): buradaki .env değerlerini taşır.')" >&2
     warn "$(t 'This code holds secrets. Paste it only on your own machines.' 'Bu kodun içinde gizli anahtarlar var. Yalnızca kendi makinelerine yapıştır.')";;
   add-node) here; has api || die "$(t 'Run this on the machine with the API.' 'Bunu API'"'"'nin olduğu makinede çalıştır.')"
     [ $# = 2 ] || die 'openparty add-node NAME ADDRESS'
@@ -417,7 +498,7 @@ case "$CMD" in
     put WORKERS "${_w:+$_w,}$1=http://$2:9400|http://$2:9500"; dc up -d backend; ok "$(t "$1 was added. Its state is in the admin panel under Servers." "$1 eklendi. Durumu yönetim panelinde, Sunucular bölümünde.")";;
   uninstall) here
     if [ "${1:-}" = --data ]; then _a=''; YES=''; ask _a "$(t 'This deletes accounts, rooms and uploads for good. Type "delete" to go on:' 'Hesaplar, odalar ve yüklemeler kalıcı olarak silinir. Devam için "sil" yaz:')" ''
-      [ "$_a" = "$(t delete sil)" ] || die "$(t 'Nothing was deleted.' 'Hiçbir şey silinmedi.')"; dc down -v; ! own_db || say "$(t 'Your own database was left as it is.' 'Kendi veritabanına dokunulmadı.')"; ok "$(t "Removed with its data. The folder $DIR is still there." "Verileriyle kaldırıldı. $DIR klasörü duruyor.")"
-    else dc down; ok "$(t "Removed. Your data and $DIR are kept; \`openparty start\` brings it back." "Kaldırıldı. Verilerin ve $DIR duruyor; \`openparty start\` geri getirir.")"; fi;;
+      [ "$_a" = "$(t delete sil)" ] || die "$(t 'Nothing was deleted.' 'Hiçbir şey silinmedi.')"; remote_off; dc down -v; ! own_db || say "$(t 'Your own database was left as it is.' 'Kendi veritabanına dokunulmadı.')"; ok "$(t "Removed with its data. The folder $DIR is still there." "Verileriyle kaldırıldı. $DIR klasörü duruyor.")"
+    else remote_off; dc down; ok "$(t "Removed. Your data and $DIR are kept; \`openparty start\` brings it back." "Kaldırıldı. Verilerin ve $DIR duruyor; \`openparty start\` geri getirir.")"; fi;;
   *) die "$(t "Unknown command: $CMD (see --help)" "Bilinmeyen komut: $CMD (bkz. --help)")";;
 esac

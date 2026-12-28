@@ -14,7 +14,9 @@ if (env.github.id) social.github = { clientId: env.github.id, clientSecret: env.
 
 /** An email from the panel's templates, in the language the site sent (x-lang). */
 const mail = async (id: string, to: string, vars: Record<string, string>, req?: Request | null) => sendTemplate(id, to, vars, await localeOf(req));
-const LOGGED: Record<string, string> = { '/admin/set-role': 'user.role', '/admin/ban-user': 'user.ban', '/admin/unban-user': 'user.unban', '/admin/remove-user': 'user.delete', '/admin/revoke-user-sessions': 'user.signout' };
+// The panel deletes accounts through better-auth; everything else it does has its own route, with its own checks. The rest of the
+// plugin's endpoints stay shut: they would let any Admin sign in as a Süper Admin, set their password or change their role.
+const LOGGED: Record<string, string> = { '/admin/remove-user': 'user.delete' };
 export const auth = betterAuth({
   baseURL: env.apiUrl,
   basePath: '/api/auth',
@@ -59,15 +61,16 @@ export const auth = betterAuth({
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       if (/^\/sign-(in|up)\//.test(ctx.path)) ctx.context.options.emailAndPassword!.requireEmailVerification = await verifyRequired();
-      if (!LOGGED[ctx.path] || ctx.path === '/admin/revoke-user-sessions') return;
-      const s = await getSessionFromCtx(ctx); if (s && s.user.id === ctx.body?.userId) throw new APIError('BAD_REQUEST', { message: 'server.you_cant_do_this_to' });
+      if (!ctx.path.startsWith('/admin/')) return;
+      if (!LOGGED[ctx.path]) throw new APIError('NOT_FOUND', { message: 'server.you_dont_have_permission' });
+      const s = await getSessionFromCtx(ctx); if (!s) return; if (s.user.id === ctx.body?.userId) throw new APIError('BAD_REQUEST', { message: 'server.you_cant_do_this_to' });
+      const { guardSuper } = await import('./roles'); await guardSuper(String(ctx.body?.userId ?? ''), s.user.id).catch((e) => { throw new APIError('FORBIDDEN', { message: (e as Error).message }); });
     }),
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path === '/change-password' && ctx.body?.revokeOtherSessions && !(ctx.context.returned instanceof Error)) { const s = ctx.context.session; if (s) await (await import('./desktop')).dropDevices(s.user.id); }
       const act = LOGGED[ctx.path]; if (!act || ctx.context.returned instanceof Error) return;
       const s = ctx.context.session ?? (await getSessionFromCtx(ctx).catch(() => null)); if (!s) return;
-      const detail = act === 'user.role' ? { role: ctx.body?.role } : act === 'user.ban' ? { days: ctx.body?.banExpiresIn ? Math.round(ctx.body.banExpiresIn / 86400) : null } : null;
-      await (await import('./admin')).logAdmin(s.user.id, act, ctx.body?.userId, detail);
+      await (await import('./admin')).logAdmin(s.user.id, act, ctx.body?.userId, null);
     }),
   },
   socialProviders: social,
@@ -78,7 +81,7 @@ export const auth = betterAuth({
   },
   databaseHooks: {
     // Runs for people deleting themselves and for an admin deleting them.
-    user: { delete: { before: async (u) => { await (await import('./billing')).revokeFor(u.id); await (await import('./legal')).closeRoomsOf(u.id); }, after: async (u) => { await (await import('./avatars')).dropAvatar(u.image); } }, create: { before: async (u) => {
+    user: { delete: { before: async (u) => { if (await (await import('./roles')).lastSuper(u.id)) throw new APIError('CONFLICT', { message: 'server.the_last_super_admin_cant_leave' }); await (await import('./billing')).revokeFor(u.id); await (await import('./legal')).closeRoomsOf(u.id); }, after: async (u) => { await (await import('./avatars')).dropAvatar(u.image); } }, create: { before: async (u) => {
       if (!(await getSettings()).registrationOpen && !env.adminEmails.includes(u.email.toLowerCase())) throw new APIError('FORBIDDEN', { message: 'server.sign_ups_are_closed_right' });
       return ({ data: { ...u, image: u.image || (await import('./avatars')).defaultAvatar(), role: env.adminEmails.includes(u.email.toLowerCase()) ? 'admin' : 'user' } }); },
       // Every new account gets the Kullanıcı role; without any role it could do nothing.

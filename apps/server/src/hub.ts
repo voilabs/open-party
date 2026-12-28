@@ -216,7 +216,7 @@ async function openReview(ws: WS) {
   for (const v of Object.values(await redis.hgetall(PRES(roomId)))) { const p = JSON.parse(v); if (Date.now() - (p.at || 0) < 60_000) { delete p.at; people.set(p.id, p); } }
   send(ws, { t: 'welcome', review: true, now: Date.now(), you: { id: user.id, name: user.name, isOwner: false, isMod: false, canControl: false },
     room: { id: r.id, name: r.name, visibility: r.visibility, ...roomView(r, await getSettings(), await ownerLimits(r.ownerId)), ownerId: r.ownerId }, members: [...people.values()],
-    messages: await withReplies(msgs.reverse()), ice: iceServers(user.id), title: await redis.get(`ow:title:${roomId}`) });
+    messages: await withReplies(msgs.reverse()), ice: await iceServers(user.id), title: await redis.get(`ow:title:${roomId}`) });
   { const held: string[] = (ws.data as any).pend ?? []; delete (ws.data as any).pend; for (const o of held) if (ws.readyState === 1) ws.send(o); }
   if (!byId.has(ws.data.id)) return;
   send(ws, { t: 'session', state: (await getSession(roomId)) ? 'running' : 'idle' });
@@ -245,7 +245,7 @@ export const websocket = {
     { const welcome: Record<string, unknown> = { t: 'welcome', you: { ...user, color: ws.data.color, isOwner: acc.isOwner, isMod: acc.isMod, canControl: acc.canControl },
       room: { id: r.id, name: r.name, visibility: r.visibility, ...roomView(r, await getSettings(), await ownerLimits(r.ownerId)), hasPassword: !!r.passwordHash, ownerId: r.ownerId },
       holder: await redis.get(`ow:hold:${roomId}`), ready: JSON.parse((await redis.get(READY(roomId))) || 'null'), pin: JSON.parse((await redis.get(`ow:cpin:${roomId}`)) || 'null'), brk: JSON.parse((await redis.get(`ow:break:${roomId}`)) || 'null'), poll: await (async () => { const p = await readPoll(roomId); return p && { ...pollView(p), mine: p.votes[user.id] ?? null }; })(), wheel: JSON.parse((await redis.get(WK(roomId))) || 'null'),
-      messages: await withReplies(msgs.reverse()), sid: ws.data.id, vc: await voiceView(roomId), home: await homeOf(roomId), night: await nightOf(roomId), ice: iceServers(user.id), queue: await readQueue(roomId), feed: await readFeed(roomId), transfer: await (async () => { const o = JSON.parse((await redis.get(`ow:xfer:${roomId}`)) || 'null'); if (!o) return null; const ttl = await redis.pttl(`ow:xfer:${roomId}`); return { ...o, until: Date.now() + Math.max(0, ttl) }; })(), expiry: await (async () => { const w = await redis.get(`ow:warned:${roomId}`); if (!w) return null; const [kind, at] = w.split(':'); return +at > Date.now() ? { kind, at: +at } : null; })() };
+      messages: await withReplies(msgs.reverse()), sid: ws.data.id, vc: await voiceView(roomId), home: await homeOf(roomId), night: await nightOf(roomId), ice: await iceServers(user.id), queue: await readQueue(roomId), feed: await readFeed(roomId), transfer: await (async () => { const o = JSON.parse((await redis.get(`ow:xfer:${roomId}`)) || 'null'); if (!o) return null; const ttl = await redis.pttl(`ow:xfer:${roomId}`); return { ...o, until: Date.now() + Math.max(0, ttl) }; })(), expiry: await (async () => { const w = await redis.get(`ow:warned:${roomId}`); if (!w) return null; const [kind, at] = w.split(':'); return +at > Date.now() ? { kind, at: +at } : null; })() };
       welcome.now = Date.now(); send(ws, welcome); }
     { const held: string[] = (ws.data as any).pend ?? []; delete (ws.data as any).pend; for (const o of held) if (ws.readyState === 1) ws.send(o); }  // stamped right before sending: read latency must not look like clock skew
     // Joined = first live presence entry of this user (fresh entries only, so a crashed replica's leftovers don't count),
@@ -313,7 +313,7 @@ export const websocket = {
         await voiceJoin(roomId, { sid: ws.data.id, id: user.id, name: user.name, image: user.image, color: ws.data.color, mic: !!m.mic, cam: !!m.cam });
         if (!byId.has(ws.data.id)) return void voiceLeave(roomId, ws.data.id);  // closed while joining
         (ws.data as any).vc = true; void touch(roomId);
-        return send(ws, { t: 'vc-in', sid: ws.data.id, ice: iceServers(user.id), peers: await voiceView(roomId) });  // fresh TURN credentials: the welcome's may be hours old
+        return send(ws, { t: 'vc-in', sid: ws.data.id, ice: await iceServers(user.id), peers: await voiceView(roomId) });  // fresh TURN credentials: the welcome's may be hours old
       }
       case 'vc-leave': (ws.data as any).vc = false; return void voiceLeave(roomId, ws.data.id);
       case 'vc-state': if (await allow(`vcs:${user.id}`, 60, 20)) await voiceState(roomId, ws.data.id, { mic: !!m.mic, cam: !!m.cam }); return;
@@ -535,7 +535,7 @@ export const websocket = {
         await redis.expire(k, 3600);
         // Adaptive bitrate (AIMD), at most every 3 s per room: back off on loss or high RTT, probe up when clean.
         if (ws.data.mode !== 'ws' && (await redis.set(`ow:abr:lock:${roomId}`, '1', 'EX', 3, 'NX'))) {
-          const cur = Number(await redis.get(`ow:abr:${roomId}`)) || kbps || 3000;
+          const cur = Number(await redis.get(`ow:abr:${roomId}`)) || 3000;  // not what a viewer measured: a still page sends next to nothing, and starting there kept the picture blurred for a minute
           const next = loss > 0.05 || rtt > 400 ? cur * 0.7 : loss < 0.01 && rtt < 200 ? cur * 1.08 + 100 : cur;
           await redis.set(`ow:abr:${roomId}`, String(Math.round(next)), 'EX', 3600);
           st({ op: 'bitrate', kbps: Math.round(next) });
@@ -650,6 +650,7 @@ setStreamHandler({
     // The stream cannot run any more (display or audio of the browser gone): bring the whole room back once.
     if (m.op === 'error' && /repeatedly|display missing/.test(m.error || '')) redis.set(`ow:lock:recover:${m.room}`, '1', 'EX', 30, 'NX').then((ok) => ok && recover(m.room, 'stream failed'));
     if (m.op === 'ready') redis.hset(`ow:stats:${m.room}`, { encoder: m.encoder, width: m.width, height: m.height, codec: m.codec });
+    if (m.op === 'ready' && Number(m.kbps) > 0) redis.set(`ow:abr:${m.room}`, String(Math.round(Number(m.kbps))), 'EX', 3600);  // a new pipeline starts at its own rate
     if (m.op === 'ready') for (const w of socks) if (w.data.mode) beginStream(w);
     const map: Record<string, object> = { title: { t: 'title', title: m.title }, restart: { t: 'restart' }, error: { t: 'stream-error', error: m.error }, bitrate: { t: 'bitrate', kbps: m.kbps }, ready: { t: 'stream', codec: m.codec, width: m.width, height: m.height, fps: m.fps, encoder: m.encoder } };
     const out = map[m.op]; if (!out) return;

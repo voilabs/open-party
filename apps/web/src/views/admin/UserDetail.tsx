@@ -128,7 +128,7 @@ function Roles({ u, list, err, reload }: { u: any; list: RoleRow[] | null; err: 
           <RoleIcon r={r} />
           <div className="min-w-0 flex-1 basis-40"><p className="flex items-center gap-2 text-[13.5px] font-[600]">{loc(r.name)}{r.system && <Tag tone="brand">{tt('admin.user_detail.system')}</Tag>}</p>
             <p className="mt-0.5 text-[12px] text-[var(--muted)]">{[sub && tt('admin.user_detail.from_your_subscription'), m && (m.expiresAt ? tt('common.until', day(m.expiresAt)) : tt('common.no_expiry')), m?.by && tt('admin.user_detail.given_by', m.by)].filter(Boolean).join(' · ')}</p></div>
-          {m && !locked && <Expiry value={m.expiresAt} disabled={busy} onChange={(exp) => put(mine.map((x) => ({ id: x.id, expiresAt: x.id === r.id ? exp : x.expiresAt })), tt('admin.user_detail.end_date_updated'))} />}
+          {m && !locked && r.system !== 'superadmin' && <Expiry value={m.expiresAt} disabled={busy} onChange={(exp) => put(mine.map((x) => ({ id: x.id, expiresAt: x.id === r.id ? exp : x.expiresAt })), tt('admin.user_detail.end_date_updated'))} />}
           {m && !locked && <button type="button" disabled={busy} aria-label={tt('admin.user_detail.take_the_role', loc(r.name))} title={tt('admin.user_detail.take_role')} onClick={async () => { if (r.base && !(await confirmAsk({ title: tt('admin.user_detail.take_the_user_role'), description: tt('admin.user_detail.an_account_with_no_roles'), confirm: tt('admin.user_detail.take_role'), danger: true }))) return; await put(mine.filter((x) => x.id !== r.id).map((x) => ({ id: x.id, expiresAt: x.expiresAt })), tt('admin.user_detail.role_taken')); }}
             className="grid size-8 place-items-center rounded-[10px] text-[var(--muted)] transition-colors hover:bg-[var(--red-soft)] hover:text-[var(--red)] disabled:opacity-50"><Icon icon={Cancel01Icon} size={15} /></button>}
           {(locked || (sub && !m)) && <Icon icon={SquareLock02Icon} size={15} className="mx-2 text-[var(--subtle)]" />}
@@ -146,7 +146,8 @@ const DURATIONS: [string, string][] = [['0', tt('common.no_expiry')], ['7', tt('
 function AddRole({ roles, busy, onAdd }: { roles: RoleRow[]; busy: boolean; onAdd: (id: string, expiresAt: string | null) => Promise<boolean> }) {
   const [open, setOpen] = useState(false); const [pick, setPick] = useState<RoleRow | null>(null); const [dur, setDur] = useState('0'); const [date, setDate] = useState(plusDays(30));
   useEffect(() => { if (!open) { setPick(null); setDur('0'); } }, [open]);
-  const exp = dur === '0' ? null : dur === 'custom' ? until(date) : until(plusDays(+dur));
+  const forGood = pick?.system === 'superadmin';   // a Süper Admin has no end date
+  const exp = forGood || dur === '0' ? null : dur === 'custom' ? until(date) : until(plusDays(+dur));
   return <P.Root open={open} onOpenChange={setOpen}>
     <P.Trigger asChild><Button size="sm" disabled={busy || !roles.length}><Icon icon={Add01Icon} size={15} />{tt('admin.user_detail.give_roles')}</Button></P.Trigger>
     <P.Content align="end" sideOffset={8} className="z-[90] w-[340px] overflow-hidden rounded-[18px] border-0 bg-[var(--pop)] p-0 text-[var(--fg)] shadow-[0_20px_50px_-12px_rgba(0,0,0,.5)] data-[state=open]:animate-[op-pop-in_.2s_cubic-bezier(.22,1,.36,1)]">
@@ -155,11 +156,11 @@ function AddRole({ roles, busy, onAdd }: { roles: RoleRow[]; busy: boolean; onAd
           <CommandGroup>{roles.map((r) => <CommandItem key={r.id} value={loc(r.name)} onSelect={() => setPick(r)} className="gap-3 py-2"><RoleIcon r={r} size={30} /><span className="min-w-0 flex-1"><span className="block truncate font-[550]">{loc(r.name)}</span><span className="block text-[11.5px] text-[var(--muted)]">{tt('common.held_by', num(r.manual + r.subscribers))}{r.perms?.length ? ` · ${tt('admin.user_detail.has_admin_access')}` : ''}</span></span></CommandItem>)}</CommandGroup></CommandList></Command>
       </motion.div> : <motion.div key="dur" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.15 }} className="p-3">
         <div className="flex items-center gap-3 rounded-[14px] bg-[var(--field)] p-2.5"><RoleIcon r={pick} size={34} /><div className="min-w-0 flex-1"><p className="truncate text-[13.5px] font-[600]">{loc(pick.name)}</p><button type="button" onClick={() => setPick(null)} className="text-[12px] text-[var(--muted)] hover:text-[var(--fg)]">{tt('admin.user_detail.choose_another_role')}</button></div></div>
-        <p className="mb-2 mt-4 px-0.5 text-[12px] font-[500] text-[var(--muted)]">{tt('admin.user_detail.how_long_should_it_last')}</p>
+        {!forGood && <><p className="mb-2 mt-4 px-0.5 text-[12px] font-[500] text-[var(--muted)]">{tt('admin.user_detail.how_long_should_it_last')}</p>
         <div className="grid grid-cols-3 gap-1.5">{DURATIONS.map(([v, l]) => <button key={v} type="button" onClick={() => setDur(v)} className={cn('h-9 rounded-[10px] text-[12.5px] font-[550] transition-colors', dur === v ? 'bg-[var(--fg)] text-[var(--bg)]' : 'bg-[var(--field)] hover:bg-[var(--field-hover)]')}>{l}</button>)}</div>
-        <AnimatePresence initial={false}>{dur === 'custom' && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden"><Input type="date" className="mt-2" value={date} min={plusDays(1)} onChange={(e) => setDate(e.target.value)} aria-label={tt('common.end_date')} /></motion.div>}</AnimatePresence>
-        <p className="mt-3 px-0.5 text-[12px] text-[var(--muted)]">{exp ? tt('admin.user_detail.removed_automatically_on', day(exp)) : tt('admin.user_detail.stays_until_you_take_it')}</p>
-        <Button className="mt-3 w-full" disabled={busy || (dur === 'custom' && !date)} onClick={async () => { if (await onAdd(pick.id, exp)) setOpen(false); }}><Icon icon={Tick02Icon} size={15} />{tt('admin.user_detail.give_the_role', loc(pick.name))}</Button>
+        <AnimatePresence initial={false}>{dur === 'custom' && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden"><Input type="date" className="mt-2" value={date} min={plusDays(1)} onChange={(e) => setDate(e.target.value)} aria-label={tt('common.end_date')} /></motion.div>}</AnimatePresence></>}
+        <p className="mt-3 px-0.5 text-[12px] text-[var(--muted)]">{forGood ? tt('admin.user_detail.super_admin_has_no_end') : exp ? tt('admin.user_detail.removed_automatically_on', day(exp)) : tt('admin.user_detail.stays_until_you_take_it')}</p>
+        <Button className="mt-3 w-full" disabled={busy || (!forGood && dur === 'custom' && !date)} onClick={async () => { if (await onAdd(pick.id, exp)) setOpen(false); }}><Icon icon={Tick02Icon} size={15} />{tt('admin.user_detail.give_the_role', loc(pick.name))}</Button>
       </motion.div>}</AnimatePresence>
     </P.Content></P.Root>;
 }

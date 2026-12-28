@@ -13,13 +13,15 @@ import { listRooms, listUsers, logAdmin, overview, readLog, reviewable, roomRevi
 import { localeOf, MailError, mailAdmin, render, setMail, setTemplate, templatesAdmin, testMail } from './mail';
 const sample: Record<string, string> = { name: 'Alex', url: 'https://openparty.me/…', code: '482913', title: "Server w2 isn't responding", text: "w2 (Europe) hasn't answered health checks for 3 minutes." };
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
-import { RoleError, isSuper, superOnly, createRole, deleteRole, listRoles, orderRoles, roleMembers, rolesOfUser, setUserRoles, staffRoles, touchedRoles, updateRole } from './roles';
+import { askUpdates, UpdateError, updatesAdmin } from './updates';
+import { iceServers, serverCode, setTurn, turnAdmin, TurnError } from './turn';
+import { RoleError, guardSuper, isSuper, superOnly, createRole, deleteRole, listRoles, orderRoles, roleMembers, rolesOfUser, setUserRoles, staffRoles, touchedRoles, updateRole } from './roles';
 import { PERMS, mayCall, staffOf } from './perms';
 import { FinanceError, addExpense, deleteExpense, finance, updateExpense } from './finance';
 import { raiseAllowances } from './usage';
 import { addCardUrl, billingDetails, cancelSub, changePlan, changePreview, invoiceOf, methodsOf, ordersOf, plansForSale, freePlan, refresh as billingRefresh, removeMethod, resumeSub, setBillingDetails, setDefaultMethod, subscriptionOf } from './billing';
 import { BillingError, adminBilling, billingEnabled, billingOf, check as polarCheck, checkout, connectWebhook, createProduct, events as billingEvents, canSeeRevenue, failedEvents, metrics as polarMetrics, portal, products as polarProducts, setListed, retryEvent, setPolarCfg, subscribers } from './billing';
-import { SessionError, ensureSession, endSession, getSession, publish, feed, restreamAll, streamCfg, roomView, planChanged, moveSessionOwner, withRoomLock, withAccountLock, reserveSlot, releaseSlot, takeoverLimits } from './sessions';
+import { SessionError, ensureSession, endSession, getSession, publish, feed, restreamAll, streamCfg, roomView, planChanged, turnChanged, moveSessionOwner, withRoomLock, withAccountLock, reserveSlot, releaseSlot, takeoverLimits } from './sessions';
 import { listWorkers, health, getWorker, workerApi, pickWorker, regions } from './workers';
 import { syncLinks } from './streamlink';
 import { searchRoom, withReplies } from './chat';
@@ -62,8 +64,10 @@ const EXPENSE = t.Object({ name: t.String({ maxLength: 60 }), category: t.String
 async function target(id: string, by: { id: string; role?: string | null }, self = false) {
   const [u] = await db.select({ id: schema.user.id, role: schema.user.role }).from(schema.user).where(eq(schema.user.id, id)); if (!u) fail(404, 'server.user_not_found');
   if (!self && u!.id === by.id) fail(400, 'server.you_cant_do_this_to_2'); if (u!.role === 'admin' && by.role !== 'admin') fail(403, 'server.only_full_admins_can_act');
+  if (!self || id !== by.id) await guardSuper(id, by.id);
   return u!;
 }
+async function onlySuper(uid: string) { if (!(await isSuper(uid))) fail(403, 'server.only_super_admins_can_do'); }
 /** A billing call: its BillingError becomes the answer's status and plain sentence. */
 async function billed<T>(f: () => Promise<T>) { try { return await f(); } catch (e) { if (e instanceof BillingError) return fail(e.status, e.message); throw e; } }
 /** At most n of these per account per hour. */
@@ -732,6 +736,22 @@ export const routes = new Elysia({ prefix: '/api' })
     .delete('/notify/:id', async ({ params, user }) => { const n = await import('./notify'); await logAdmin(user!.id, 'notify.drop', null, { id: params.id }); await n.dropChannel(params.id, user!.id); return n.channelsAdmin(); })
     .post('/notify/:id/test', async ({ params, user }) => { if (!(await allow(`notifytest:${user!.id}`, 20, 3600))) fail(429, 'server.too_many_attempts'); const n = await import('./notify');
       try { return await n.testChannel(params.id); } catch (e) { if (e instanceof n.NotifyError) return fail(e.status, e.message); throw e; } })
+    // ---- TURN and the code for new machines: secrets of the whole installation, so Süper Admin only ----
+    .get('/turn', async ({ user }) => { await onlySuper(user!.id); return turnAdmin(); })
+    .put('/turn', async ({ body, user }) => { await onlySuper(user!.id); const fields = Object.keys(body); if (!fields.length) return turnAdmin();
+      try { await setTurn(body, user!.id); } catch (e) { if (e instanceof TurnError) return fail(e.status, e.message); throw e; }
+      await logAdmin(user!.id, 'turn.config', null, { fields }); void turnChanged().catch((e) => console.warn('[turn]', (e as Error).message)); return turnAdmin();
+    }, { body: t.Object({ urls: t.Optional(t.Union([t.String({ maxLength: 2000 }), t.Null()])), streamerUrls: t.Optional(t.Union([t.String({ maxLength: 2000 }), t.Null()])), secret: t.Optional(t.Union([t.String({ maxLength: 200 }), t.Null()])) }) })
+    // Short-lived credentials of the saved settings: the page asks each address for a relay with them.
+    .post('/turn/test', async ({ user }) => { await onlySuper(user!.id); if (!(await allow(`turntest:${user!.id}`, 30, 3600))) fail(429, 'server.too_many_attempts'); return iceServers(user!.id); })
+    .post('/workers/code', async ({ body, user, set }) => { await onlySuper(user!.id); if (!(await allow(`servercode:${user!.id}`, 20, 3600))) fail(429, 'server.too_many_attempts');
+      set.headers['cache-control'] = 'no-store'; try { const code = await serverCode(body.kind); await logAdmin(user!.id, 'worker.code', null, { kind: body.kind }); return { code }; } catch (e) { if (e instanceof TurnError) return fail(e.status, e.message); throw e; }
+    }, { body: t.Object({ kind: t.Union([t.Literal('node'), t.Literal('turn')]) }) })
+    // ---- updates of the machines themselves: Süper Admin only ----
+    .get('/updates', async ({ user, query }) => { await onlySuper(user!.id); return updatesAdmin(query.check === '1' && (await allow(`updatecheck:${user!.id}`, 30, 3600))); }, { query: t.Object({ check: t.Optional(t.String()) }) })
+    .post('/updates', async ({ body, user }) => { await onlySuper(user!.id); if (!(await allow(`update:${user!.id}`, 20, 3600))) fail(429, 'server.too_many_attempts');
+      await logAdmin(user!.id, 'machine.update', null, { ids: body.ids });
+      try { await askUpdates(body.ids); } catch (e) { if (e instanceof UpdateError) return fail(e.status, e.message); throw e; } return updatesAdmin(); }, { body: t.Object({ ids: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 64 }) }) })
     .get('/mail', () => mailAdmin())
     .put('/mail', async ({ body, user }) => { const fields = Object.keys(body ?? {}); await logAdmin(user!.id, 'mail.config', null, { fields });
       try { await setMail(body as any, user!.id); } catch (e) { if (e instanceof MailError) return fail(e.status, e.message); throw e; } return mailAdmin(); })

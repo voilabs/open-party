@@ -3,13 +3,15 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
-import { Add01Icon, ArrowRight01Icon, Delete02Icon, Globe02Icon, PencilEdit02Icon, SquareLock02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, ArrowRight01Icon, Delete02Icon, Globe02Icon, Key01Icon, PencilEdit02Icon, SquareLock02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { percent, tt } from '@/i18n';
 import { confirmAsk } from '@/components/ask';
 import { Button, Dialog, Field, Icon, Input, Switch } from '@/components/ui';
 import { api, cn } from '@/lib/utils';
 import { ago, Back, Card, Empty, Facts, Failed, gb, Loading, Meter, Page, RoleTag, SaveTop, Tag, usePoll } from './kit';
 import type { RoleRow } from './Settings';
+import { useMe } from './index';
+import { ServerCode } from './ServerCode';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Badge } from '@/lib/badges';
 
@@ -24,9 +26,9 @@ const Access = ({ w, roles }: { w: W; roles: RoleRow[] }) => !w.roles.length ? <
   : <span className="flex flex-wrap gap-1.5">{w.roles.map((id) => { const r = roles.find((x) => x.id === id); return r ? <RoleTag key={id} name={r.name} badge={r.badge} /> : null; })}</span>;
 /** Every server as a summary card; the details and every change are on its own page. */
 export function Workers() {
-  const { data, err, load } = usePoll<W[]>(() => api('/admin/workers'), 10_000); const [add, setAdd] = useState(false); const [f, setF] = useState({ id: '', browserUrl: '', streamerUrl: '' }); const router = useRouter(); const roles = useRoles();
+  const { data, err, load } = usePoll<W[]>(() => api('/admin/workers'), 10_000); const [add, setAdd] = useState(false); const [f, setF] = useState({ id: '', browserUrl: '', streamerUrl: '' }); const router = useRouter(); const roles = useRoles(); const me = useMe(); const [code, setCode] = useState(false);
   const live = data?.reduce((a, w) => a + (w.health?.live ?? 0), 0) ?? 0, cap = data?.filter((w) => w.enabled).reduce((a, w) => a + w.maxSessions, 0) ?? 0;
-  return <Page title={tt('common.servers')} desc={data?.length ? tt('admin.workers.servers_sessions_open_new_sessions', data.length, live, cap) : tt('admin.workers.machines_that_run_the_shared')} actions={<Button onClick={() => setAdd(true)}><Icon icon={Add01Icon} />{tt('admin.workers.add_server')}</Button>}>
+  return <Page title={tt('common.servers')} desc={data?.length ? tt('admin.workers.servers_sessions_open_new_sessions', data.length, live, cap) : tt('admin.workers.machines_that_run_the_shared')} actions={<div className="flex flex-wrap gap-2">{me.super && <Button variant="soft" onClick={() => setCode(true)}><Icon icon={Key01Icon} />{tt('admin.workers.server_code')}</Button>}<Button onClick={() => setAdd(true)}><Icon icon={Add01Icon} />{tt('admin.workers.add_server')}</Button></div>}>
     {!data ? err ? <Card flush><Failed why={err} retry={load} /></Card> : <div className="grid gap-4 lg:grid-cols-2">{[0, 1].map((i) => <div key={i} className="a-card h-48 animate-pulse" />)}</div>
       : !data.length ? <Card flush><Empty>{tt('admin.workers.no_servers_registered_so_no')}</Empty></Card>
       : <div className="grid gap-4 lg:grid-cols-2">{data.map((w, i) => { const h = w.health, [label, tone] = state(w);
@@ -40,6 +42,7 @@ export function Workers() {
             <div className="mt-auto flex items-center gap-3 pt-6 text-[12.5px] text-[var(--muted)]"><span>{tt('admin.workers.last_answer', seen(w))}</span>{h?.gpu && <span>· {h.gpu.name}</span>}
               <span className="ml-auto inline-flex items-center gap-1 font-[500] text-[var(--fg)] opacity-0 transition-opacity group-hover:opacity-100">{tt('admin.workers.details')}<Icon icon={ArrowRight01Icon} size={14} /></span></div>
           </Link></motion.div>; })}</div>}
+    {me.super && <ServerCode open={code} onOpenChange={setCode} onAdd={() => setAdd(true)} />}
     <Dialog open={add} onOpenChange={setAdd} title={tt('admin.workers.add_server')} description={tt('admin.workers.the_browser_and_stream_services')}><form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); try { await api('/admin/workers', { method: 'POST', json: f }); toast.success(tt('admin.workers.server_added')); setAdd(false); router.push(`/admin/servers/${f.id}`); setF({ id: '', browserUrl: '', streamerUrl: '' }); } catch (x) { toast.error((x as Error).message); } load(); }}>
       <Field label={tt('admin.workers.short_name')}><Input required maxLength={32} pattern="[a-z0-9\-]+" title={tt('admin.workers.lowercase_letters_digits_and_hyphens')} placeholder="w2" value={f.id} onChange={(e) => setF({ ...f, id: e.target.value.trim() })} /></Field>
       <Field label={tt('admin.workers.browser_address')}><Input required type="url" placeholder="http://worker2:9400" value={f.browserUrl} onChange={(e) => setF({ ...f, browserUrl: e.target.value })} /></Field>

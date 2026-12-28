@@ -1,7 +1,7 @@
 import { eachLang } from './langs';
 // Role management for the admin panel: the roles, who holds them, and which Polar products give them.
 import { msg } from './langs';
-import { and, eq, gt, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { db, schema } from './db';
 import { redis } from './redis';
 import { getSettings } from './settings';
@@ -95,13 +95,15 @@ export async function rolesOfUser(uid: string) {
 export async function setUserRoles(uid: string, want: { id: string; expiresAt?: string | null }[], by: string) {
   const roles = await allRoles(); if (want.some((w) => !roles.some((r) => r.id === w.id))) throw new RoleError(400, 'common.role_not_found');
   for (const w of want) if (w.expiresAt && (Number.isNaN(+new Date(w.expiresAt)) || +new Date(w.expiresAt) <= Date.now())) throw new RoleError(400, 'server.the_end_date_must_be');
-  const was = await planOf(uid), cur = await db.select().from(UR).where(eq(UR.userId, uid));
+  // Süper Admin has no end date: when the last one ran out, nobody could give the role again.
   const sup = roles.find((r) => r.system === 'superadmin');
-  if (sup && cur.some((c) => c.roleId === sup.id) && !want.some((w) => w.id === sup.id)) {
-    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(UR).where(and(eq(UR.roleId, sup.id), live()));
-    if (n <= 1) throw new RoleError(409, 'server.the_last_super_admin_cant');
-  }
+  if (sup && want.some((w) => w.id === sup.id && w.expiresAt)) throw new RoleError(400, 'server.super_admin_has_no_end');
+  const was = await planOf(uid), cur = await db.select().from(UR).where(eq(UR.userId, uid));
   await db.transaction(async (tx) => {
+    if (sup && cur.some((c) => c.roleId === sup.id) && !want.some((w) => w.id === sup.id)) {
+      await tx.select({ id: UR.userId }).from(UR).where(eq(UR.roleId, sup.id)).for('update');   // two of them taking each other's role at once: the second waits, then counts again
+      if (!(await othersSuper(uid, sup.id, tx))) throw new RoleError(409, 'server.the_last_super_admin_cant');
+    }
     const keep = want.map((w) => w.id); if (cur.some((c) => !keep.includes(c.roleId))) await tx.delete(UR).where(and(eq(UR.userId, uid), keep.length ? notInArray(UR.roleId, keep) : undefined));
     for (const w of want) { const exp = w.expiresAt ? new Date(w.expiresAt) : null, old = cur.find((c) => c.roleId === w.id);
       if (!old) await tx.insert(UR).values({ userId: uid, roleId: w.id, by, expiresAt: exp });
@@ -118,6 +120,19 @@ export async function syncAdmin(uid: string) {
   const [u] = await db.select({ role: schema.user.role }).from(schema.user).where(eq(schema.user.id, uid)); if (!u) return;
   if (has && u.role !== 'admin') await db.update(schema.user).set({ role: 'admin' }).where(eq(schema.user.id, uid));
   else if (!has && u.role === 'admin') await db.update(schema.user).set({ role: 'user' }).where(eq(schema.user.id, uid));
+}
+/** How many other accounts hold Süper Admin and can really use it: not banned, and for good. */
+async function othersSuper(uid: string, role: string, on: Pick<typeof db, 'select'> = db) {
+  const U = schema.user; const [{ n }] = await on.select({ n: sql<number>`count(*)::int` }).from(UR).innerJoin(U, eq(U.id, UR.userId))
+    .where(and(eq(UR.roleId, role), ne(UR.userId, uid), isNull(UR.expiresAt), or(isNull(U.banned), eq(U.banned, false)))); return n;
+}
+/** Banning, signing out or deleting an account: a Süper Admin can only be touched by another one. Throws when it may not happen. */
+export async function guardSuper(uid: string, by: string) {
+  if (uid !== by && (await isSuper(uid)) && !(await isSuper(by))) throw new RoleError(403, 'server.only_super_admins_can_act');
+}
+/** The account is the only Süper Admin left, so it can't go away. */
+export async function lastSuper(uid: string) {
+  const sup = (await allRoles()).find((r) => r.system === 'superadmin'); return !!sup && (await isSuper(uid)) && !(await othersSuper(uid, sup.id));
 }
 /** The account holds the Süper Admin role. */
 export async function isSuper(uid: string) {

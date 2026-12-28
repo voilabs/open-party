@@ -43,6 +43,7 @@ export function needs(method: string, path: string): Perm[] | null {
   if (is(/^\/rooms$/)) return ['rooms'];
   if (is(/^\/reports(\/.*)?$/)) return ['reports'];
   if (is(/^\/sessions(\/.*)?$/)) return ['sessions'];
+  if (is(/^\/workers\/code$/)) return null;   // and then Süper Admin only, like /turn
   if (is(/^\/workers(\/.*)?$/)) return ['servers'];
   if (is(/^\/settings$/)) return ['settings'];
   if (is(/^\/(mail|notify)(\/.*)?$/)) return ['settings'];

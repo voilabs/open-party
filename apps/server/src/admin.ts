@@ -41,7 +41,7 @@ export async function overview() {
   const B2 = await import('./billing'); const [payOn, payFailed, paySandbox] = await Promise.all([B2.billingEnabled(), B2.failedEvents(), B2.polarCfg().then((c) => c.sandbox)]);
   return { users, users7, usersPrev, banned, unverified, admins, roomsPublic, roomsPrivate, sessions24h, sessionsPrev, failed7, openReports, live: live.length, viewers,
     days: { users: fill(uDays), sessions: fill(sDays) }, workers, postgres: true, redis: redis.status === 'ready', tor: workers.some((w) => w.health?.tor), upSince: started, terms: TERMS,
-    setup: { mail: await (await import('./mail')).mailReady(), turn: env.turnUrls.length > 0, https: env.publicUrl.startsWith('https://'), google: !!env.google.id, github: !!env.github.id, url: env.publicUrl },
+    setup: { mail: await (await import('./mail')).mailReady(), turn: (await (await import('./turn')).turnAdmin()).ready, https: env.publicUrl.startsWith('https://'), google: !!env.google.id, github: !!env.github.id, url: env.publicUrl },
     billing: { enabled: payOn, failed: payFailed, sandbox: paySandbox },
     missing: (['name', 'address', 'email'] as const).filter((k) => !o[k]), off: { registration: !st.registrationOpen, rooms: !st.roomCreationEnabled, browsers: !st.browsersEnabled } };
 }

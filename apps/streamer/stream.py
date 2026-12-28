@@ -6,7 +6,7 @@ handles the clipboard (bounded) and reports the active window title.
 
 stdin: JSON lines from the agent. stdout: JSON lines to the agent. fd 3: binary fallback frames.
 """
-import zlib, json, os, sys, time, threading, hmac, hashlib, base64, subprocess, struct
+import json, os, sys, time, threading, hmac, hashlib, base64, subprocess, struct
 import faulthandler, signal
 faulthandler.register(signal.SIGUSR1, all_threads=True)  # diagnostics: `kill -USR1 <pid>` dumps every thread stack to stderr
 from urllib.parse import quote
@@ -37,24 +37,30 @@ def pick_encoder():
         if not has(e): continue
         if e == 'nvh264enc': return f'nvh264enc name=enc preset=low-latency-hq rc-mode=cbr bitrate={kbps} gop-size={FPS*2} zerolatency=true', e, kbps
         if e.startswith('vah264'): return f'{e} name=enc rate-control=cbr bitrate={kbps} key-int-max={FPS*2}', e, kbps
-        return f'x264enc name=enc tune=zerolatency speed-preset=ultrafast bitrate={kbps} key-int-max={FPS*2} bframes=0 threads=4', e, kbps
+        return None, 'x264', kbps  # opscreen encodes by itself
     raise SystemExit('no H.264 encoder')
 
 ENC, ENC_NAME, START_KBPS = pick_encoder()
+ASKED = HEIGHT
+# A picture larger than the browser's window holds nothing more, it only costs more: the player scales it up instead.
+HEIGHT = min(HEIGHT, VH) // 2 * 2
 # Adaptive bitrate stays under a ceiling set by the picture size: a 720p room (the free plan's top) never climbs past 3 Mbps,
 # so only higher plans pay for more bandwidth.
-MAX_KBPS = {480: 2000, 720: 3000, 1080: 8000}.get(HEIGHT, START_KBPS)
+MAX_KBPS = {480: 2000, 720: 3000, 1080: 8000}.get(ASKED, START_KBPS)
 width = int(round(VW * HEIGHT / VH / 2) * 2)
-venc_tail = ('! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline' if CODEC == 'h264' else '')
+# opscreen (opscreen.c) takes the picture when the browser has drawn one and, without a hardware encoder, also makes the
+# H.264: it knows which parts changed. One thread is the least work for 480p and 720p; 1080p needs two to keep up.
+CPUS = os.cpu_count() or 2
+source = (f'opscreen name=screen display-name={DISPLAY} view-width={VW} view-height={VH} width={width} height={HEIGHT} fps={FPS} bitrate={START_KBPS}'
+          f' threads={2 if HEIGHT > 720 and CPUS > 1 else 1} raw={"true" if ENC else "false"} max-level={os.environ.get("ENCODER_LEVEL") or 3} watching=false')
+if ENC: source += f' ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! {ENC}' + (' ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline' if CODEC == 'h264' else '')
 pay = (f'rtph264pay config-interval=-1 aggregate-mode=zero-latency pt=96 ! application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate=90000'
        if CODEC == 'h264' else 'rtpvp8pay pt=96 picture-id-mode=15-bit ! application/x-rtp,media=video,encoding-name=VP8,payload=96,clock-rate=90000')
 DESC = f'''
- ximagesrc name=screen display-name={DISPLAY} use-damage=false show-pointer=false startx=0 starty=0 endx={VW-1} endy={VH-1}
-   ! video/x-raw,framerate={FPS}/1 ! queue name=vq leaky=downstream max-size-buffers=2 ! videoconvert ! videoscale
-   ! video/x-raw,format=I420,width={width},height={HEIGHT} ! {ENC} {venc_tail} ! tee name=vt allow-not-linked=true
+ {source} ! tee name=vt allow-not-linked=true
  vt. ! queue max-size-buffers=4 leaky=downstream ! {pay} ! tee name=vrtp allow-not-linked=true
  vt. ! queue max-size-buffers=8 leaky=downstream ! valve name=vvalve drop=true drop-mode=forward-sticky-events ! appsink name=vsink emit-signals=true sync=false async=false max-buffers=8 drop=true
- pulsesrc server={PULSE.replace('unix:', '')} device=room.monitor do-timestamp=true buffer-time=40000 latency-time=10000
+ pulsesrc server={PULSE.replace('unix:', '')} device=room.monitor do-timestamp=true buffer-time=40000 latency-time=10000 provide-clock=false
    ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! level name=lvl interval=1000000000 post-messages=true ! audioresample ! opusenc bitrate=96000 frame-size=20 audio-type=generic
    ! tee name=at allow-not-linked=true
  at. ! queue max-size-buffers=10 leaky=downstream ! rtpopuspay pt=111 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=111,clock-rate=48000 ! tee name=artp allow-not-linked=true
@@ -64,7 +70,10 @@ VCAPS = ('application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate
          if CODEC == 'h264' else 'application/x-rtp,media=video,encoding-name=VP8,payload=96,clock-rate=90000')
 ACAPS = 'application/x-rtp,media=audio,encoding-name=OPUS,payload=111,clock-rate=48000,encoding-params=(string)2'  # Chrome needs opus/48000/2
 pipe = Gst.parse_launch(DESC)
-enc = pipe.get_by_name('enc'); vrtp = pipe.get_by_name('vrtp'); artp = pipe.get_by_name('artp')
+# Never the sound card's clock: PulseAudio's falls 1-1.5 s behind in its first seconds, and frames stamped with it make every
+# new viewer's browser hold the picture back (up to 0.8 s, 45 fps instead of 60) for the first half minute.
+pipe.use_clock(Gst.SystemClock.obtain())
+screen = pipe.get_by_name('screen'); enc = pipe.get_by_name('enc') or screen; vrtp = pipe.get_by_name('vrtp'); artp = pipe.get_by_name('artp')
 peers = {}  # peer id -> dict(webrtc, pads)
 kbps = START_KBPS
 
@@ -81,6 +90,20 @@ def turn_uris(peer):
 
 def force_key():
     enc.get_static_pad('src').send_event(GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0))
+
+# The browser draws no faster than somebody can see: the room's rate, half of it while the machine is short of time, and
+# barely while nobody watches. It reads the number from a file next to its display (apps/worker/mozilla.cfg).
+RATE_FILE = f'/tmp/.X11-unix/rate-{DISPLAY.lstrip(":")}'; told_rate = [0]
+def tell_rate():
+    r = 5 if not (peers or fallback_viewers) else FPS // 2 if screen.get_property('half') else FPS
+    if r == told_rate[0]: return
+    told_rate[0] = r
+    try:
+        with open(RATE_FILE + '.new', 'w') as f: f.write(str(r))
+        os.replace(RATE_FILE + '.new', RATE_FILE)
+    except OSError as e: print(f'rate: {e}', file=sys.stderr)
+def watching():
+    screen.set_property('watching', bool(peers) or fallback_viewers > 0); tell_rate()
 
 def add_peer(pid):
     if pid in peers: remove_peer(pid)
@@ -121,7 +144,7 @@ def add_peer(pid):
         tr.set_property('direction', SEND); tr.set_property('codec-preferences', Gst.Caps.from_string(caps))
         if caps is VCAPS: tr.set_property('do-nack', True)  # retransmit lost video packets instead of waiting for the next keyframe
         q.get_static_pad('src').link(pad)
-    peers[pid] = dict(w=w, q=(qv, qa), tees=(tv, ta))
+    peers[pid] = dict(w=w, q=(qv, qa), tees=(tv, ta)); watching()
     for e in (qv, qa, w): e.sync_state_with_parent()
     GLib.timeout_add(150, make_offer)
     GLib.timeout_add(400, lambda: (force_key(), False)[1])
@@ -144,7 +167,10 @@ def remove_peer(pid):
     if not p: return
     for tee, pad in ((vrtp, p['tees'][0]), (artp, p['tees'][1])):
         pad.unlink(pad.get_peer()); tee.release_request_pad(pad)
-    for e in (*p['q'], p['w']): e.set_state(Gst.State.NULL); pipe.remove(e)
+    # webrtcbin first: until a viewer is connected it holds the queues' threads, and stopping a queue waits for its thread. The
+    # other way round, one viewer whose connection never came up froze the picture for the whole room when they left.
+    for e in (p['w'], *p['q']): e.set_state(Gst.State.NULL); pipe.remove(e)
+    watching()
 
 def set_bitrate(k):
     global kbps
@@ -182,7 +208,7 @@ pipe.get_by_name('vsink').connect('new-sample', lambda s: pull(s, 'v'))
 pipe.get_by_name('asink').connect('new-sample', lambda s: pull(s, 'a'))
 def set_fallback(n):
     global fallback_viewers
-    fallback_viewers = max(0, n)
+    fallback_viewers = max(0, n); watching()
     for v in ('vvalve', 'avalve'): pipe.get_by_name(v).set_property('drop', fallback_viewers == 0)
     if fallback_viewers: force_key()
 
@@ -260,7 +286,7 @@ def key(k, down):
     if k in ('Shift', 'Control', 'Alt', 'AltGraph'): (held.add if down else held.discard)(k)
     xd.sync()
 # The pointer is in the picture only while somebody steers. When they let go it glides to the middle and is gone.
-screen = pipe.get_by_name('screen'); shown = [False]; parking = [0]; gliding = [False]
+shown = [False]; parking = [0]; gliding = [False]
 def show_pointer(on):
     if shown[0] != on: shown[0] = on; screen.set_property('show-pointer', on)
 def hide_pointer(): gliding[0] = False; show_pointer(False)
@@ -361,6 +387,9 @@ def handle(m):
     elif op == 'bitrate': set_bitrate(m['kbps'])
     elif op == 'keyframe': force_key()
     elif op == 'fallback': set_fallback(int(m['n']))
+    elif op == 'turn':  # the panel changed TURN: viewers who join from now on use it
+        global TURN_URLS, TURN_SECRET
+        TURN_URLS = [u for u in str(m['urls']).split(',') if u]; TURN_SECRET = str(m['secret'])
 
 def stdin_loop():
     for line in sys.stdin:
@@ -387,34 +416,17 @@ def on_msg(_, msg):
             audible_at[0] = now; emit(op='audible')
 bus.connect('message', on_msg)
 loop = GLib.MainLoop()
-# Watchdog input: count encoded video frames where both transports branch off. 'ready' waits for the first real frame,
-# and a heartbeat with the count goes out every second; the agent restarts us when it stops moving.
-frames = [0]
-def on_frame(_pad, _info):
-    frames[0] += 1
-    if frames[0] == 1: GLib.idle_add(lambda: (emit(op='ready', encoder=ENC_NAME, codec=CODEC, width=width, height=HEIGHT, fps=FPS, kbps=kbps), False)[1])
-    return Gst.PadProbeReturn.OK
-pipe.get_by_name('vt').get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, on_frame)
-# CPU saver, before colour conversion, scaling and encoding (the costly part). A captured frame identical to the last
-# one is a still screen (a paused film, a page being read): after half a second of stillness only 2 frames a second go
-# on. With nobody watching (no WebRTC peer, no fallback viewer) one frame every 2 s keeps the pipeline and the
-# watchdog alive. Any change on screen goes out at once.
-STILL_AFTER = 0.5; STILL_GAP = 0.5; IDLE_GAP = 2.0
-last_sum = [None]; still_since = [0.0]; last_out = [0.0]
-def on_raw(_pad, info):
-    buf = info.get_buffer(); now = time.monotonic()
-    ok, mi = buf.map(Gst.MapFlags.READ)
-    if not ok: return Gst.PadProbeReturn.OK
-    try: crc = zlib.crc32(mi.data)
-    finally: buf.unmap(mi)
-    if crc != last_sum[0]: last_sum[0] = crc; still_since[0] = now
-    watching = bool(peers) or fallback_viewers > 0
-    gap = IDLE_GAP if not watching else (STILL_GAP if now - still_since[0] >= STILL_AFTER else 0)
-    if gap and now - last_out[0] < gap: return Gst.PadProbeReturn.DROP
-    last_out[0] = now
-    return Gst.PadProbeReturn.OK
-pipe.get_by_name('vq').get_static_pad('src').add_probe(Gst.PadProbeType.BUFFER, on_raw)
-def heartbeat(): emit(op='progress', frames=frames[0]); (os.environ.get('HB_DEBUG') and print(f'hb {time.time():.1f} {frames[0]}', file=sys.stderr)); return True
+# Watchdog input: opscreen counts the pictures it finished. 'ready' waits for the first real one, and a heartbeat with the
+# count goes out every second; the agent restarts us when it stops moving. Nothing here runs per frame.
+def on_first(_pad, _info):
+    GLib.idle_add(lambda: (emit(op='ready', encoder=ENC_NAME, codec=CODEC, width=width, height=HEIGHT, fps=FPS, kbps=kbps), False)[1])
+    return Gst.PadProbeReturn.REMOVE
+pipe.get_by_name('vt').get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, on_first)
+def heartbeat():
+    g = screen.get_property; tell_rate()
+    emit(op='progress', frames=g('frames'), level=g('level'), half=g('half'), cost=round(g('cost'), 2))
+    if os.environ.get('HB_DEBUG'): print(f'hb {time.time():.1f} {g("frames")} level={g("level")} half={g("half")} {g("cost"):.1f}ms idle={g("idle"):.2f}', file=sys.stderr)
+    return True
 if pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
     emit(op='error', error='pipeline failed to start'); sys.exit(1)
 GLib.timeout_add(1000, title_poll)

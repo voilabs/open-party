@@ -56,6 +56,16 @@ await sql.begin(async (tx) => {
   const n = await tx`insert into user_roles (user_id, role_id) select id, ${sup.id} from "user" where role = 'admin' on conflict do nothing returning user_id`;
   console.log(`[migrate] system roles made; ${n.length} admin(s) became Süper Admin`);
 });
+// Süper Admin has no end date (it could be given one before): running ones become permanent, and when every one of them had already
+// run out, the one that lasted longest comes back, so the site is never left without a Süper Admin.
+await sql.begin(async (tx) => {
+  const [sup] = await tx`select id from roles where system = 'superadmin'`; if (!sup) return;
+  const kept = await tx`update user_roles set expires_at = null where role_id = ${sup.id} and expires_at > now() returning user_id`;
+  if (kept.length) console.log(`[migrate] ${kept.length} Süper Admin(s) no longer have an end date`);
+  if ((await tx`select 1 from user_roles where role_id = ${sup.id} and expires_at is null limit 1`).length) return;
+  const [back] = await tx`update user_roles set expires_at = null where role_id = ${sup.id} and user_id = (select user_id from user_roles where role_id = ${sup.id} order by expires_at desc limit 1) returning user_id`;
+  if (back) { await tx`update "user" set role = 'admin' where id = ${back.user_id}`; console.log('[migrate] the last Süper Admin had run out and is back'); }
+});
 // English is the default language: the built-in role names that were written in Turkish only get their English too.
 for (const [tr, en] of [['Kullanıcı', 'User'], ['Moderatör', 'Moderator'], ['Süper Admin', 'Super Admin']]) await sql`update roles set name = ${`<en-GB>${en}</en-GB><tr-TR>${tr}</tr-TR>`} where name = ${tr}`;
 await sql.end();

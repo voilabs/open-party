@@ -20,7 +20,7 @@
  worker ⇄ streamer : paylaşılan volume (/run/ow: X11 unix soketi + pulse soketi)
 ```
 * **worker**: yalnızca `ctl` ve `egress-tor` (ikisi de `internal: true`). Tor düşerse tarayıcının hiçbir çıkışı yoktur.
-* **streamer**: X ekranını ve pulse kaynağını unix soketlerinden okur, kodlar, TURN üzerinden yollar. Web içeriği burada çalışmaz.
+* **streamer**: X ekranını ve pulse kaynağını unix soketlerinden okur, kodlar, TURN üzerinden yollar. Yakalama ve H.264 kodlama `opscreen.c` içinde: yalnızca değişen alanları okur, boşta kalan işlemciye göre kaliteyi ayarlar, yetmezse kare hızını yarıya indirip tarayıcıya da söyler (`/tmp/.X11-unix/rate-<ekran>`). Web içeriği burada çalışmaz.
 * **TURN** origin dışında ayrı sunucuda (`infra/turn/`). Hem streamer hem istemci `iceTransportPolicy: relay` kullanır; ziyaretçi yalnızca TURN IP'sini görür.
 
 ## Akış
@@ -38,6 +38,10 @@
 
 ## Ölçek
 Tek sunucuda tüm servisler. Yatay: ek `worker`+`streamer` çiftleri `WORKER_ID` ile kaydolur (heartbeat), backend durumsuzdur (Redis + Postgres), birden çok backend replikası çalışabilir; oda WS'leri Redis pub/sub ile odayı tutan replikaya yönlendirilmez — her oda bir backend'e "sahip" kilidiyle bağlanır ve olaylar pub/sub ile yayılır.
+
+## Panelden güncelleme
+Hiçbir konteynere Docker erişimi verilmez. Panel (yalnızca Super Admin) `ops/ask/update` adında boş bir dosya bırakır; makinenin kendi systemd servisi (`openparty agent`, install.sh kurar) bunu görüp normal `openparty update` komutunu çalıştırır ve durumu `ops/state/state.json` dosyasına yazar. Konteynerler bu dosyayı yalnızca okuyabilir. Paneli ele geçiren biri en fazla en yeni sürümün kurulmasını isteyebilir. Uzak yayın sunucularına aynı istek streamer ajanı üzerinden gider (`/machine`, `/machine/update`).
+Çalışan ve en yeni sürüm, CI'ın imajlara koyduğu etiketlerden okunur (`updates.ts`). Dokploy kurulumları, systemd'siz makineler ve yalnızca TURN çalıştıran makineler panelden güncellenemez.
 
 ## Bilinçli sınırlar (dürüst notlar)
 * Tor Browser'ın fingerprint koruması korunur: UA değiştirilmez, Marionette/WebDriver açılmaz (navigator.webdriver sızdırır). Bu yüzden **sekme listesi ve URL**, Tor Browser'ın kendi araç çubuğundan yayında görünür; üst bardaki kontroller (yeni/kapat/önceki/sonraki sekme, geri/ileri/yenile, adres) klavye kısayollarıyla gerçek tarayıcıyı sürer. Etkin sekme başlığı X pencere adından okunur.

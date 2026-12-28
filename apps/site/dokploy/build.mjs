@@ -24,6 +24,7 @@ function composeFor(source, parts, ownDb) {
   let s = Object.fromEntries(Object.entries(c.services).filter(([, x]) => x.profiles.some((p) => wanted.includes(p))));
   for (const x of Object.values(s)) {
     delete x.profiles;
+    if (x.volumes) x.volumes = x.volumes.filter((v) => !v.startsWith('./ops/'));   // Dokploy does the updating here, not our own service
     if (x.image.includes('OP_VERSION')) x.pull_policy = 'always';   // so Dokploy's Deploy button also brings the newest version
   }
 
@@ -116,7 +117,7 @@ function templateFor(source, parts, compose, domain, { ownDb, set = {} }) {
   else if (has('turn')) say('# Copy this from the settings of your API.', 'TURN_SECRET=');
   if (has('api') && !has('node')) say('# Your streaming servers, by their private address, separated by commas: name=http://10.0.0.7:9400|http://10.0.0.7:9500', 'WORKERS=');
   if (has('node') && !has('api')) say('# The private address of this machine, such as its WireGuard or Tailscale one. The API reaches ports 9400 and 9500 there,', '# without encryption: never use a public address.', 'NODE_BIND=');
-  if (has('node')) say("# Rooms at once, about 2.5 GB of memory each. The CPU numbers can't be higher than what the server has.", 'WORKER_MAX_SESSIONS=2', 'WORKER_MEMORY=6g', 'WORKER_CPUS=2', 'STREAMER_CPUS=2');
+  if (has('node')) say('# Rooms at once, about 2.5 GB of memory each.', 'WORKER_MAX_SESSIONS=2', 'WORKER_MEMORY=6g');
   if (has('turn') && has('api')) say("# Set these only when your domain is behind a proxy such as Cloudflare: the server's own address.", 'TURN_HOST=', 'TURN_PUBLIC_IP=');
   else {
     if (has('api') || has('node')) say(`# The public address of ${has('turn') ? 'this machine' : 'your TURN server'}.${has('api') ? ` Empty: turn.${domain}.` : ''}`, 'TURN_HOST=');

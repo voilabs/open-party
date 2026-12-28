@@ -3,7 +3,7 @@
 import { spawn, type ServerWebSocket } from 'bun';
 import { spawn as nspawn, type ChildProcess } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 
 const SECRET = process.env.STREAMER_SECRET || '';
@@ -11,8 +11,16 @@ if (SECRET.length < 32) { console.error('[streamer] STREAMER_SECRET must be at l
 const same = (got: string | null) => { const a = Buffer.from(got ?? ''), b = Buffer.from(SECRET); return a.length === b.length && timingSafeEqual(a, b); };
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
 
+/** Updates from the admin panel: this machine's own service (install.sh) writes the state; all we can do is ask. The API has the same in updates.ts. */
+const machine = () => { if (!existsSync('/ops/state')) return null; let s: any = null; try { s = JSON.parse(readFileSync('/ops/state/state.json', 'utf8')); } catch { /* the service is off */ }
+  return { state: s, alive: !!s && Date.now() / 1000 - s.at < 60, pending: existsSync('/ops/ask/update') }; };
+
 type Cfg = { display: number; codec: 'h264' | 'vp8'; height: number; fps: number; viewW: number; viewH: number };
-type Room = { killAt?: number; healthySince?: number; spawnAt?: number; lastAdvance?: number; lastBeat?: number; frames?: number; timer?: ReturnType<typeof setTimeout>; id: string; cfg: Cfg; proc?: ChildProcess; restarts: number; stopping: boolean; info?: any; peers: Map<string, ServerWebSocket<unknown>>; socks: Set<ServerWebSocket<unknown>>; fb: Map<ServerWebSocket<unknown>, number> };
+/** TURN values the backend sends; what it leaves out comes from this machine's own settings. */
+type Turn = { urls?: string[]; secret?: string };
+const turnOf = (x: any): Turn => ({ ...(Array.isArray(x?.urls) && x.urls.length && x.urls.every((u: unknown) => typeof u === 'string' && /^turns?:[^\s,]+$/.test(u)) ? { urls: x.urls } : {}), ...(typeof x?.secret === 'string' && x.secret ? { secret: x.secret } : {}) });
+const turnNow = (t: Turn) => ({ urls: t.urls?.join(',') ?? process.env.TURN_URLS ?? '', secret: t.secret ?? process.env.TURN_SECRET ?? '' });
+type Room = { turn: Turn; killAt?: number; healthySince?: number; spawnAt?: number; lastAdvance?: number; lastBeat?: number; frames?: number; timer?: ReturnType<typeof setTimeout>; id: string; cfg: Cfg; proc?: ChildProcess; restarts: number; stopping: boolean; info?: any; peers: Map<string, ServerWebSocket<unknown>>; socks: Set<ServerWebSocket<unknown>>; fb: Map<ServerWebSocket<unknown>, number> };
 const rooms = new Map<string, Room>();
 // Several backend replicas may each hold viewers of one room: per-peer messages go to the replica that
 // added the peer, room-wide ones to every replica that spoke for the room.
@@ -31,7 +39,7 @@ function launch(r: Room): boolean {
   try { p = nspawn('python3', ['-u', 'stream.py'], {
     stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
     env: { ...process.env, ROOM: r.id, DISPLAY: `:${c.display}`, PULSE_SERVER: `unix:/tmp/.X11-unix/pa-${c.display}/native`, CODEC: c.codec,
-      HEIGHT: String(c.height), FPS: String(c.fps), VIEW_W: String(c.viewW), VIEW_H: String(c.viewH), FALLBACK_FD: '1' },
+      HEIGHT: String(c.height), FPS: String(c.fps), VIEW_W: String(c.viewW), VIEW_H: String(c.viewH), FALLBACK_FD: '1', TURN_URLS: turnNow(r.turn).urls, TURN_SECRET: turnNow(r.turn).secret },
   }); } catch (e) { send({ room: r.id, op: 'error', error: 'stream start failed' }); return false; }
   console.log(`[streamer] ${r.id}: pipeline pid ${p.pid}`);
   r.proc = p; r.spawnAt = Date.now(); r.lastAdvance = 0; r.lastBeat = 0; r.frames = 0; r.killAt = 0; r.healthySince = 0; r.info = undefined;
@@ -104,20 +112,25 @@ Bun.serve({
       frames: r.proc ? r.frames ?? 0 : 0, frameAge: r.proc && r.lastAdvance ? Date.now() - r.lastAdvance : null,
       state: !r.proc ? (r.timer ? 'backoff' : 'failed') : r.killAt ? 'stalled' : !r.lastAdvance ? 'starting' : Date.now() - r.lastAdvance < 3000 ? 'healthy' : 'stalled' })), load: os.loadavg()[0], cpus: os.cpus().length, memFree: os.freemem(), memTotal: os.totalmem(), gpu });
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
+    if (u.pathname === '/machine' && req.method === 'GET') return json({ machine: machine() });
+    if (u.pathname === '/machine/update' && req.method === 'POST') { if (!machine()?.alive) return json({ error: 'updates are off' }, 409); writeFileSync('/ops/ask/update', ''); return json({ ok: true }); }
     if (u.pathname === '/ctl') return srv.upgrade(req) ? undefined : json({ error: 'ws only' }, 400);
     const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
     if (m && req.method === 'PUT') {
       const b = await req.json().catch(() => ({}));
-      const old = rooms.get(m[1]);
+      const old = rooms.get(m[1]); if (old && b.turn) old.turn = turnOf(b.turn);
       if (old && !old.proc && old.timer) { old.cfg = clampCfg(b, old.cfg); return json({ ok: true, pending: true }); }  // a relaunch is already scheduled: keep budget and viewers
       if (old && !old.proc) stop(old.id);  // no pipeline and no retry pending (gave up, or display was gone): start over clean
       else if (old) { old.cfg = clampCfg(b, old.cfg); restart(old); return json({ ok: true, restarted: true }); }
       if (!Number.isInteger(b.display)) return json({ error: 'display required' }, 400);
-      const r: Room = { id: m[1], cfg: clampCfg(b), restarts: 0, stopping: false, peers: new Map(), socks: new Set(), fb: new Map() };
+      const r: Room = { id: m[1], cfg: clampCfg(b), turn: turnOf(b.turn), restarts: 0, stopping: false, peers: new Map(), socks: new Set(), fb: new Map() };
       rooms.set(r.id, r);
       if (!launch(r)) { stop(r.id); return json({ error: 'stream start failed' }, 503); }  // tell the backend the truth
       return json({ ok: true });
     }
+    const tm = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/turn$/);
+    if (tm && req.method === 'PUT') { const r = rooms.get(tm[1]); if (!r) return json({ error: 'not found' }, 404);
+      r.turn = turnOf(await req.json().catch(() => ({}))); toPy(r, { op: 'turn', ...turnNow(r.turn) }); return json({ ok: true }); }
     if (m && req.method === 'DELETE') return json({ stopped: stop(m[1]) });
     return json({ error: 'not found' }, 404);
   },

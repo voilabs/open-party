@@ -143,7 +143,7 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
 <details>
 <summary>Splitting it over several machines</summary>
 
-1. Install the API first (`full`, `api` or your own mix), then run `openparty code` there. It prints a code with the shared secrets.
+1. Install the API first (`full`, `api` or your own mix), then run `openparty code` there, or press **Server code** on the admin panel's Servers page (Super Admin only). You get a code with the shared secrets.
 2. On the streaming server, run the installer with `--mode node` and paste the code. The API reaches it on ports 9400 and 9500
    **without encryption**, so the two machines need a private network such as WireGuard or Tailscale. The installer refuses a public address.
    No private network? Give `127.0.0.1` as the address, run a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
@@ -165,6 +165,7 @@ The installer leaves a command in the install folder, `/opt/openparty/openparty`
 | `status`, `logs [service]` | Shows what is running |
 | `start`, `stop`, `restart` | Run `restart` after changing `.env` |
 | `update` | Makes a backup, then gets the newest version |
+| `remote on`, `remote off` | Allows updates from the admin panel (**Updates**, Super Admins only), or not. On by default on Linux with systemd |
 | `backup` | Saves the database, uploads and settings in one file. Your own database (`--db`) is not included |
 | `uninstall` | Removes it and keeps your data. With `--data`, deletes the data too |
 

@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN apt-get update && apt-get install -y --no-install-recommends firefox-esr && rm -rf /var/lib/apt/lists/* \
  && firefox-esr --version > /opt/ow-firefox-version 2>/dev/null || true
 COPY policies.json /usr/lib/firefox-esr/distribution/policies.json
+COPY autoconfig.js /usr/lib/firefox-esr/defaults/pref/autoconfig.js
+COPY mozilla.cfg /usr/lib/firefox-esr/mozilla.cfg
 # New tab page: our own unsigned extension (ESR allows unsigned add-ons with xpinstall.signatures.required=false),
 # force-installed by policy like uBO Lite.
 COPY newtab /tmp/newtab

@@ -3,6 +3,7 @@
 import { eq } from 'drizzle-orm';
 import { db, schema } from './db';
 import { env } from './env';
+import { streamerTurn } from './turn';
 import { redis } from './redis';
 
 export type Health = { id: string; ok: boolean; tor: boolean; live: number; max: number; load: number; cpus: number; memTotal: number; memFree: number;
@@ -84,8 +85,13 @@ export const workerApi = {
   startBrowser: (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}) }) }, 30000) as Promise<{ display: number; gen?: string }>,
   resumeFile: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/resume`, {}, 5000) as Promise<{ data?: string }>).then((r) => r?.data ?? null).catch(() => null),
   stopBrowser: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
-  startStream: (w: W, room: string, cfg: object) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'PUT', body: JSON.stringify(cfg) }),
+  startStream: async (w: W, room: string, cfg: object) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'PUT', body: JSON.stringify({ ...cfg, turn: await streamerTurn() }) }),
+  /** New TURN values for a running stream: the next viewers use them, nobody's picture stops. */
+  tellTurn: async (w: W, room: string) => call(`${w.streamerUrl}/sessions/${room}/turn`, { method: 'PUT', body: JSON.stringify(await streamerTurn()) }),
   streamHealth: async (w: W, room: string) => ((await call(`${w.streamerUrl}/health`, {}, 3000)) as any)?.rooms?.find((x: any) => x.room === room) ?? null,
+  /** The machine it runs on, for updates from the panel (updates.ts). */
+  machine: async (w: W) => (await call(`${w.streamerUrl}/machine`, {}, 4000)).machine ?? null,
+  updateMachine: (w: W) => call(`${w.streamerUrl}/machine/update`, { method: 'POST' }, 5000),
   stopStream: (w: W, room: string) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
 };
 /** The regions rooms can be started in, with whether a healthy worker there has room right now. */
