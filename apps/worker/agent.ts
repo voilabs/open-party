@@ -5,13 +5,16 @@ import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync, readdirSync, ex
 import { timingSafeEqual } from 'node:crypto';
 import { connect } from 'node:net';
 import os from 'node:os';
-import { lookup } from 'node:dns/promises';
-import { attachTunnel, startRelay, tunnelSocket, type Relay, type TunnelData } from './relay';
+import { attachTunnel, cut, startRelay, tunnelSocket, type Relay, type TunnelData, type Way } from './relay';
 
 const SECRET = process.env.WORKER_SECRET || '';
 if (SECRET.length < 32) { console.error('[worker] WORKER_SECRET must be at least 32 chars'); process.exit(1); }
 const MAX = Math.max(1, Number(process.env.WORKER_MAX_SESSIONS) || 4);
-const SOCKS_HOST = process.env.TOR_SOCKS_HOST || 'tor', SOCKS_PORT = Number(process.env.TOR_SOCKS_PORT) || 9050;
+const TOR: Way = { host: process.env.TOR_SOCKS_HOST || 'tor', port: Number(process.env.TOR_SOCKS_PORT) || 9050 };
+/** The other way out: next to the streamer (its exit.ts), which has it open only while the admin panel says so. */
+const EXIT: Way = { host: process.env.EXIT_SOCKS_HOST || 'streamer', port: 1080 };
+/** Tor, until the backend says otherwise. */
+let way = TOR;
 const SESSION_MEM_MB = Number(process.env.SESSION_MEM_MB) || 2560;
 const FF = '/usr/lib/firefox-esr/firefox-esr';
 // KSM opt-in (Linux 6.4+): every Firefox started from here inherits it, so the host can merge the many identical memory
@@ -32,12 +35,15 @@ const same = (got: string | null) => { const a = Buffer.from(got ?? ''), b = Buf
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A time zone the browser knows, or nothing. */
+const zone = (z: unknown) => { if (typeof z !== 'string' || !/^[A-Za-z][A-Za-z0-9_+\/-]{1,63}$/.test(z)) return; try { new Intl.DateTimeFormat('en', { timeZone: z }); return z; } catch { return; } };
+
 function freeDisplay() { for (let n = 10; n < 200; n++) if (![...sessions.values()].some((s) => s.display === n) && !existsSync(`/tmp/.X11-unix/X${n}`)) return n; throw new Error('no display'); }
 
 async function waitFor(path: string, ms = 10000) { const t = Date.now(); while (!existsSync(path)) { if (Date.now() - t > ms) throw new Error('timeout ' + path); await wait(50); } }
 
 // fresh: the control plane has no record of this room, so whatever runs here is an orphan and must not be handed out.
-async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30, home = false) {
+async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30, home = false, tz?: string) {
   if (!/^[0-9a-f-]{36}$/.test(room)) throw new Error('bad room id');
   if (sessions.has(room)) { if (!fresh) return sessions.get(room)!; await stop(room); }
   if (sessions.size >= MAX) throw new Error('worker full');
@@ -60,8 +66,7 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
     await waitFor(`${pa}/native`);
     spawn(['pactl', 'set-default-sink', 'room'], { env }).exited;
     // No local DNS in this container: the proxy must be given as an address.
-    const socksIp = /^\d+\.\d+\.\d+\.\d+$/.test(SOCKS_HOST) ? SOCKS_HOST : (await lookup(SOCKS_HOST, { family: 4 }).catch((e) => { if (home) return { address: SOCKS_HOST }; throw e; })).address;
-    const relay = await startRelay(socksIp, SOCKS_PORT, home);
+    const relay = await startRelay(() => way, home);
     if (sessions.get(room) !== s) { relay.close(); throw new Error('session stopped during start'); }  // stopped meanwhile: leave no orphan
     s.relay = relay;
     // No part of the browser UI is a window-drag handle: Firefox never asks the window manager to move the window,
@@ -103,6 +108,9 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
       // A step below the display and the sound: when the machine is short of time, those must not wait for a page.
       const p = spawn(['nice', '-n', '5', FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
         ...env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_APP_LAUNCHER: 'encriva', OW_RATE_FILE: `/tmp/.X11-unix/rate-${display}`,
+        // The clock of whoever opened the room. A container runs on UTC, so sites showed the wrong hour, and YouTube stops a
+        // video after 45-60 seconds in a browser on UTC (Mozilla bug 2101361).
+        ...(tz ? { TZ: tz } : {}),
       }, stdout: 'ignore', stderr: 'ignore' });
       s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
       p.exited.then(() => { if (s.ff === p) browserExited(s); });
@@ -176,21 +184,23 @@ setInterval(() => {
   }
 }, 3000);
 
-function torReachable(): Promise<boolean> {
+/** The panel changed the way out: open rooms follow at once, and nothing goes on over the old one. */
+function setWay(to: unknown) { const w = to === 'exit' ? EXIT : TOR; if (w === way) return; way = w; for (const s of sessions.values()) if (s.relay && !s.relay.home && !s.relay.waiting) cut(s.relay); }
+function reachable(at = way): Promise<boolean> {
   return new Promise((res) => {
-    const c = connect(SOCKS_PORT, SOCKS_HOST); const t = setTimeout(() => { c.destroy(); res(false); }, 2000);
-    // SOCKS5 greeting: a Tor SOCKS port answers 05 00.
-    c.on('connect', () => c.write(Buffer.from([5, 1, 0])));
+    const c = connect({ host: at.host, port: at.port, family: 4 }); const t = setTimeout(() => { c.destroy(); res(false); }, 2000);
+    // SOCKS5 greeting: Tor and our own exit answer 05 00.
+    c.on('connect', () => { at.ip = c.remoteAddress; c.write(Buffer.from([5, 1, 0])); });
     c.on('data', (d) => { clearTimeout(t); c.destroy(); res(d[0] === 5 && d[1] === 0); });
-    c.on('error', () => { clearTimeout(t); res(false); });
+    c.on('error', () => { clearTimeout(t); at.ip = undefined; res(false); });
   });
 }
 
-// Link previews for chat: fetched over Tor like the browser, so neither the server's nor the viewers' IPs reach the site.
+// Link previews for chat: fetched the way the browser goes out, so the viewers' IPs never reach the site, nor the server's while that is Tor or a proxy.
 // The image comes back inline (small, capped) for the same reason. Nothing is kept.
 async function torGet(url: string, max: number) {
   const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--max-filesize', String(max), '--proto', '=http,https', '--proto-redir', '=http,https',
-    '--socks5-hostname', `${SOCKS_HOST}:${SOCKS_PORT}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8',
+    '--socks5-hostname', `${way.host}:${way.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8',
     '-w', '\n%{content_type}', '-o', '-', url], { stdout: 'pipe', stderr: 'ignore' });
   const buf = Buffer.from(await new Response(p.stdout).arrayBuffer()); if ((await p.exited) !== 0) return null;
   const nl = buf.lastIndexOf(10); return { body: buf.subarray(0, nl), type: buf.subarray(nl + 1).toString().split(';')[0].trim().toLowerCase() };
@@ -198,7 +208,7 @@ async function torGet(url: string, max: number) {
 // Pages can be megabytes; the head (where the meta tags live) is enough: read the first bytes, then stop.
 async function torHtml(url: string, max: number) {
   const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--proto', '=http,https', '--proto-redir', '=http,https', '-H', 'Accept: text/html',
-    '--socks5-hostname', `${SOCKS_HOST}:${SOCKS_PORT}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8', url], { stdout: 'pipe', stderr: 'ignore' });
+    '--socks5-hostname', `${way.host}:${way.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8', url], { stdout: 'pipe', stderr: 'ignore' });
   const rd = p.stdout.getReader(); const parts: Uint8Array[] = []; let n = 0;
   try { while (n < max) { const { value, done } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (/<\/head>/i.test(Buffer.from(value).toString('latin1'))) break; } } finally { p.kill(); }
   const html = Buffer.concat(parts).subarray(0, max).toString('utf8'); return /<(html|head|meta|title)\b/i.test(html) ? html : null;
@@ -226,18 +236,19 @@ Bun.serve<TunnelData>({
     if (u.pathname === '/health') {
       // Without the secret only a sign of life: behind a tunnel anyone can ask, and the rest names the open rooms.
       if (!same(req.headers.get('x-worker-secret'))) return json({ ok: true });
-      const tor = await torReachable();
-      return json({ ok: true, tor, max: MAX, live: sessions.size, load: os.loadavg()[0], busy: cpuBusy(), cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
+      const [tor, exit] = await Promise.all([reachable(TOR), way === EXIT && reachable()]);
+      return json({ ok: true, tor, exit, way: way === EXIT ? 'exit' : 'tor', max: MAX, live: sessions.size, load: os.loadavg()[0], busy: cpuBusy(), cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
         crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });
     }
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
     const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
     if (m && req.method === 'PUT') {
-      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number; home?: boolean };
-      // Fail closed: no browser without Tor, unless the owner's own connection takes its place.
-      if (!body.home && !(await torReachable())) return json({ error: 'tor unavailable' }, 503);
+      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number; home?: boolean; tz?: unknown; way?: string };
+      setWay(body.way);
+      // Fail closed: no browser without its way out, unless the owner's own connection takes its place.
+      if (!body.home && !(await reachable())) return json({ error: `${way === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
       const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
-      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
+      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home, zone(body.tz)); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
     }
     if (m && req.method === 'DELETE') return json({ stopped: await stop(m[1]) });
     const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);
@@ -246,6 +257,7 @@ Bun.serve<TunnelData>({
       for (const f of ['sessionstore-backups/recovery.jsonlz4', 'sessionstore-backups/recovery.baklz4']) { try { return json({ data: readFileSync(`${s.dir}/profile/${f}`).toString('base64') }); } catch {} }
       return json({ error: 'no session file' }, 404);
     }
+    if (u.pathname === '/way' && req.method === 'PUT') { setWay((await req.json().catch(() => ({})) as any).way); return json({ ok: true }); }
     if (u.pathname === '/og' && req.method === 'GET') return json(await og(u.searchParams.get('url') || ''));
     const nc = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/circuit$/);
     if (nc && req.method === 'POST') { const s = sessions.get(nc[1]); if (!s?.relay) return json({ error: 'no session' }, 404); s.relay.ns = crypto.randomUUID(); return json({ ok: true }); }

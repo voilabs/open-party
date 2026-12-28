@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* && mkdir -m 1777 -p /tmp/.X11-unix
 COPY --from=build /libgstopscreen.so /opt/gst/
 WORKDIR /srv
-COPY agent.ts stream.py ./
+COPY agent.ts exit.ts stream.py ./
 ENV HOME=/tmp XDG_CACHE_HOME=/tmp GST_REGISTRY=/tmp/gst-registry.bin GST_PLUGIN_PATH=/opt/gst
 RUN gst-inspect-1.0 opscreen >/dev/null && rm -f /tmp/gst-registry.bin
 USER 1000

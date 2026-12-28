@@ -16,7 +16,9 @@ use crate::{media::{Unit, audio::{Source, Speakers}, opus, rtp::{Base, Clock, Co
 pub enum Mode { Rtc, Ws }
 impl Mode { pub fn name(self) -> &'static str { if self == Mode::Rtc { "webrtc" } else { "ws" } } }
 #[derive(Clone, Debug, PartialEq)]
-pub struct Stats { pub rtt: u32, pub fps: f32, pub kbps: u32, pub loss: f32, pub mode: Mode, pub state: String, pub hardware: bool }
+pub struct Stats { pub rtt: u32, pub fps: f32, pub kbps: u32, pub loss: f32, pub mode: Mode, pub state: String, pub hardware: bool,
+    /// The line to the server stands. The state alone can't tell: "ended" is also said of the browser, with the room still open.
+    pub up: bool }
 
 pub enum Out {
     Msg(Value),
@@ -39,8 +41,10 @@ impl RoomClient {
     /// Runs until `close`, or until the server ends it for good (kicked, ended).
     pub fn open(base: String, cookie: String, room: String, review: bool, mode: Mode, speakers: &Speakers) -> (Self, UnboundedReceiver<Out>) {
         let ((tx, rx), (out, events)) = (unbounded_channel(), unbounded_channel()); let sound = speakers.source(70);
-        let url = format!("{}/api/rooms/{room}/ws{}", base.replacen("http", "ws", 1), if review { "?review=1" } else { "" });
-        tokio::spawn(Run { url, cookie, review, out, sound: sound.clone(), mode, state: "connecting".into(), ice: Value::Null, codec: Codec::H264, size: (1280, 720), video: None, peer: None, rtt: 0, learned: None, relearned: 0 }.go(rx));
+        let url = format!("{}/api/rooms/{room}/ws?{}", base.replacen("http", "ws", 1),
+            // The shared browser runs on the clock of whoever starts it.
+            if review { "review=1".into() } else { format!("tz={}", iana_time_zone::get_timezone().unwrap_or_default().replace('+', "%2B")) });
+        tokio::spawn(Run { url, cookie, review, out, sound: sound.clone(), mode, state: "connecting".into(), up: false, ice: Value::Null, codec: Codec::H264, size: (1280, 720), video: None, peer: None, rtt: 0, learned: None, relearned: 0 }.go(rx));
         (Self { tx, sound }, events)
     }
 }
@@ -53,21 +57,21 @@ impl Drop for Peer { fn drop(&mut self) { for t in &self.tasks { t.abort() } let
 /// Where the sound's own time stands, for the picture to follow.
 pub type Shared = Arc<Mutex<Base>>;
 
-struct Run { url: String, cookie: String, review: bool, out: UnboundedSender<Out>, sound: Arc<Source>, mode: Mode, state: String, ice: Value, codec: Codec, size: (u32, u32), video: Option<Video>, peer: Option<Peer>, rtt: u32,
+struct Run { url: String, cookie: String, review: bool, out: UnboundedSender<Out>, sound: Arc<Source>, mode: Mode, state: String, up: bool, ice: Value, codec: Codec, size: (u32, u32), video: Option<Video>, peer: Option<Peer>, rtt: u32,
     /// The picture's stream number, for offers that leave it out, and how often it had to be found anew.
     learned: Option<u32>, relearned: u8 }
 enum End { Closed, Over, Again, Dropped }
 
 impl Run {
     fn set(&mut self, s: &str) { if self.state != s { self.state = s.into(); self.tell(0., 0, 0.); } }
-    fn tell(&self, fps: f32, kbps: u32, loss: f32) { let hardware = self.video.as_ref().is_some_and(|v| v.count.hardware.load(Relaxed)); let _ = self.out.send(Out::Stats(Stats { rtt: self.rtt, fps, kbps, loss, mode: self.mode, state: self.state.clone(), hardware })); }
+    fn tell(&self, fps: f32, kbps: u32, loss: f32) { let hardware = self.video.as_ref().is_some_and(|v| v.count.hardware.load(Relaxed)); let _ = self.out.send(Out::Stats(Stats { rtt: self.rtt, fps, kbps, loss, mode: self.mode, state: self.state.clone(), hardware, up: self.up })); }
 
     async fn go(mut self, mut rx: UnboundedReceiver<In>) {
         let mut tries = 0u32;
         loop {
             self.set(if tries == 0 { "connecting" } else { "reconnecting" });
-            let end = self.session(&mut rx, &mut tries).await; self.peer = None;
-            match end { End::Closed | End::Over => return, End::Again => { tries = 0; continue } End::Dropped => {} }
+            let end = self.session(&mut rx, &mut tries).await; self.peer = None; self.up = false;
+            match end { End::Closed | End::Over => return self.tell(0., 0, 0.), End::Again => { tries = 0; continue } End::Dropped => {} }
             self.set("reconnecting");
             let wait = Duration::from_millis((500u64 << tries.min(5)).min(15_000)); tries += 1;
             let nap = sleep(wait); tokio::pin!(nap);
@@ -89,7 +93,7 @@ impl Run {
             }
             _ => return End::Dropped,
         };
-        *tries = 0;
+        *tries = 0; self.up = true;
         let (mut sink, mut source) = ws.split(); let (wtx, mut wrx) = unbounded_channel::<Message>();
         let writer = tokio::spawn(async move { while let Some(m) = wrx.recv().await { let last = matches!(m, Message::Close(_)); if sink.send(m).await.is_err() || last { break } } }).abort_handle();
         let say = |m: Value| { let _ = wtx.send(Message::Text(m.to_string().into())); };

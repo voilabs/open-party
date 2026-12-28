@@ -193,7 +193,7 @@ fetch() {  # the source ends up in $SRC
   [ -f "$SRC/deploy/compose.yml" ] || die "$(t "No Open Party source in $SRC" "$SRC içinde Open Party kaynağı yok")"
 }
 place() {  # copies what this install needs from $SRC to $DIR; .env is never touched here
-  set -- deploy infra apps/worker/seccomp.json install.sh .env.example
+  set -- deploy infra apps/worker/seccomp.json apps/streamer/exit.ts install.sh .env.example
   [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer install.sh .env.example
   tar cf - -C "$SRC" --exclude=node_modules --exclude=.next --exclude=dist --exclude=.astro --exclude='.env' "$@" | tar xf - -C "$DIR"
   ops_dirs; mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
@@ -432,15 +432,23 @@ agent() {
 
 # ---------- the TURN secret from the admin panel ----------
 # The machine with TURN asks the API which secrets to take, so nobody has to sign in here to change it and no port is opened for
-# it. ops/turn.key is what it proves itself with (from the server code), ops/turn.from where the API is.
+# it. In the same way it gets the key for letting rooms out through this machine. ops/turn.key is what it proves itself with (from the server code), ops/turn.from where the API is.
 turn_name() { case ",$(get COMPOSE_PROFILES)," in *,turn,*) echo turn;; *,localturn,*) echo coturn;; esac; }
 turn_admin() { _r=openparty.me; [ "$_t" = turn ] || _r=openparty.local; dc exec -T "$_t" turnadmin "$@" -r "$_r" -b /run/turn/db 2>/dev/null; }
 turn_has() { turn_admin -S | sed -n 's/\[openparty\.[a-z]*\][[:space:]]*$//p'; }
 # The code as the API makes it, so with what the panel says; older versions of the API can't.
 api_code() { dc exec -T -e "KIND=$1" backend bun -e 'const { serverCode } = await import("/srv/src/turn.ts"); console.log("code " + await serverCode(process.env.KIND)); process.exit(0)' 2>/dev/null | sed -n 's/^code //p'; }
-ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines
+# The key for letting rooms out through this machine (turn-exit in compose.yml): there only while the panel wants that.
+exit_has() { if [ -s "$DIR/ops/turn/exit" ]; then base64 < "$DIR/ops/turn/exit" | tr -d '\n' | sha256sum | cut -c1-12; else echo off; fi; }
+exit_take() {  # exit_take LINE : 'off', or the key in base64
+  case "$1" in '') return 0;; off) rm -f "$DIR/ops/turn/exit";;
+    *) [ "$(printf '%s' "$1" | sha256sum | cut -c1-12)" != "$(exit_has)" ] || return 0
+       ( umask 077; printf '%s' "$1" | base64 -d > "$DIR/ops/exit.new" ) 2>/dev/null || return 0
+       chown 65534:65534 "$DIR/ops/exit.new" 2>/dev/null || return 0; mv -f "$DIR/ops/exit.new" "$DIR/ops/turn/exit"; _new=1;; esac
+}
+ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines and an "exit ..." one
   _have=$(for _s in $1; do printf '%s' "$_s" | sha256sum | cut -c1-12; done | tr '\n' ',')
-  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have"
+  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have" "x-exit: $(exit_has)"
   _url=$(cat "$DIR/ops/turn.from" 2>/dev/null || true)
   if has api; then _url=http://127.0.0.1:$(get HTTP_PORT); set -- "$@" "host: $(get API_URL | sed 's#^https*://##')"; fi
   # curl takes the headers from stdin, so the key is not in the list of processes.
@@ -455,13 +463,14 @@ sync_turn() {
     ( umask 077; printf '%s\n' "$_c" > "$DIR/ops/turn.key" )
   fi
   _now=$(turn_has) || _now=''
-  _want=$(ask_api "$_now" | sed -n 's/^secret //p' | grep -E '^[A-Za-z0-9_+/=.~-]{16,200}$') || _want=''
+  _new=''; _said=$(ask_api "$_now") || _said=''
+  exit_take "$(printf '%s\n' "$_said" | sed -n 's/^exit //p' | grep -E '^[A-Za-z0-9+/=]+$')"
+  _want=$(printf '%s\n' "$_said" | sed -n 's/^secret //p' | grep -E '^[A-Za-z0-9_+/=.~-]{16,200}$') || _want=''
   [ -n "$_want" ] || return 0   # no answer: what is here stays
   if [ "$_want" != "$(cat "$DIR/ops/turn/secrets" 2>/dev/null)" ]; then
     ( umask 077; printf '%s\n' "$_want" > "$DIR/ops/turn.new" ); chown 65534:65534 "$DIR/ops/turn.new" 2>/dev/null || chmod 644 "$DIR/ops/turn.new"   # coturn runs as nobody
     mv -f "$DIR/ops/turn.new" "$DIR/ops/turn/secrets"; fi
   [ -n "$_now" ] || return 0   # not running: it reads the file when it starts
-  _new=''
   for _s in $_want; do printf '%s\n' "$_now" | grep -qxF -- "$_s" || { turn_admin "--set-secret=$_s" >/dev/null && _new=1; }; done
   for _s in $_now; do printf '%s\n' "$_want" | grep -qxF -- "$_s" || turn_admin "--delete-secret=$_s" >/dev/null; done
   [ -z "$_new" ] || ask_api "$(turn_has)" >/dev/null   # it is in: the API may use it from now on
@@ -519,7 +528,7 @@ case "$CMD" in
     step download; fetch new; place; if [ "$BUILD" = 1 ]; then dc build --pull; else dc pull; fi
     step start; dc up -d --remove-orphans
     # Their settings are files, which a plain `up` does not notice.
-    for _s in $(dc ps --services); do case $_s in nginx|gate|caddy|turn) dc restart "$_s";; esac; done; wait_api
+    for _s in $(dc ps --services); do case $_s in nginx|gate|caddy|turn|turn-exit) dc restart "$_s";; esac; done; wait_api
     # The versions this one replaced: only ours, and only those nothing uses any more.
     docker image prune -f --filter "label=org.opencontainers.image.source=https://github.com/$REPO" >/dev/null 2>&1 || true
     # When it is the service that updates, it starts over with the new file by itself.

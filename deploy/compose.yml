@@ -195,6 +195,22 @@ services:
     # which turnserver.conf refuses, so it is allowed by name. The image runs $(...) in its arguments itself.
     command: ["-c", "/etc/coturn/turnserver.conf", "--external-ip=${TURN_PUBLIC_IP:-}", "--allowed-peer-ip=$$(hostname -I | cut -d' ' -f1)"]
 
+  # The rooms' way out through this machine, when the admin panel asks for it (Room internet). Until then it only waits for its key,
+  # which the service on this machine brings (install.sh, sync_turn). Takes connections from the streaming servers alone, on 3480.
+  turn-exit:
+    <<: *hardening
+    profiles: [turn]
+    image: oven/bun:1.3-alpine
+    network_mode: host
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    environment: { HOME: /tmp }
+    volumes: ["./apps/streamer/exit.ts:/exit.ts:ro", "./ops/turn:/ops/turn:ro"]
+    entrypoint: ["/bin/sh", "-c", "until [ -s /ops/turn/exit ]; do sleep 5; done; exec bun /exit.ts far"]
+    init: true
+
   # Trying it on one computer only: no encryption, reachable from this computer alone.
   coturn:
     profiles: [localturn]

@@ -5,6 +5,7 @@ export { Reports, Rooms } from './Rooms';
 export { Review } from './Review';
 export { History, Live } from './Live';
 export { Turn } from './Turn';
+export { Exit } from './Exit';
 export { Updates } from './Updates';
 export { WorkerDetail, WorkerEdit, Workers } from './Workers';
 export { Log } from './Log';

@@ -157,6 +157,8 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
 4. For TURN, use `openparty code turn` and `--mode turn`. That code leaves out the streaming secret.
    From then on you change the TURN secret on the admin panel's TURN page: the machine fetches it over https within seconds,
    and running streams go on. A TURN machine from before this needs `openparty update` and `openparty connect CODE` once.
+5. Rooms go out through Tor unless you choose something else on the admin panel's *Room internet* page: the TURN machine
+   (open 3480/TCP there), a SOCKS5 or HTTP proxy, or directly from the streaming server. Sites then see that address.
 
 The interface can live on another host with `--mode web`, but it has to stay under the same domain as the API
 (`app.example.com` and `api.example.com`), because they share the session cookie.
@@ -217,6 +219,7 @@ flowchart LR
   api --> streamer[Streamer: GStreamer]
   worker <-- screen, sound, input --> streamer
   worker --> tor --> web((Internet))
+  worker -. if the admin panel says so .-> exit[Direct, a proxy or the TURN machine] -.-> web
   streamer -- WebRTC --> turn[TURN] --> you
 ```
 
@@ -226,7 +229,7 @@ flowchart LR
 | [`apps/desktop`](apps/desktop) | The desktop app: Rust, GPUI |
 | [`apps/site`](apps/site) | The public site: Astro |
 | [`apps/server`](apps/server) | API and room hub: Bun, Elysia, Better Auth, Drizzle |
-| [`apps/worker`](apps/worker) | One Firefox ESR per room, with no way out except Tor |
+| [`apps/worker`](apps/worker) | One Firefox ESR per room, with no way out except Tor, or the one chosen in the admin panel |
 | [`apps/streamer`](apps/streamer) | Encodes the screen and passes input on: GStreamer |
 | [`infra`](infra) | nginx, Tor and TURN settings |
 | [`deploy`](deploy) | What [`install.sh`](install.sh) runs |

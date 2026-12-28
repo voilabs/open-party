@@ -15,6 +15,24 @@ const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { sta
 const machine = () => { if (!existsSync('/ops/state')) return null; let s: any = null; try { s = JSON.parse(readFileSync('/ops/state/state.json', 'utf8')); } catch { /* the service is off */ }
   return { state: s, alive: !!s && Date.now() / 1000 - s.at < 60, pending: existsSync('/ops/ask/update') }; };
 
+// ---- the rooms' way out, when it isn't Tor (exit.ts) ----
+// A process of its own, so a big download can't hold up what viewers do here. Off (the port closed) until the backend says otherwise,
+// also after a restart; it asks every few seconds and tells again.
+type Exit = { print: string; out: string; proc?: ReturnType<typeof spawn>; state?: any };
+let exit: Exit | null = null;
+const lines = async (s: ReadableStream<Uint8Array>, f: (l: string) => void) => { let b = ''; const d = new TextDecoder(); for await (const x of s as any) { b += d.decode(x, { stream: true }); const l = b.split('\n'); b = l.pop()!; for (const y of l) if (y.trim()) f(y); } };
+function runExit(e: Exit) {
+  if (exit !== e) return;
+  e.proc = spawn(['bun', `${import.meta.dir}/exit.ts`], { stdin: Buffer.from(e.out), stdout: 'pipe', stderr: 'inherit', onExit: () => { e.state = undefined; if (exit === e) setTimeout(() => runExit(e), 1000); } });
+  void lines(e.proc.stdout as ReadableStream<Uint8Array>, (l) => { try { e.state = JSON.parse(l); } catch { /* not ours */ } });
+}
+function setExit(b: any) { const old = exit; exit = b?.out && typeof b.print === 'string' ? { print: b.print, out: JSON.stringify(b.out) } : null; old?.proc?.kill();   // with it go the connections made the old way
+  const next = exit; if (next) void Promise.resolve(old?.proc?.exited).then(() => runExit(next)); }
+async function tryExit(b: any) {
+  const p = spawn(['bun', `${import.meta.dir}/exit.ts`, 'check'], { stdin: Buffer.from(JSON.stringify(b.out)), stdout: 'pipe', stderr: 'ignore' }), t = setTimeout(() => p.kill(), 25_000);
+  const text = await new Response(p.stdout).text(); clearTimeout(t); try { return JSON.parse(text); } catch { return { state: 'silent' }; }
+}
+
 type Cfg = { display: number; codec: 'h264' | 'vp8'; height: number; fps: number; viewW: number; viewH: number };
 /** TURN values the backend sends; what it leaves out comes from this machine's own settings. */
 type Turn = { urls?: string[]; secret?: string };
@@ -110,10 +128,12 @@ Bun.serve({
     if (u.pathname === '/health' && !same(req.headers.get('x-worker-secret'))) return json({ ok: true });
     if (u.pathname === '/health') return json({ ok: true, rooms: [...rooms.values()].map((r) => ({ room: r.id, ...r.cfg, encoder: r.info?.encoder, kbps: r.info?.kbps, running: !!r.proc, peers: r.peers.size, links: r.socks.size, fallback: sumFb(r),
       frames: r.proc ? r.frames ?? 0 : 0, frameAge: r.proc && r.lastAdvance ? Date.now() - r.lastAdvance : null,
-      state: !r.proc ? (r.timer ? 'backoff' : 'failed') : r.killAt ? 'stalled' : !r.lastAdvance ? 'starting' : Date.now() - r.lastAdvance < 3000 ? 'healthy' : 'stalled' })), load: os.loadavg()[0], cpus: os.cpus().length, memFree: os.freemem(), memTotal: os.totalmem(), gpu });
+      state: !r.proc ? (r.timer ? 'backoff' : 'failed') : r.killAt ? 'stalled' : !r.lastAdvance ? 'starting' : Date.now() - r.lastAdvance < 3000 ? 'healthy' : 'stalled' })), load: os.loadavg()[0], cpus: os.cpus().length, memFree: os.freemem(), memTotal: os.totalmem(), gpu, exit: exit && { print: exit.print, ...exit.state } });
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
     if (u.pathname === '/machine' && req.method === 'GET') return json({ machine: machine() });
     if (u.pathname === '/machine/update' && req.method === 'POST') { if (!machine()?.alive) return json({ error: 'updates are off' }, 409); writeFileSync('/ops/ask/update', ''); return json({ ok: true }); }
+    if (u.pathname === '/exit' && req.method === 'PUT') { setExit(await req.json().catch(() => null)); return json({ ok: true }); }
+    if (u.pathname === '/exit/check' && req.method === 'POST') return json(await tryExit(await req.json().catch(() => ({}))));
     if (u.pathname === '/ctl') return srv.upgrade(req) ? undefined : json({ error: 'ws only' }, 400);
     const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
     if (m && req.method === 'PUT') {
@@ -149,7 +169,7 @@ Bun.serve({
     },
   },
 });
-process.on('SIGTERM', () => { for (const id of [...rooms.keys()]) stop(id); process.exit(0); });
+process.on('SIGTERM', () => { for (const id of [...rooms.keys()]) stop(id); const e = exit; exit = null; e?.proc?.kill(); process.exit(0); });
 console.log('[streamer] ready');
 
 // Watchdog: a live python process is not a live stream. Kill (the exit handler relaunches) when no encoded frame came for

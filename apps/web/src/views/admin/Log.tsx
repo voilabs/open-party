@@ -27,6 +27,7 @@ function what(e: E): React.ReactNode {
     case 'worker.code': return e.detail?.kind === 'turn' ? tt('admin.log.turn_code_made') : tt('admin.log.server_code_made');
     case 'machine.update': return tt('admin.log.machines_updated', ((e.detail?.ids ?? []) as string[]).map((x) => (x === 'main' ? tt('admin.updates.main_server') : x)).join(', '));
     case 'turn.config': return tt('admin.log.turn_changed');
+    case 'exit.config': return tt('admin.log.exit_changed', ({ tor: tt('admin.exit.tor'), direct: tt('admin.exit.direct'), proxy: tt('admin.exit.proxy'), turn: tt('admin.exit.turn') } as Record<string, string>)[e.detail?.mode] ?? '');
     case 'worker.remove': return tt('admin.log.server_was_removed', e.target);
     case 'billing.config': return tt('admin.log.polar_connection_changed', ((e.detail?.fields ?? []) as string[]).map((f) => ({ token: tt('admin.log.access_token'), webhookSecret: tt('admin.log.signing_secret'), productId: tt('admin.log.premium_product'), server: tt('admin.log.environment'), webhookUrl: tt('admin.log.webhook_address') } as Record<string, string>)[f] ?? f).join(', '));
     case 'billing.product': return tt('admin.log.product_created_in_polar', e.detail?.name);

@@ -5,6 +5,7 @@
 import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { db, schema } from './db';
 import { forgetPerms } from './perms';
+import { exitMode } from './exit';
 import { FEATURES, generous, getSettings, GLOBAL_KEYS, onForget, UNLIMITED, valid, type Feature, type Settings } from './settings';
 
 export type Role = { id: string; name: string; color: string; sort: number; products: string[]; overrides: Record<string, unknown>; perms: string[]; base: boolean; badge: string; system: '' | 'superadmin' | 'admin' };
@@ -104,7 +105,10 @@ export function limitsFor(plan: Plan, st: Settings, roles: Role[]): Limits {
     maxQuality: s.maxQuality, maxFps: s.maxFps, maxMembers: eff.roomMaxMembers, blocked: FEATURES.filter((f) => !s[`feat_${f}`]),
     monthlySeconds: s.monthlyHours === UNLIMITED ? BIG_SECONDS : s.monthlyHours * 3600, maxBrowsers: eff.maxSessionsPerUser, maxRooms: eff.maxRoomsPerUser, unlimited };
 }
-export async function ownerLimits(ownerId: string, st?: Settings) { const [p, s, roles] = await Promise.all([planOf(ownerId), st ?? getSettings(), allRoles()]); return limitsFor(p, s, roles); }
+export async function ownerLimits(ownerId: string, st?: Settings) {
+  const [p, s, roles, exit] = await Promise.all([planOf(ownerId), st ?? getSettings(), allRoles(), exitMode()]), lim = limitsFor(p, s, roles);
+  return exit === 'tor' ? lim : { ...lim, blocked: [...lim.blocked, 'route' as const] };   // a new connection means a new address only with Tor
+}
 /** The account's own settings, for switches that depend on who asks (opening rooms, uploading a photo, the notice). */
 export const settingsOf = async (uid: string | null | undefined) => (uid ? (await ownerLimits(uid)).s : getSettings());
 /** The room owner's roles include the feature (and the panel has it on for them). */

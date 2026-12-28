@@ -16,10 +16,11 @@
  backend ──ctl(internal)──> worker   (Xvfb + PulseAudio + Firefox ESR, oda başına 1)
  backend ──ctl(internal)──> streamer (GStreamer webrtcbin + xdotool + xclip)
  worker ──egress-tor(internal)──> tor ──> Tor ağı       (worker'ın başka rotası YOK)
+ worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> doğrudan | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
  streamer ──media──> harici TURN (relay-only)  <── tarayıcılar
  worker ⇄ streamer : paylaşılan volume (/run/ow: X11 unix soketi + pulse soketi)
 ```
-* **worker**: yalnızca `ctl` ve `egress-tor` (ikisi de `internal: true`). Tor düşerse tarayıcının hiçbir çıkışı yoktur.
+* **worker**: yalnızca `ctl` ve `egress-tor` (ikisi de `internal: true`). Tor düşerse tarayıcının hiçbir çıkışı yoktur. Süper Admin panelden başka bir çıkış yolu seçerse (`apps/server/src/exit.ts`) backend bunu sağlık denetiminde iki tarafa da söyler; yeniden başlayan bir container birkaç saniyede tekrar öğrenir.
 * **streamer**: X ekranını ve pulse kaynağını unix soketlerinden okur, kodlar, TURN üzerinden yollar. Yakalama ve H.264 kodlama `opscreen.c` içinde: yalnızca değişen alanları okur, boşta kalan işlemciye göre kaliteyi ayarlar, yetmezse kare hızını yarıya indirip tarayıcıya da söyler (`/tmp/.X11-unix/rate-<ekran>`). Web içeriği burada çalışmaz.
 * **TURN** origin dışında ayrı sunucuda (`infra/turn/`). Hem streamer hem istemci `iceTransportPolicy: relay` kullanır; ziyaretçi yalnızca TURN IP'sini görür.
 

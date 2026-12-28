@@ -4,9 +4,11 @@ import { eq } from 'drizzle-orm';
 import { db, schema } from './db';
 import { env } from './env';
 import { streamerTurn } from './turn';
+import { exitOrder } from './exit';
 import { redis } from './redis';
 
-export type Health = { id: string; ok: boolean; tor: boolean; live: number; max: number; load: number; cpus: number; memTotal: number; memFree: number;
+/** `tor`: the way out the panel has chosen works from there, which is Tor unless it says otherwise (exit.ts). */
+export type Health = { id: string; ok: boolean; tor: boolean; exit?: { print: string; state?: string; ip?: string; ms?: number } | null; live: number; max: number; load: number; cpus: number; memTotal: number; memFree: number;
   tbVersion?: string; sessions: { room: string; display: number; cpu: number; rssMb: number }[]; stream?: any; gpu?: any; crashed: ({ room: string; gen?: string } | string)[]; at: number };
 type W = typeof schema.workers.$inferSelect;
 const H = (id: string) => `ow:worker:${id}`;
@@ -31,7 +33,12 @@ async function poll(w: W) {
   try {
     const [b, s] = await Promise.all([call(`${w.browserUrl}/health`, {}, 4000), call(`${w.streamerUrl}/health`, {}, 4000).catch(() => null)]);
     if (!b.sessions) throw new Error('wrong secret');  // it answers without details then
-    const h: Health = { id: w.id, ok: !!s?.rooms, tor: !!b.tor, live: b.live, max: Math.min(b.max, w.maxSessions), load: b.busy ?? b.load, cpus: b.cpus, memTotal: b.memTotal, memFree: b.memFree,
+    // Both halves of the machine are told how rooms go out, again whenever one says something else (it was restarted, say).
+    const want = await exitOrder(), way = want ? 'exit' : 'tor'; let right = (b.way ?? 'tor') === way;
+    if (!right) right = await call(`${w.browserUrl}/way`, { method: 'PUT', body: JSON.stringify({ way }) }, 4000).then(() => true, () => false);
+    if (s && 'exit' in s && s.exit?.print !== want?.print) { await call(`${w.streamerUrl}/exit`, { method: 'PUT', body: JSON.stringify(want) }, 4000).catch(() => {}); s.exit = null; }
+    const ready = want ? right && s?.exit?.state === 'ok' : right && !!b.tor;
+    const h: Health = { id: w.id, ok: !!s?.rooms, tor: ready, exit: s?.exit ?? null, live: b.live, max: Math.min(b.max, w.maxSessions), load: b.busy ?? b.load, cpus: b.cpus, memTotal: b.memTotal, memFree: b.memFree,
       tbVersion: b.tbVersion, sessions: b.sessions, stream: s, gpu: s?.gpu, crashed: b.crashed || [], at: Date.now() };
     await redis.set(H(w.id), JSON.stringify(h), 'EX', 15);
     for (const c of h.crashed) { const room = typeof c === 'string' ? c : c.room, gen = typeof c === 'string' ? undefined : c.gen;
@@ -52,13 +59,16 @@ export function startHealthLoop() {
     (await import('./notify')).watchServers(list, (id) => !!seen.get(id)?.ok && !!seen.get(id)?.tor).catch((e) => console.warn('[notify] watch failed', e));
   };
   tick(); setInterval(tick, 5000);
+  setInterval(() => void import('./exit').then((x) => x.settleExit()).catch((e) => console.warn('[exit]', (e as Error).message)), 5000);
 }
+/** Asks every server now: after a change of the way out they are told in the same breath. */
+export async function pollAll() { await Promise.all((await listWorkers()).filter((w) => w.enabled).map(poll)); }
 export async function health(id: string): Promise<Health | null> { const v = await redis.get(H(id)); return v ? JSON.parse(v) : null; }
 /** Live probe, bypassing the 5 s cache: confirm a suspicious observation before tearing anything down. */
 export async function freshHealth(id: string): Promise<Health | null> { const w = await getWorker(id); return w ? ((await poll(w)) ?? null) : null; }
 
-/** Least-loaded healthy worker with a free slot and a working Tor connection (fail-closed). A room that uses its owner's
- *  own connection does without Tor. */
+/** Least-loaded healthy worker with a free slot and a working way out (fail-closed). A room that uses its owner's
+ *  own connection does without. */
 /** A server with roles serves only owners who hold one of them; one without serves everyone. */
 export const mayUse = (w: { roles: string[] }, roleIds?: string[]) => !roleIds || !w.roles.length || w.roles.some((r) => roleIds.includes(r));
 export async function pickWorker(exclude?: string, region?: string | null, roleIds?: string[], needTor = true): Promise<W | null> {
@@ -82,7 +92,7 @@ async function best(list: W[], exclude?: string, needTor = true) {
 export const workerApi = {
   og: (w: W, url: string) => call(`${w.browserUrl}/og?url=${encodeURIComponent(url)}`, {}, 25000) as Promise<{ title?: string; description?: string; site?: string; image?: string; error?: string }>,
   newCircuit: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}/circuit`, { method: 'POST' }, 5000),
-  startBrowser: (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}) }) }, 30000) as Promise<{ display: number; gen?: string }>,
+  startBrowser: async (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean, tz?: string | null) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}), ...(tz ? { tz } : {}), way: (await exitOrder()) ? 'exit' : 'tor' }) }, 30000) as Promise<{ display: number; gen?: string }>,
   resumeFile: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/resume`, {}, 5000) as Promise<{ data?: string }>).then((r) => r?.data ?? null).catch(() => null),
   stopBrowser: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
   startStream: async (w: W, room: string, cfg: object) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'PUT', body: JSON.stringify({ ...cfg, turn: await streamerTurn() }) }),
@@ -92,6 +102,8 @@ export const workerApi = {
   /** The machine it runs on, for updates from the panel (updates.ts). */
   machine: async (w: W) => (await call(`${w.streamerUrl}/machine`, {}, 4000)).machine ?? null,
   updateMachine: (w: W) => call(`${w.streamerUrl}/machine/update`, { method: 'POST' }, 5000),
+  /** Whether rooms could go out this way from there, without changing anything. */
+  tryExit: (w: W, out: unknown) => call(`${w.streamerUrl}/exit/check`, { method: 'POST', body: JSON.stringify({ out }) }, 28000) as Promise<{ state: string; ip?: string; ms?: number }>,
   stopStream: (w: W, room: string) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
 };
 /** The regions rooms can be started in, with whether a healthy worker there has room right now. */

@@ -9,7 +9,7 @@ const root = `${import.meta.dir}/..`, out = `${root}/apps/site`;
 const read = async (p: string) => (await Bun.file(`${root}/${p}`).text()).replaceAll('\r\n', '\n');
 
 const compose = JSON.parse(JSON.stringify(Bun.YAML.parse(await read('deploy/compose.yml'))));
-for (const name of ['caddy', 'coturn']) delete compose.services[name];   // Dokploy brings certificates; coturn is for trying it at home
+for (const name of ['caddy', 'coturn', 'turn-exit']) delete compose.services[name];   // Dokploy brings certificates; coturn is for trying it at home, and turn-exit gets its key from our own service
 delete compose.name; delete compose['x-hardening'];
 const files: Record<string, string> = {
   'nginx.conf': ['web', 'site', 'backend'].reduce((text, n) => text.replaceAll(`http://${n}:`, `http://openparty-${n}:`), await read('infra/nginx/nginx.conf')),

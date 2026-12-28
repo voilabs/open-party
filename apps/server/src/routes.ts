@@ -14,6 +14,7 @@ import { localeOf, MailError, mailAdmin, render, setMail, setTemplate, templates
 const sample: Record<string, string> = { name: 'Alex', url: 'https://openparty.me/…', code: '482913', title: "Server w2 isn't responding", text: "w2 (Europe) hasn't answered health checks for 3 minutes." };
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
 import { askUpdates, UpdateError, updatesAdmin } from './updates';
+import { dropNext, exitAdmin, ExitError, exitMode, setExit } from './exit';
 import { iceServers, serverCode, setTurn, turnAdmin, turnSync, TurnError, useNext } from './turn';
 import { RoleError, guardSuper, isSuper, superOnly, createRole, deleteRole, listRoles, orderRoles, roleMembers, rolesOfUser, setUserRoles, staffRoles, touchedRoles, updateRole } from './roles';
 import { PERMS, mayCall, staffOf } from './perms';
@@ -110,7 +111,7 @@ export const routes = new Elysia({ prefix: '/api' })
 
   // A TURN machine (install.sh, sync_turn) fetching its secrets, with a key of its own.
   .post('/turn/sync', async ({ request, set }) => { const h = (k: string) => request.headers.get(k) ?? '', ip = h('x-real-ip'); if (!(await allow(`turnsync:${ip}`, 60, 60))) return fail(429, 'server.too_many_attempts');
-    const r = await turnSync(h('authorization').replace(/^Bearer /, ''), { id: h('x-machine'), name: h('x-name'), have: h('x-have') }); if (!r) return fail(403, 'server.not_found');
+    const r = await turnSync(h('authorization').replace(/^Bearer /, ''), { id: h('x-machine'), name: h('x-name'), have: h('x-have'), exit: h('x-exit') }); if (!r) return fail(403, 'server.not_found');
     if (r.changed) void turnChanged().catch((e) => console.warn('[turn]', (e as Error).message)); set.headers['cache-control'] = 'no-store'; set.headers['content-type'] = 'text/plain'; return r.text; })
   // ---------- the desktop app (its own token, see desktop.ts) ----------
   .post('/desktop/link', async ({ request, body }) => { if (!(await allow(`dlink:${request.headers.get('x-real-ip') ?? ''}`, 20, 3600))) fail(429, 'server.too_many_attempts_try_again'); return startLink(body.device, body.full); }, { body: t.Object({ device: t.String({ maxLength: 80 }), full: t.Optional(t.Boolean()) }) })
@@ -483,6 +484,7 @@ export const routes = new Elysia({ prefix: '/api' })
   .post('/rooms/:id/circuit', async ({ user, params }) => {
     const a = await roomAccess(params.id, user!.id); if (!a?.isMod) return fail(403, 'server.only_the_room_owner_and');
     if (!(await roomHas(a.room.ownerId, 'route'))) return fail(403, 'server.this_feature_is_turned_off');
+    if ((await exitMode()) !== 'tor') return fail(409, 'server.this_feature_is_turned_off');
     const s = await getSession(params.id); if (!s) return fail(409, 'server.the_browser_isnt_running');
     const ck = `ow:circ:${params.id}`, tok = crypto.randomUUID();
     if (!(await redis.set(ck, tok, 'EX', 15, 'NX'))) return fail(429, 'server.wait_a_moment_and_try');
@@ -748,6 +750,13 @@ export const routes = new Elysia({ prefix: '/api' })
     }, { body: t.Object({ urls: t.Optional(t.Union([t.String({ maxLength: 2000 }), t.Null()])), streamerUrls: t.Optional(t.Union([t.String({ maxLength: 2000 }), t.Null()])), secret: t.Optional(t.Union([t.String({ maxLength: 200 }), t.Null()])) }) })
     // Don't wait any longer for a TURN machine that doesn't take the new secret.
     .post('/turn/use', async ({ user }) => { await onlySuper(user!.id); if (await useNext(user!.id)) { await logAdmin(user!.id, 'turn.config', null, { fields: ['secret'] }); void turnChanged().catch((e) => console.warn('[turn]', (e as Error).message)); } return turnAdmin(); })
+    // Where rooms go out to the internet.
+    .get('/exit', async ({ user }) => { await onlySuper(user!.id); return exitAdmin(); })
+    .put('/exit', async ({ body, user }) => { await onlySuper(user!.id); if (!(await allow(`exit:${user!.id}`, 60, 3600))) fail(429, 'server.too_many_attempts');
+      try { await setExit(body, user!.id); } catch (e) { if (e instanceof ExitError) return fail(e.status, e.message); throw e; } await logAdmin(user!.id, 'exit.config', null, { mode: body.mode }); return exitAdmin();
+    }, { body: t.Object({ mode: t.Union([t.Literal('tor'), t.Literal('direct'), t.Literal('proxy'), t.Literal('turn')]), kind: t.Optional(t.Union([t.Literal('socks5'), t.Literal('http')])), host: t.Optional(t.String({ maxLength: 253 })),
+      port: t.Optional(t.Integer({ minimum: 1, maximum: 65535 })), user: t.Optional(t.String({ maxLength: 255 })), pass: t.Optional(t.Union([t.String({ maxLength: 255 }), t.Null()])) }) })
+    .delete('/exit/next', async ({ user }) => { await onlySuper(user!.id); await dropNext(); return exitAdmin(); })
     // Short-lived credentials of the saved settings: the page asks each address for a relay with them.
     .post('/turn/test', async ({ user }) => { await onlySuper(user!.id); if (!(await allow(`turntest:${user!.id}`, 30, 3600))) fail(429, 'server.too_many_attempts'); return iceServers(user!.id); })
     .post('/workers/code', async ({ body, user, set }) => { await onlySuper(user!.id); if (!(await allow(`servercode:${user!.id}`, 20, 3600))) fail(429, 'server.too_many_attempts');

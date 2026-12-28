@@ -7,6 +7,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { env } from './env';
 import { redis } from './redis';
+import { exitLine } from './exit';
 import { open, seal } from './seal';
 import { onForget } from './settings';
 import { checkTurn, type TurnState } from './turncheck';
@@ -50,12 +51,14 @@ const put = (t: any, key: string, value: string, by: string | null = null) => va
 const saved = async () => { cache = null; await redis.publish('ow:settings', '1'); };
 const print = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const SEEN = 'ow:turn:machines', ALIVE = 60_000;
-type Machine = { id: string; name: string; at: number; have: string[] };
+/** `exit`: which key for the rooms' way out it has ('off': none); missing on machines from before that. */
+type Machine = { id: string; name: string; at: number; have: string[]; exit?: string };
 async function machines(): Promise<Machine[]> {
   const out: Machine[] = []; for (const [id, v] of Object.entries(await redis.hgetall(SEEN))) { const m = JSON.parse(v); if (Date.now() - m.at > 7 * 864e5) await redis.hdel(SEEN, id); else out.push({ id, ...m }); }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 const alive = (m: Machine) => Date.now() - m.at < ALIVE;
+export const exitMachines = async () => (await machines()).map((m) => ({ ...m, alive: alive(m) }));
 async function turnKey() {
   const p = await panel(); if (p.key) return p.key;
   await db.insert(S).values({ key: MORE.key, value: seal(randomBytes(32).toString('hex')) }).onConflictDoNothing(); cache = null; return (await panel()).key;
@@ -75,13 +78,13 @@ export async function useNext(by: string | null = null) {
   if (done) await saved(); return done;
 }
 /** A TURN machine asks for the secrets it should take and says which it has. null: not one of ours. */
-export async function turnSync(key: string, m: { id: string; name: string; have: string }) {
+export async function turnSync(key: string, m: { id: string; name: string; have: string; exit: string }) {
   const p = await panel(), a = Buffer.from(key), b = Buffer.from(p.key); if (!p.key || a.length !== b.length || !timingSafeEqual(a, b)) return null;
   const id = m.id.replace(/[^a-z0-9]/gi, '').slice(0, 32) || 'turn', have = m.have.split(',').filter((x) => /^[0-9a-f]{12}$/.test(x)).slice(0, 10);
-  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have }));
+  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have, ...(/^(off|[0-9a-f]{12})$/.test(m.exit) ? { exit: m.exit } : {}) }));
   const changed = !!p.next && (await machines()).filter(alive).every((x) => x.have.includes(print(p.next))) && (await useNext());
   const cur = p.secret || env.turnSecret, list = [...new Set([cur, p.next, ...p.old.filter((o) => o.until > Date.now()).map((o) => o.secret)])].filter(Boolean);
-  return { changed, text: list.map((s) => `secret ${s}\n`).join('') };
+  return { changed, text: list.map((s) => `secret ${s}\n`).join('') + (await exitLine()) };
 }
 /** Whether each address takes our credentials, asked from here. Kept for half a minute. */
 async function check(): Promise<{ url: string; state: TurnState }[]> {

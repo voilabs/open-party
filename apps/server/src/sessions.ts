@@ -13,6 +13,9 @@ import { pickWorker, getWorker, workerApi, health, freshHealth, onWorkerCrash, l
 export type Sess = { room: string; worker: string; display: number; bgen?: string; dbId: string; startedBy: string; startedAt: number; lastActive: number; status: 'starting' | 'running' };
 const K = (room: string) => `ow:sess:${room}`;
 const VIEWERS = (room: string) => `ow:viewers:${room}`;
+/** Time zone of whoever last opened the room's browser: it runs on their clock, also after a crash or a move. */
+const TZ = (room: string) => `ow:tz:${room}`;
+export const keepTz = (room: string, tz: string) => redis.set(TZ(room), tz, 'EX', 30 * 86400);
 const USER = (uid: string) => `ow:usess:${uid}`;
 export const ROOM_CH = (room: string) => `ow:room:${room}`;
 
@@ -124,7 +127,7 @@ export async function ensureSession(roomId: string, userId: string, exclude?: st
     await phase('browser');
     // The browser opens at the room's viewport size, so the first frames are not a smaller window on a black screen.
     const view = streamCfg(room, 0, st, lim);
-    const { display, gen: bgen } = await workerApi.startBrowser(w, roomId, await redis.getdel(`ow:resume:${roomId}`), { w: view.viewW, h: view.viewH }, view.fps, home);
+    const { display, gen: bgen } = await workerApi.startBrowser(w, roomId, await redis.getdel(`ow:resume:${roomId}`), { w: view.viewW, h: view.viewH }, view.fps, home, await redis.get(TZ(roomId)));
     await phase('stream');
     try {
       await workerApi.startStream(w, roomId, streamCfg(room, display, st, lim)).catch((e) => { throw new SessionError('stream', msg('server.stream_failed', (e as Error).message)); });

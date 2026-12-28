@@ -12,7 +12,7 @@ import { roomAccess, addMember, type Access } from './access';
 import { redis, sub } from './redis';
 import { forgetSettings, getSettings, has, type Feature } from './settings';
 import { forgetPlan, hasRole, ownerLimits, roomHas } from './plans';
-import { ensureSession, getSession, publish, feed, readFeed, touch, viewerBeat, viewerGone, SessionError, recover, roomView } from './sessions';
+import { ensureSession, keepTz, getSession, publish, feed, readFeed, touch, viewerBeat, viewerGone, SessionError, recover, roomView } from './sessions';
 import { toStreamer, setStreamHandler } from './streamlink';
 import { resolveInput } from './netguard';
 import { allow, bucket } from './ratelimit';
@@ -25,7 +25,7 @@ import { homeOf } from './desktop';
 import { cleanSignal, inVoice, relayOnly, relayOnlySdp, voiceBeat, voiceJoin, voiceLeave, voiceList, voicePublish, voiceStale, voiceState, voiceView } from './voice';
 
 type U = { id: string; name: string; image: string | null; username?: string | null; role?: string };
-export type SockData = { review?: boolean; leaseUntil?: number; busyAt?: number; presAt?: number; presChecked?: number; id: string; user: U; roomId: string; acc: Access; peer?: string; gen?: number; mode?: 'webrtc' | 'ws'; input: () => boolean; cursor: () => boolean; color: string };
+export type SockData = { review?: boolean; leaseUntil?: number; tz?: string; busyAt?: number; presAt?: number; presChecked?: number; id: string; user: U; roomId: string; acc: Access; peer?: string; gen?: number; mode?: 'webrtc' | 'ws'; input: () => boolean; cursor: () => boolean; color: string };
 type WS = ServerWebSocket<SockData>;
 
 const byRoom = new Map<string, Set<WS>>();
@@ -77,8 +77,8 @@ export async function upgrade(req: Request, srv: Server<SockData>, roomId: strin
     } catch (e) { return new Response(String((e as Error).message), { status: 403 }); }
     const again = await roomAccess(roomId, user.id); if (!again) return new Response('not found', { status: 404 }); acc = again;
   }
-  const id = crypto.randomUUID();
-  const data: SockData = { id, user: { id: user.id, name: user.name, image: user.image ?? null, username: (user as any).username, role: user.role }, roomId, acc,
+  const id = crypto.randomUUID(), tz = new URL(req.url).searchParams.get('tz')?.slice(0, 64) || undefined;  // checked by the worker
+  const data: SockData = { id, tz, user: { id: user.id, name: user.name, image: user.image ?? null, username: (user as any).username, role: user.role }, roomId, acc,
     input: bucket(400, 800), cursor: bucket(25, 25), color: COLORS[parseInt(user.id.replace(/\W/g, '').slice(-4), 36) % COLORS.length] };
   return srv.upgrade(req, { data }) ? undefined : new Response('upgrade failed', { status: 400 });
 }
@@ -180,6 +180,7 @@ async function startOrJoin(ws: WS) {
   // Only the owner and moderators start the browser; everyone else waits for one of them (or joins a running one).
   if (!ws.data.acc.isMod && !(await getSession(ws.data.roomId))) return send(ws, { t: 'session', state: 'error', code: 'waiting', reason: 'server.the_room_owner_or_a' });
   send(ws, { t: 'session', state: 'starting' });
+  if (ws.data.tz && !(await getSession(ws.data.roomId))) await keepTz(ws.data.roomId, ws.data.tz).catch(() => {});
   try { await ensureSession(ws.data.roomId, ws.data.user.id); send(ws, { t: 'session', state: 'running' }); }
   catch (e) { send(ws, { t: 'session', state: 'error', code: e instanceof SessionError ? e.code : 'error', reason: (e as Error).message }); }
 }

@@ -1,5 +1,5 @@
-// The room browser's only way out: a SOCKS5 relay per room, in front of Tor or, while the owner lends it, in front of the
-// owner's own internet connection (the desktop app at the far end of a tunnel).
+// The room browser's only way out: a SOCKS5 relay per room, in front of Tor (or the streamer's exit.ts, when the admin panel says so)
+// or, while the owner lends it, in front of the owner's own internet connection (the desktop app at the far end of a tunnel).
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import type { ServerWebSocket } from 'bun';
 
@@ -17,9 +17,11 @@ export type Relay = { clients: number; port: number; ns: string; srv: Server; so
   /** A browser started for a room whose owner lends a connection: what it opens waits here for the tunnel, so nothing goes
    *  through Tor first. Null once the tunnel is there, or when it did not come in time. */
   waiting: Set<() => void> | null };
+/** `ip`: where it was last seen answering, so not every connection has to ask for the name. */
+export type Way = { host: string; port: number; ip?: string };
 const RELAY_MAX_CONN = 256;
 const WAIT_MS = 60_000;
-export function startRelay(upHost: string, upPort: number, expectHome = false): Promise<Relay> {
+export function startRelay(way: () => Way, expectHome = false): Promise<Relay> {
   const r = { ns: crypto.randomUUID(), port: 0, clients: 0, socks: new Set<Socket>(), home: null, heldUntil: 0, waiting: expectHome ? new Set() : null } as Relay;
   const late = expectHome ? setTimeout(() => letGo(r), WAIT_MS) : undefined;
   const track = (x: Socket) => { r.socks.add(x); x.on('close', () => r.socks.delete(x)); };
@@ -54,8 +56,8 @@ export function startRelay(upHost: string, upPort: number, expectHome = false): 
       }
       if (r.home) return viaHome(r.home);
       if (Date.now() < r.heldUntil) return bye();
-      const u = connect(upPort, upHost); track(u); let ub = Buffer.alloc(0), us = 0;
-      u.on('error', () => { u.destroy(); bye(); }); c.on('close', () => u.destroy()); u.on('close', bye);
+      const w = way(), u = connect({ host: w.ip ?? w.host, port: w.port, family: 4 }); track(u); let ub = Buffer.alloc(0), us = 0;
+      u.on('error', () => { u.destroy(); bye(); }); c.on('close', () => u.destroy()); u.on('close', () => { if (us < 2) return bye(); c.end(); const t = setTimeout(bye, 20_000); c.once('close', () => clearTimeout(t)); });  // the last bytes still reach the browser
       u.on('connect', () => u.write(Buffer.from([5, 1, 2])));
       const onUp = (d: Buffer) => {
         ub = Buffer.concat([ub, d]);
@@ -155,7 +157,7 @@ export function attachTunnel(req: Request, srv: { upgrade(r: Request, o: { data:
 /** The wait is over: what the browser asked for meanwhile goes the way the room now has. */
 const letGo = (r: Relay) => { const w = r.waiting; r.waiting = null; for (const go of w ?? []) go(); };
 /** Connections made the other way are cut, so nothing keeps using the old route after a switch. */
-const cut = (r: Relay) => { for (const x of r.socks) x.destroy(); };
+export const cut = (r: Relay) => { for (const x of r.socks) x.destroy(); };
 export const tunnelSocket = {
   maxPayloadLength: 128 * 1024, backpressureLimit: 32 * 1024 * 1024, idleTimeout: 60,
   open(ws: ServerWebSocket<TunnelData>) {

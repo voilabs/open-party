@@ -49,7 +49,7 @@ impl Room {
             if !s.play_touched { let v = p["defaultVolume"].as_f64().unwrap_or(100.).clamp(0., 100.) as f32 / 100.; s.vol = v; s.muted = p.on("startMuted") || v == 0.; s.loudness() } cx.notify(); });
         cx.every(250, |s: &mut Self, cx| s.tick(cx));
         let sound = client.sound.clone(); sound.set_volume(0.); let me = cx.weak_entity();
-        let stats = Stats { rtt: 0, fps: 0., kbps: 0, loss: 0., mode, state: "connecting".into(), hardware: false };
+        let stats = Stats { rtt: 0, fps: 0., kbps: 0, loss: 0., mode, state: "connecting".into(), hardware: false, up: false };
         let chat = cx.new(|cx| chat::Side::new(id.clone(), client.clone(), me, cx));
         let sleep = SLEEP.with_borrow(|m| m.get(&id).copied()).filter(|t| *t > time::now()); let on = prefs::on("ow:theatre", false);
         Self { voice, vc: voice::Now::new(), cams: HashMap::new(), call_set: None, ducking: false, id, theatre: on, theatre_on: on, client, speakers, sound, mode, stats, online: false, room: Value::Null, you: Value::Null, members: vec![], session: json!({ "state": "connecting" }), home: Value::Null, night: Value::Null, queue: vec![], feed: vec![],
@@ -97,7 +97,8 @@ impl Room {
         match o {
             Out::Frame(i, size) => { let mut s = self.screen.borrow_mut(); s.now = Some(i); s.size = size; }
             Out::Stats(s) => { let was = self.stats.state.clone(); self.stats = s; let now = self.stats.state.clone();
-                if now != was { if matches!(now.as_str(), "connecting" | "reconnecting" | "closed" | "ended" | "kicked") { self.online = false; self.share(cx) } if now == "live" && self.first_live.is_none() { self.first_live = Some(Instant::now()) }
+                if !self.stats.up && self.online { self.online = false; self.share(cx) }
+                if now != was { if now == "live" && self.first_live.is_none() { self.first_live = Some(Instant::now()) }
                     if now != "live" { self.lens = None; self.unlock(cx); } if now == "kicked" { shell::toast(Say::Bad, tt("room.you_were_removed_from_the"), cx); self.exit(cx) } } }
             Out::Fallback(why) => { self.mode = Mode::Ws; shell::toast_as("fallback", Say::Plain, tt("room.switched_to_the_websocket_stream"), Some(tt(why).into()), 4., None, cx) }
             Out::NoDecoder => shell::toast_as("decoder", Say::Bad, tt("room.cant_decode_the_video"), Some(tt("room.your_browser_couldnt_decode_this").into()), 6., None, cx),

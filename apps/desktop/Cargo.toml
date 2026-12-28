@@ -37,6 +37,7 @@ image = "0.25"           # the version GPUI draws with
 smallvec = "1"
 unicode-segmentation = "1"
 qrcodegen = "1.8"        # the picture an authenticator app scans
+iana-time-zone = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
 resvg = { version = "0.45", features = ["text"], default-features = false }   # the version GPUI already builds
 

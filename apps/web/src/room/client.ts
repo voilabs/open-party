@@ -35,7 +35,7 @@ export class RoomClient {
 
   private connect() {
     if (this.closed) return;
-    const ws = new WebSocket(`${RT.apiUrl.replace(/^http/, 'ws')}/api/rooms/${this.roomId}/ws${this.review ? '?review=1' : ''}`);
+    const ws = new WebSocket(`${RT.apiUrl.replace(/^http/, 'ws')}/api/rooms/${this.roomId}/ws?${this.review ? 'review=1' : `tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || '')}`}`);  // the shared browser runs on the clock of whoever starts it
     ws.binaryType = 'arraybuffer'; this.ws = ws; this.setState('connecting');
     ws.onopen = () => { if (ws !== this.ws) return ws.close(); this.retry = 0; this.pingTimer = window.setInterval(() => this.send({ t: 'ping', ts: performance.now(), rtt: Math.round(this.wsRtt || 0) }), 5000); };
     ws.onmessage = (e) => { if (ws !== this.ws) return; if (typeof e.data !== 'string') return this.onFrame(new Uint8Array(e.data)); const m = JSON.parse(e.data); for (const k of ['error', 'reason'] as const) if (m[k]) m[k] = say(m[k]); this.onMsg(m); };
