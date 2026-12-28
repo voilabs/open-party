@@ -87,6 +87,14 @@ user_pref("media.cache_resume_threshold", 30);
 // Fewer helper processes: the extension runs in the main process, network in-process.
 user_pref("extensions.webextensions.remote", false);
 user_pref("network.process.enabled", false);
+// Every session starts with an empty profile, so whatever Firefox fetches for itself comes again each time, through Tor, and
+// is unpacked while the first page loads. What nothing here uses stays off: tracker lists (uBlock Origin Lite blocks them),
+// the list of bad add-ons (none can be installed) and DRM/WebRTC modules (both are off). Certificate data still comes.
+user_pref("browser.safebrowsing.provider.mozilla.updateURL", "");
+user_pref("browser.safebrowsing.provider.mozilla.gethashURL", "");
+user_pref("extensions.blocklist.enabled", false);
+user_pref("media.gmp-manager.updateEnabled", false);
+user_pref("media.gmp-provider.enabled", false);
 // Nothing reads the accessibility tree inside the container; animations of the browser's own UI are not needed.
 user_pref("accessibility.force_disabled", 1);
 user_pref("toolkit.cosmeticAnimations.enabled", false);

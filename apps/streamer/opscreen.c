@@ -7,7 +7,7 @@
 //
 // A still screen costs next to nothing: a few frames let the picture sharpen, then two a second keep the stream alive.
 // When the machine is short of time the encoder does less per frame, then halves the frame rate evenly; with time to
-// spare it spends more on quality.
+// spare it spends more on quality, up to max-level.
 #define _GNU_SOURCE
 #include <gst/gst.h>
 #include <gst/base/gstpushsrc.h>

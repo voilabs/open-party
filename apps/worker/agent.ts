@@ -135,6 +135,13 @@ function browserExited(s: Sess) {
 const crashed = new Map<string, string>(); const crashedAt = new Map<string, number>();  // room → generation of the browser that died (so a late report never hits its replacement)
 function onExit(room: string, gen: string, what: string) { const s = sessions.get(room); if (!s || s.gen !== gen) return; crashed.set(room, gen); crashedAt.set(room, Date.now()); console.log(`[worker] ${what} exited in ${room}, stopping session`); stop(room); }
 
+// How many processors the whole machine really uses, over the last 15 seconds. The load average also counts what only waits
+// its turn, so a machine with time to spare looked nearly full. Time taken by the host's other guests counts as used.
+const cpuTimes = () => { try { const v = readFileSync('/proc/stat', 'utf8').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number), all = v.reduce((a, b) => a + b, 0); return { all, used: all - v[3] - v[4] }; } catch { return null; } };
+const cpuSeen = [cpuTimes()];
+setInterval(() => { cpuSeen.push(cpuTimes()); if (cpuSeen.length > 4) cpuSeen.shift(); }, 5000);
+function cpuBusy() { const a = cpuSeen[0], b = cpuSeen.at(-1); return a && b && b.all > a.all ? (b.used - a.used) / (b.all - a.all) * os.cpus().length : undefined; }
+
 // Resource accounting per session from /proc: RSS and CPU of each process tree. Over the memory cap = killed.
 const TICK = 100; // USER_HZ
 function treeOf(pids: number[]) {
@@ -220,7 +227,7 @@ Bun.serve<TunnelData>({
       // Without the secret only a sign of life: behind a tunnel anyone can ask, and the rest names the open rooms.
       if (!same(req.headers.get('x-worker-secret'))) return json({ ok: true });
       const tor = await torReachable();
-      return json({ ok: true, tor, max: MAX, live: sessions.size, load: os.loadavg()[0], cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
+      return json({ ok: true, tor, max: MAX, live: sessions.size, load: os.loadavg()[0], busy: cpuBusy(), cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
         crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });
     }
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);

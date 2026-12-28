@@ -50,9 +50,11 @@ MAX_KBPS = {480: 2000, 720: 3000, 1080: 8000}.get(ASKED, START_KBPS)
 width = int(round(VW * HEIGHT / VH / 2) * 2)
 # opscreen (opscreen.c) takes the picture when the browser has drawn one and, without a hardware encoder, also makes the
 # H.264: it knows which parts changed. One thread is the least work for 480p and 720p; 1080p needs two to keep up.
+# Level 1 of 3 is the most it spends on a picture: the levels above cost over half as much processor again for 0.1 dB,
+# which nobody sees, and other rooms and the browser need that time. ENCODER_LEVEL lifts it.
 CPUS = os.cpu_count() or 2
 source = (f'opscreen name=screen display-name={DISPLAY} view-width={VW} view-height={VH} width={width} height={HEIGHT} fps={FPS} bitrate={START_KBPS}'
-          f' threads={2 if HEIGHT > 720 and CPUS > 1 else 1} raw={"true" if ENC else "false"} max-level={os.environ.get("ENCODER_LEVEL") or 3} watching=false')
+          f' threads={2 if HEIGHT > 720 and CPUS > 1 else 1} raw={"true" if ENC else "false"} max-level={os.environ.get("ENCODER_LEVEL") or 1} watching=false')
 if ENC: source += f' ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! {ENC}' + (' ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline' if CODEC == 'h264' else '')
 pay = (f'rtph264pay config-interval=-1 aggregate-mode=zero-latency pt=96 ! application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate=90000'
        if CODEC == 'h264' else 'rtpvp8pay pt=96 picture-id-mode=15-bit ! application/x-rtp,media=video,encoding-name=VP8,payload=96,clock-rate=90000')
