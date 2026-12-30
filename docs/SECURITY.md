@@ -11,7 +11,7 @@
  Siz (tarayıcı) <──WebRTC (yalnızca TURN relay)── streamer      (görüntü + ses)
  Siz (tarayıcı) <──WSS (yedek yol)── backend <── streamer         (WebRTC çalışmazsa görüntü + ses)
                                                     │
- worker: Firefox ESR ──(yalnızca iç ağ)──> tor ──> Tor ağı ──> ziyaret edilen site
+ worker: tarayıcı ──(yalnızca iç ağ)──> tor ──> Tor ağı ──> ziyaret edilen site
 ```
 
 | Yol | Neden geçer | Kim görür |
@@ -134,12 +134,14 @@ Oturum kaydı (session recording) bilinçli olarak yoktur ve eklenmeyecektir.
 - **Onion servisi yoktur.** Open Party sunucusunun kendisi bir .onion adresiyle yayınlanmaz.
 - **Origin IP:** sunucu ayrı bir edge proxy'nin arkasında durmalıdır. WebRTC `iceTransportPolicy: relay` kullanır, bu yüzden
   ziyaretçiler ICE adaylarında yalnızca TURN sunucusunun IP'sini görür. TURN'ü origin'den ayrı bir makineye kurun.
-- **Tarayıcı: Firefox ESR, Tor Browser değil.** Amaç sunucunun IP'sini sitelerden gizlemektir; bunu tarayıcı değil ağ sağlar
+- **Tarayıcı:** her sunucunun tek tarayıcısı vardır, panelden seçilir: Firefox ESR (varsayılan), Chromium ya da Tor Browser. Oda, açıldığı sunucununkini kullanır. Amaç sunucunun IP'sini sitelerden gizlemektir; bunu tarayıcı değil ağ sağlar
   (worker'ın Tor'dan ya da panelde seçilen yoldan başka çıkışı yoktur, tarayıcı ayarı yok sayılsa bile doğrudan bağlantı kurulamaz).
-  Tor Browser'ın parmak izi korumaları **yoktur**: siteler tarayıcıyı "Linux'ta Firefox ESR" olarak görür ve
+  Firefox ve Chromium'da Tor Browser'ın parmak izi korumaları **yoktur**: siteler tarayıcıyı "Linux'ta Firefox ESR" ya da "Linux'ta Chromium" olarak görür ve
   çerez/parmak izi yoluyla aynı odanın ziyaretlerini birbirine bağlayabilir. WebRTC, konum, DoH, ön yükleme, telemetri
   ve Safe Browsing kapalıdır. uBlock Origin Lite dışında eklenti kurulamaz. Geçmiş ve indirme kapalıdır; çerezler ve
   açık sekmeler yalnızca odanın RAM'deki profilinde tutulur ve oturum kapanınca silinir.
+  - Tor Browser odaları panelde hangi yol seçilirse seçilsin yalnızca Tor ağından çıkar ve boşta kapanınca sekmelerini saklamaz. Yeni sekme ve uBlock eklentileri içinde olduğu için parmak izi, bir bilgisayardaki Tor Browser ile **birebir aynı değildir**. Dosyası imaj kurulurken Tor Project'in imza anahtarıyla doğrulanır.
+  - Üçünde de masaüstü özellikleri kapalıdır: indirme, kaydetme, yazdırma, dosya seçme, site uygulaması (PWA) kurma, ek pencere, ayar sayfaları, geliştirici araçları, hesap eşitleme. Tarayıcı makinenin dosyalarını açamaz (`file://` engelli) ve worker'ın anahtarını göremez.
 
 ## 5. İzolasyon sınırları
 

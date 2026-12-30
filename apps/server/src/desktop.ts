@@ -108,6 +108,7 @@ async function refusal(room: string, uid: string): Promise<string | null> {
   const a = await roomAccess(room, uid); if (!a?.isOwner) return 'not_owner';
   if (a.room.visibility !== 'private') return 'public_room';  // strangers would be browsing from this person's address
   if (!(await roomHas(uid, 'homenet'))) return 'off';
+  if ((await getSession(room))?.browser === 'tor') return 'tor_browser';  // it goes out through Tor whatever is lent
   return null;
 }
 export async function upgradeTunnel(req: Request, srv: { upgrade(r: Request, o: { data: TunnelSock }): boolean }) {

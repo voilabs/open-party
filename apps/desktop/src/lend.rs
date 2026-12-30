@@ -45,6 +45,7 @@ fn why(w: &str) -> Option<SharedString> {
         "" => return None,
         "stopped" => tt("desktop.stopped_from_the_site_or_taken"),
         "public_room" => tt("desktop.the_room_is_public_make_it"),
+        "tor_browser" => tt("desktop.this_room_runs_tor_browser"),
         "not_owner" => tt("desktop.only_the_rooms_owner_can_do"),
         "off" => tt("desktop.this_feature_is_turned_off_for"),
         "signed_out" => tt("desktop.this_computer_was_signed_out"),

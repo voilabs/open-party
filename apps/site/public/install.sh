@@ -446,9 +446,16 @@ exit_take() {  # exit_take LINE : 'off', or the key in base64
        ( umask 077; printf '%s' "$1" | base64 -d > "$DIR/ops/exit.new" ) 2>/dev/null || return 0
        chown 65534:65534 "$DIR/ops/exit.new" 2>/dev/null || return 0; mv -f "$DIR/ops/exit.new" "$DIR/ops/turn/exit"; _new=1;; esac
 }
+# How busy this machine is, for the Servers page: processor, memory, and what went through its internet connection since it started.
+machine_load() {
+  _if=$(awk '$2=="00000000"{print $1; exit}' /proc/net/route 2>/dev/null) || _if=''
+  _net=$(sed 's/:/ /' /proc/net/dev 2>/dev/null | awk -v i="$_if" '$1==i{printf "rx=%s;tx=%s",$2,$10}') || _net=''
+  _cpu=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null) || _cpu=1
+  awk -v c="$_cpu" -v l="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)" -v u="$(cut -d. -f1 /proc/uptime 2>/dev/null)" -v n="${_net:-rx=0;tx=0}" '$1=="MemTotal:"{t=$2}$1=="MemAvailable:"{f=$2}END{if(t)printf "cpus=%s;load=%s;mem=%.0f;free=%.0f;up=%s;%s",c,l,t*1024,f*1024,u,n}' /proc/meminfo 2>/dev/null || true
+}
 ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines and an "exit ..." one
   _have=$(for _s in $1; do printf '%s' "$_s" | sha256sum | cut -c1-12; done | tr '\n' ',')
-  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have" "x-exit: $(exit_has)"
+  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have" "x-exit: $(exit_has)" "x-ip: $(get TURN_PUBLIC_IP)" "x-load: $(machine_load)"
   _url=$(cat "$DIR/ops/turn.from" 2>/dev/null || true)
   if has api; then _url=http://127.0.0.1:$(get HTTP_PORT); set -- "$@" "host: $(get API_URL | sed 's#^https*://##')"; fi
   # curl takes the headers from stdin, so the key is not in the list of processes.

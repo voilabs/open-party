@@ -32,13 +32,17 @@ thread_local! { static ALL: RefCell<HashMap<String, Slot>> = RefCell::default();
 const KEEP: usize = 160 << 20;
 
 /// The picture at an address, or None while it is on its way (the windows are drawn again when it is here).
-pub fn pic(url: &str, most: u32, cx: &mut App) -> Option<Arc<RenderImage>> {
-    let key = format!("{most} {url}");
+pub fn pic(url: &str, most: u32, cx: &mut App) -> Option<Arc<RenderImage>> { load(url, most, false, cx) }
+/// A person's picture, cut to its middle square. GPUI rounds the corners of the whole picture, not of the box it covers: a
+/// wide or tall photo in a round box had its corners outside the box and looked square.
+pub fn face(url: &str, most: u32, cx: &mut App) -> Option<Arc<RenderImage>> { load(url, most, true, cx) }
+fn load(url: &str, most: u32, square: bool, cx: &mut App) -> Option<Arc<RenderImage>> {
+    let key = if square { format!("{most} square {url}") } else { format!("{most} {url}") };
     let ask = ALL.with_borrow_mut(|all| match all.get_mut(&key) { Some(Slot::Here(i, at, _)) => { *at = Instant::now(); Err(Some(i.clone())) } Some(Slot::Coming) => Err(None), Some(Slot::Bad(t)) if t.elapsed().as_secs() < 60 => Err(None), _ => { all.insert(key.clone(), Slot::Coming); Ok(()) } });
     if let Err(i) = ask { return i }
     let data = net::fetch(url, 24 << 20); let back = cx.background_executor().clone();
     cx.spawn(async move |cx| {
-        let got = match data.await { Some(b) => back.spawn(async move { decode(&b, most) }).await, None => None };
+        let got = match data.await { Some(b) => back.spawn(async move { decode(&b, most, square) }).await, None => None };
         let _ = cx.update(|cx| {
             ALL.with_borrow_mut(|all| { all.insert(key, got.map_or(Slot::Bad(Instant::now()), |(i, n)| Slot::Here(i, Instant::now(), n))); });
             trim(cx); cx.refresh_windows();
@@ -58,9 +62,9 @@ fn trim(cx: &mut App) {
 }
 
 /// Any picture the web shows, no larger than `most` on its long side, as GPUI wants it (blue first). Moving ones keep their frames.
-pub fn decode(b: &[u8], most: u32) -> Option<(Arc<RenderImage>, usize)> {
+pub fn decode(b: &[u8], most: u32, square: bool) -> Option<(Arc<RenderImage>, usize)> {
     use image::{DynamicImage, ImageReader, codecs::{gif::GifDecoder, webp::WebPDecoder}, imageops::FilterType};
-    let fit = |i: DynamicImage| if i.width().max(i.height()) > most { i.resize(most, most, FilterType::Triangle) } else { i };
+    let fit = |i: DynamicImage| { let (w, h) = (i.width(), i.height()); let n = w.min(h); let i = if square && w != h { i.crop_imm((w - n) / 2, (h - n) / 2, n, n) } else { i }; if i.width().max(i.height()) > most { i.resize(most, most, FilterType::Triangle) } else { i } };
     let kind = image::guess_format(b).ok()?; let cur = || std::io::Cursor::new(b);
     let moving = match kind {
         image::ImageFormat::Gif => { let mut d = GifDecoder::new(cur()).ok()?; let _ = d.set_limits(limits()); Some(d.into_frames()) }
@@ -80,8 +84,12 @@ mod tests {
     #[test]
     fn makes_pictures_smaller_and_turns_colours() {
         let mut png = vec![]; image::RgbaImage::from_pixel(300, 100, image::Rgba([255, 0, 0, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-        let (i, n) = super::decode(&png, 60).unwrap(); assert_eq!((i.size(0).width.0, i.size(0).height.0, n), (60, 20, 4800)); assert_eq!(&i.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
-        assert!(super::decode(b"<svg>", 60).is_none());
+        let (i, n) = super::decode(&png, 60, false).unwrap(); assert_eq!((i.size(0).width.0, i.size(0).height.0, n), (60, 20, 4800)); assert_eq!(&i.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
+        assert!(super::decode(b"<svg>", 60, false).is_none());
+        // A face is the middle square, whatever the photo's shape.
+        let mut wide = image::RgbaImage::from_pixel(300, 100, image::Rgba([255, 0, 0, 255])); for y in 0..100 { for x in 100..200 { wide.put_pixel(x, y, image::Rgba([0, 0, 255, 255])) } }
+        let mut png = vec![]; wide.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let (i, n) = super::decode(&png, 60, true).unwrap(); assert_eq!((i.size(0).width.0, i.size(0).height.0, n), (60, 60, 14400)); assert!(i.as_bytes(0).unwrap().chunks(4).all(|p| p == [255, 0, 0, 255]));
     }
     #[test]
     fn knows_the_characters() { assert!(super::own("https://x/avatars/5.svg").is_some()); assert!(super::own("/avatars/9.svg").is_none()); assert!(super::own("/api/avatars/a.png").is_none()); }

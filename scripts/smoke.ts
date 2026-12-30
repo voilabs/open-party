@@ -121,7 +121,9 @@ try {
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
     const up = async () => { const fd = new FormData(); fd.append('file', new File([png], 'a.png', { type: 'image/png' })); return A.api('/me/avatar', { method: 'POST', body: fd }); };
     const one = await up(), two = await up(); must(one.image !== two.image, 'same name twice');
-    must((await A.req(one.image)).status === 404, 'replaced avatar still served');
+    // Everyone in the room hears about it at once; the replaced file stays a minute for lists that have not reloaded yet.
+    await until(() => socks[1].msgs.some((m) => m.t === 'face' && m.id === A.id && m.image === two.image), 5000, 'new avatar in the room');
+    must((await A.req(one.image)).status === 200, 'replaced avatar gone too early');
     await A.api('/me/avatar', { method: 'DELETE' }); must((await A.req(two.image)).status === 404, 'removed avatar still served');
   });
 } catch { /* reported by step() */ }

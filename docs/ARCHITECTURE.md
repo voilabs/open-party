@@ -4,7 +4,7 @@
 | Referans | Kullanım |
 |---|---|
 | `tor/` (alpine tor, SocksPort + SocksPolicy, IsolateSOCKSAuth) | `infra/tor/` — onion service kısmı **çıkarıldı** (spesifikasyon: onion yok). Her oda kendi SOCKS kimliğiyle ayrı devre alır. |
-| `render/controller.js` (oturum başına süreç, tmpfs profil, PulseAudio null-sink, idle/hard timeout, sabit-zamanlı secret karşılaştırma) | `apps/worker/agent.ts` — Chromium/CDP yerine Tor Browser + Xvfb. |
+| `render/controller.js` (oturum başına süreç, tmpfs profil, PulseAudio null-sink, idle/hard timeout, sabit-zamanlı secret karşılaştırma) | `apps/worker/agent.ts` — CDP yok; Firefox ESR, Chromium ya da Tor Browser + Xvfb. |
 | `render/seccomp.json` | `apps/worker/seccomp.json` — Firefox içerik sandbox'ı için user namespace'e izin veren profil. |
 | `docker-compose.yml` internal ağlar (`render-ctl`, `render-egress`) | Aynı desen: worker'ın internete rotası yok, yalnızca `tor`'a ulaşır → **fail-closed**. |
 | `src/live.ts` (JPEG-over-WS viewer) | WebRTC'ye geçildi; WS fallback H.264 Annex-B + WebCodecs. |
@@ -13,7 +13,7 @@
 ```
  internet ──HTTPS──> [ayrı edge reverse proxy] ──> nginx ──> frontend (statik)
                                                      └──> backend (Elysia, :3000)  ── postgres, redis
- backend ──ctl(internal)──> worker   (Xvfb + PulseAudio + Firefox ESR, oda başına 1)
+ backend ──ctl(internal)──> worker   (Xvfb + PulseAudio + odanın tarayıcısı, oda başına 1)
  backend ──ctl(internal)──> streamer (GStreamer webrtcbin + xdotool + xclip)
  worker ──egress-tor(internal)──> tor ──> Tor ağı       (worker'ın başka rotası YOK)
  worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> doğrudan | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
@@ -25,7 +25,7 @@
 * **TURN** origin dışında ayrı sunucuda (`infra/turn/`). Hem streamer hem istemci `iceTransportPolicy: relay` kullanır; ziyaretçi yalnızca TURN IP'sini görür.
 
 ## Akış
-1. Kullanıcı oda açar → `rooms` satırı. Birisi odaya girince backend Redis'te kilit alır, en az yüklü worker/streamer çiftini seçer, `POST worker/sessions` (Xvfb :N, pulse, Tor Browser profil tmpfs) ve `POST streamer/sessions`.
+1. Kullanıcı oda açar → `rooms` satırı. Birisi odaya girince backend Redis'te kilit alır, en az yüklü worker/streamer çiftini seçer (oda o sunucunun tarayıcısıyla açılır: `workers.browser`), `POST worker/sessions` (Xvfb :N, pulse, tarayıcı profili tmpfs). ve `POST streamer/sessions`.
 2. İstemci `/api/rooms/:id/ws` (cookie oturumu + oda yetkisi). Backend her izleyici için streamer'dan bir webrtcbin dalı ister; SDP/ICE backend üzerinden aktarılır. Tek kodlayıcı, `tee` ile tüm izleyicilere (ortak görüntü/ses).
 3. Girdi: kontrol yetkisi olan kullanıcının olayları → backend doğrular, sınırlar → streamer `xdotool -` stdin.
 4. WebRTC olmazsa: `?mode=ws` → streamer'ın appsink dalı H.264 AU'ları → binary WS → WebCodecs.
@@ -48,6 +48,6 @@ Hiçbir konteynere Docker erişimi verilmez. Panel (yalnızca Super Admin) `ops/
 coturn şifreleri komut satırından değil bellekteki küçük bir veritabanından okur (`infra/turn/start.sh`), bu yüzden yeniden başlamadan değişir. TURN makinesindeki servis 15 saniyede bir `POST /api/turn/sync` ile hangi şifreleri tutması gerektiğini sorar ve elindekilerin özetini bildirir; anahtarı sunucu kodundan gelir. Yeni şifre, dinleyen bütün TURN makineleri onu alana kadar kullanılmaz; eskisi, onunla verilmiş 6 saatlik kimlikler bitene kadar geçerli kalır. API her adrese gerçekten bağlanıp (`turncheck.ts`) "cevap yok" ile "şifre yanlış" durumunu ayırır.
 
 ## Bilinçli sınırlar (dürüst notlar)
-* Tor Browser'ın fingerprint koruması korunur: UA değiştirilmez, Marionette/WebDriver açılmaz (navigator.webdriver sızdırır). Bu yüzden **sekme listesi ve URL**, Tor Browser'ın kendi araç çubuğundan yayında görünür; üst bardaki kontroller (yeni/kapat/önceki/sonraki sekme, geri/ileri/yenile, adres) klavye kısayollarıyla gerçek tarayıcıyı sürer. Etkin sekme başlığı X pencere adından okunur.
+* Tarayıcının kimliği değiştirilmez, Marionette/WebDriver/CDP açılmaz (navigator.webdriver sızdırır). Bu yüzden **sekme listesi ve URL**, tarayıcının kendi araç çubuğundan yayında görünür; üst bardaki kontroller (yeni/kapat/önceki/sonraki sekme, geri/ileri/yenile, adres) klavye kısayollarıyla gerçek tarayıcıyı sürer. Etkin sekme başlığı X pencere adından okunur.
 * "Mobil görünüm" = dar pencere (letterboxing dahil); mobil UA taklidi yapılmaz.
 * Aynı worker içindeki odalar ayrı süreç, ayrı profil, ayrı Xvfb, ayrı SOCKS devresidir; çekirdek düzeyinde ayrı kullanıcı değildir. Daha güçlü izolasyon için oda başına bir worker container'ı çalıştırın (`WORKER_MAX_SESSIONS=1`, birden çok worker).

@@ -23,7 +23,7 @@ import { raiseAllowances } from './usage';
 import { addCardUrl, billingDetails, cancelSub, changePlan, changePreview, invoiceOf, methodsOf, ordersOf, plansForSale, freePlan, refresh as billingRefresh, removeMethod, resumeSub, setBillingDetails, setDefaultMethod, subscriptionOf } from './billing';
 import { BillingError, adminBilling, billingEnabled, billingOf, check as polarCheck, checkout, connectWebhook, createProduct, events as billingEvents, canSeeRevenue, failedEvents, metrics as polarMetrics, portal, products as polarProducts, setListed, retryEvent, setPolarCfg, subscribers } from './billing';
 import { SessionError, ensureSession, endSession, getSession, publish, feed, restreamAll, streamCfg, roomView, planChanged, turnChanged, moveSessionOwner, withRoomLock, withAccountLock, reserveSlot, releaseSlot, takeoverLimits } from './sessions';
-import { listWorkers, health, getWorker, workerApi, pickWorker, regions } from './workers';
+import { listWorkers, health, getWorker, workerApi, pickWorker, regions, BROWSERS } from './workers';
 import { syncLinks } from './streamlink';
 import { searchRoom, withReplies } from './chat';
 import { fold } from './seal';
@@ -34,13 +34,14 @@ import { TERMS, accept, exportUser, hasAccepted } from './legal';
 
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 const fail = (status: number, msg: string): never => { throw new HttpError(status, msg); };
-import { DEFAULT_AVATARS, defaultAvatar, dropAvatar } from './avatars';
+import { DEFAULT_AVATARS, avatarChanged, defaultAvatar, dropAvatar } from './avatars';
 import { locate, save as saveFile, setStorage, storageAdmin, testStorage, StorageError } from './storage';
 import { giphy, sniff } from './media';
 import { FriendError, activityOf, answered, befriend, cancelKnock, friendsOf, knock, knockState, knocks, relation, takeKnock, unfriend } from './friends';
 
 /** A streaming server: plain http on a private network, or https through a tunnel such as Cloudflare's. */
 const WorkerUrl = t.String({ pattern: '^(http://[a-z0-9.-]+:\\d+|https://[a-z0-9.-]+(:\\d+)?)$' });
+const ServerBrowser = t.Union([t.Literal('firefox'), t.Literal('chromium'), t.Literal('tor')]);
 const roomBody = t.Object({
   name: t.Optional(t.String({ minLength: 1, maxLength: 60 })),
   region: t.Optional(t.String({ maxLength: 40 })),
@@ -111,7 +112,7 @@ export const routes = new Elysia({ prefix: '/api' })
 
   // A TURN machine (install.sh, sync_turn) fetching its secrets, with a key of its own.
   .post('/turn/sync', async ({ request, set }) => { const h = (k: string) => request.headers.get(k) ?? '', ip = h('x-real-ip'); if (!(await allow(`turnsync:${ip}`, 60, 60))) return fail(429, 'server.too_many_attempts');
-    const r = await turnSync(h('authorization').replace(/^Bearer /, ''), { id: h('x-machine'), name: h('x-name'), have: h('x-have'), exit: h('x-exit') }); if (!r) return fail(403, 'server.not_found');
+    const r = await turnSync(h('authorization').replace(/^Bearer /, ''), { id: h('x-machine'), name: h('x-name'), have: h('x-have'), exit: h('x-exit'), ip: h('x-ip') || ip, load: h('x-load') }); if (!r) return fail(403, 'server.not_found');
     if (r.changed) void turnChanged().catch((e) => console.warn('[turn]', (e as Error).message)); set.headers['cache-control'] = 'no-store'; set.headers['content-type'] = 'text/plain'; return r.text; })
   // ---------- the desktop app (its own token, see desktop.ts) ----------
   .post('/desktop/link', async ({ request, body }) => { if (!(await allow(`dlink:${request.headers.get('x-real-ip') ?? ''}`, 20, 3600))) fail(429, 'server.too_many_attempts_try_again'); return startLink(body.device, body.full); }, { body: t.Object({ device: t.String({ maxLength: 80 }), full: t.Optional(t.Boolean()) }) })
@@ -226,16 +227,16 @@ export const routes = new Elysia({ prefix: '/api' })
     const name = `${crypto.randomUUID()}.${ext}`; await saveFile('avatars', name, b).catch((e) => { console.warn('[storage] avatar upload', (e as Error).message); fail(502, 'server.couldnt_save_the_photo_try'); });
     const old = user!.image;
     try { await auth.api.updateUser({ headers: request.headers, body: { image: `/api/avatars/${name}` } }); } catch (e) { await dropAvatar(`/api/avatars/${name}`); throw e; }
-    await dropAvatar(old);
+    await avatarChanged(user!.id, `/api/avatars/${name}`, old);
     return { image: `/api/avatars/${name}` };
   }, { body: t.Object({ file: t.File({ maxSize: '1m' }) }) })
 
   .delete('/me/avatar', async ({ user, request }) => {
-    const old = user!.image; const image = defaultAvatar(); await auth.api.updateUser({ headers: request.headers, body: { image } }); await dropAvatar(old); return { ok: true, image };
+    const old = user!.image; const image = defaultAvatar(); await auth.api.updateUser({ headers: request.headers, body: { image } }); await avatarChanged(user!.id, image, old, true); return { ok: true, image };
   })
   // Pick one of the drawn default avatars instead of a photo.
   .put('/me/avatar/default', async ({ user, body, request }) => {
-    const old = user!.image; const image = defaultAvatar(body.n); await auth.api.updateUser({ headers: request.headers, body: { image } }); await dropAvatar(old); return { image };
+    const old = user!.image; const image = defaultAvatar(body.n); await auth.api.updateUser({ headers: request.headers, body: { image } }); await avatarChanged(user!.id, image, old, true); return { image };
   }, { body: t.Object({ n: t.Integer({ minimum: 1, maximum: DEFAULT_AVATARS }) }) })
 
   // ---------- rooms ----------
@@ -711,12 +712,13 @@ export const routes = new Elysia({ prefix: '/api' })
       // The last open report of a room closes every admin's look into it, on every replica.
       if (r?.roomId && !(await reviewable(r.roomId))) await publish(r.roomId, { t: 'review-end' }); return { ok: true }; })
     .get('/workers', async () => Promise.all((await listWorkers()).map(async (w) => ({ ...w, health: await health(w.id) }))))
+    .get('/workers/browsers', () => Object.entries(BROWSERS).map(([id, v]) => ({ id, ...v })))
     .post('/workers', async ({ body, user }) => {
       const [w] = await db.insert(schema.workers).values(body).onConflictDoNothing().returning(); if (!w) return fail(409, 'server.a_server_with_this_name');
       await syncLinks(); await logAdmin(user!.id, 'worker.add', w.id); return w;
-    }, { body: t.Object({ id: t.String({ pattern: '^[a-z0-9-]{1,32}$' }), browserUrl: WorkerUrl, streamerUrl: WorkerUrl, maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })) }) })
+    }, { body: t.Object({ id: t.String({ pattern: '^(?!turn$)[a-z0-9-]{1,32}$' })  /* /admin/servers/turn is a page */, browserUrl: WorkerUrl, streamerUrl: WorkerUrl, maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })), browser: t.Optional(ServerBrowser) }) })
     .patch('/workers/:id', async ({ params, body, user }) => { await logAdmin(user!.id, 'worker.edit', params.id, body); return (await db.update(schema.workers).set(body).where(eq(schema.workers.id, params.id)).returning())[0]; },
-      { body: t.Object({ enabled: t.Optional(t.Boolean()), maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })), region: t.Optional(t.String({ pattern: '^[a-z0-9-]{0,32}$' })), regionLabel: t.Optional(t.String({ maxLength: 40 })), pingUrl: t.Optional(t.String({ pattern: '^(|https?://[^\\s]{1,200})$' })), roles: t.Optional(t.Array(t.String({ maxLength: 64 }), { maxItems: 32 })) }) })
+      { body: t.Object({ enabled: t.Optional(t.Boolean()), maxSessions: t.Optional(t.Integer({ minimum: 1, maximum: 64 })), region: t.Optional(t.String({ pattern: '^[a-z0-9-]{0,32}$' })), regionLabel: t.Optional(t.String({ maxLength: 40 })), pingUrl: t.Optional(t.String({ pattern: '^(|https?://[^\\s]{1,200})$' })), roles: t.Optional(t.Array(t.String({ maxLength: 64 }), { maxItems: 32 })), browser: t.Optional(ServerBrowser) }) })
     .delete('/workers/:id', async ({ params, user }) => {
       const [busy] = await db.select({ id: schema.browserSessions.id }).from(schema.browserSessions).where(and(eq(schema.browserSessions.workerId, params.id), eq(schema.browserSessions.status, 'running'))).limit(1);
       if (busy) return fail(409, 'server.this_server_has_open_sessions');

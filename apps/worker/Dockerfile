@@ -1,4 +1,10 @@
-# Browser worker: Xvfb + openbox + PulseAudio + Firefox ESR (all traffic through Tor), one set per room.
+# Browser worker: Xvfb + openbox + PulseAudio + a browser (all traffic through Tor), one set per room.
+# Three browsers are in here, each room runs the one it asked for: Firefox ESR (the lightest), Chromium and Tor Browser.
+FROM debian:13-slim AS torbrowser
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg xz-utils && rm -rf /var/lib/apt/lists/*
+COPY tor/fetch.sh /fetch.sh
+RUN sh /fetch.sh /tb
+
 FROM oven/bun:1.3-debian
 RUN apt-get update && apt-get install -y --no-install-recommends \
       xvfb openbox pulseaudio pulseaudio-utils unzip zip curl ca-certificates jq procps \
@@ -20,7 +26,23 @@ COPY user.js openbox.xml /opt/ow/
 # policy; every other extension is blocked.
 RUN curl -fsSL -o /opt/ow/ubol.xpi https://addons.mozilla.org/firefox/downloads/latest/ublock-origin-lite/latest.xpi \
  && unzip -p /opt/ow/ubol.xpi manifest.json | grep -q 'uBOLiteRedux@raymondhill.net' && chmod 644 /opt/ow/ubol.xpi
-RUN mkdir -m 1777 -p /tmp/.X11-unix && useradd -u 1000 -m -d /home/ow ow 2>/dev/null || true
+# Chromium: the same new tab page and blocker, packed and installed by policy.
+RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/* && chromium --version > /opt/ow/chromium-version
+COPY newtab /opt/ow/chromium/newtab
+COPY chromium/manifest.json chromium/fit.js chromium/one-window.js /opt/ow/chromium/newtab/
+COPY chromium/setup.ts chromium/policies.json chromium/profile.sh /tmp/chromium/
+RUN v=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/uBlockOrigin/uBOL-home/releases/latest | sed 's|.*/||') \
+ && curl -fsSL -o /tmp/ubol.zip "https://github.com/uBlockOrigin/uBOL-home/releases/download/$v/uBOLite_$v.chromium.zip" \
+ && unzip -q /tmp/ubol.zip -d /opt/ow/chromium/ubol && test -f /opt/ow/chromium/ubol/manifest.json \
+ && mkdir -p /etc/chromium/policies/managed && bun /tmp/chromium/setup.ts /tmp/chromium/policies.json /opt/ow/chromium /etc/chromium/policies/managed/ow.json \
+ && chmod -R a+rX /etc/chromium && sh /tmp/chromium/profile.sh /opt/ow/chromium/profile \
+ && rm -rf /tmp/*.zip /tmp/chromium /tmp/.X11-unix /tmp/.X9-lock /opt/ow/chromium/newtab /opt/ow/chromium/ubol && chmod -R a+rX /opt/ow/chromium
+# Tor Browser, as the Tor Project ships it; only its Tor is ours.
+COPY --from=torbrowser /tb /opt/ow/tor-browser
+COPY tor/policies.json /opt/ow/tor-browser/Browser/distribution/policies.json
+COPY tor/user.js /opt/ow/tor-user.js
+# Where downloads would go: nobody but root can write there, so they always fail.
+RUN mkdir -m 755 /opt/ow/no-downloads && mkdir -m 1777 -p /tmp/.X11-unix && useradd -u 1000 -m -d /home/ow ow 2>/dev/null || true
 WORKDIR /srv
 COPY agent.ts relay.ts ./
 USER 1000

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Open Party New Tab",
+  "version": "1.0.0",
+  "description": "New tab page: search with Encriva.",
+  "background": { "service_worker": "one-window.js" },
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["fit.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true, "world": "MAIN" }
+  ]
+}

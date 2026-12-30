@@ -73,6 +73,8 @@ impl Side {
     }
     pub fn pinned(&mut self, p: Value, cx: &mut Context<Self>) { self.pin = if p.is_object() { p } else { Value::Null }; self.pin_small = false; self.watch_pin(cx); cx.notify() }
     fn watch_pin(&mut self, cx: &mut Context<Self>) { if self.tick || self.pin["until"].is_null() { return } self.tick = true; cx.every(1000, |s: &mut Self, cx| { let u = s.pin["until"].as_i64(); if u.is_some_and(|u| u <= time::now()) { s.pin = Value::Null } cx.notify(); s.tick = s.pin["until"].as_i64().is_some(); s.tick }) }
+    /// Someone's new picture, in every message of theirs that is loaded.
+    pub fn face(&mut self, id: &str, image: &Value, cx: &mut Context<Self>) { for m in self.msgs.iter_mut().chain(&mut self.older).chain(self.jump.iter_mut().flat_map(|j| &mut j.0)).chain(self.found.iter_mut().flatten()).chain(std::iter::once(&mut self.pin)) { if m.s("userId") == id { m["image"] = image.clone() } } cx.notify() }
     pub fn gone(&mut self, id: &str, cx: &mut Context<Self>) { self.gone.insert(id.into()); for m in self.msgs.iter_mut().chain(&mut self.older) { if m["reply"].s("id") == id { m["reply"]["deleted"] = true.into() } } if self.pin.s("id") == id { self.pin = Value::Null } cx.notify() }
     fn is_gone(&self, m: &Value) -> bool { !m["deletedAt"].is_null() || self.gone.contains(m.s("id")) }
     /// The newest lines, for the chat over a full screen picture.
@@ -268,7 +270,7 @@ fn prepare(bytes: Vec<u8>) -> Result<Draft, &'static str> {
     use image::ImageFormat as F; let bad = "common.upload_a_png_jpeg_webp"; let kind = image::guess_format(&bytes).map_err(|_| bad)?; let mut mime = match kind { F::Png => "image/png", F::Jpeg => "image/jpeg", F::WebP => "image/webp", F::Gif => "image/gif", _ => return Err(bad) };
     let (mut w, mut h) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), kind).into_dimensions().map_err(|_| bad)?; if w as u64 * h as u64 > 80_000_000 { return Err("room.the_file_is_larger_than") } let mut out = bytes;
     if kind != F::Gif && (w.max(h) > 2560 || out.len() > 2 << 20) { let mut i = image::load_from_memory_with_format(&out, kind).map_err(|_| "room.couldnt_prepare_the_image")?; if w.max(h) > 2560 { i = i.resize(2560, 2560, image::imageops::FilterType::CatmullRom) } w = i.width(); h = i.height(); out = jpeg(&i.to_rgb8(), 88).ok_or("room.couldnt_prepare_the_image")?; mime = "image/jpeg" }
-    if out.len() > 8 << 20 { return Err("room.the_file_is_larger_than") } let show = pics::decode(&out, 400).ok_or(bad)?.0; Ok(Draft { bytes: Arc::new(out), mime, show, w, h })
+    if out.len() > 8 << 20 { return Err("room.the_file_is_larger_than") } let show = pics::decode(&out, 400, false).ok_or(bad)?.0; Ok(Draft { bytes: Arc::new(out), mime, show, w, h })
 }
 impl Render for Side {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

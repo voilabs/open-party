@@ -41,7 +41,7 @@ export function Overview() {
   const slots = o.workers.filter((w: any) => w.enabled && w.health?.ok).reduce((a: number, w: any) => a + Math.min(w.maxSessions, w.health.max), 0);
   const dead = o.workers.filter((w: any) => w.enabled && !w.health?.ok);
   const todo = [
-    turn?.check?.some((x: any) => x.state === 'secret') && [tt('admin.overview.turn_mismatch'), tt('admin.overview.turn_mismatch_desc'), '/admin/turn'],
+    turn?.check?.some((x: any) => x.state === 'secret') && [tt('admin.overview.turn_mismatch'), tt('admin.overview.turn_mismatch_desc'), '/admin/servers/turn'],
     o.openReports > 0 && [tt('common.reports_waiting_for_review', o.openReports), tt('admin.overview.public_rooms_that_users_reported'), '/admin/reports'],
     o.missing.length > 0 && [tt('admin.overview.legal_details_missing'), tt('admin.overview.the_privacy_page_has_to', o.missing.map((k: string) => miss[k]).join(', ')), '/admin/legal'],
     dead.length > 0 && [tt('admin.overview.a_server_isnt_responding'), dead.map((w: any) => w.id).join(', '), '/admin/servers'],

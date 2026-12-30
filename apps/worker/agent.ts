@@ -1,5 +1,5 @@
-// Browser worker agent. One room = one Xvfb display + one PulseAudio + one openbox + one Firefox ESR (via Tor)
-// with a throwaway profile in tmpfs. Reachable only on the internal `ctl` network, with a shared secret.
+// Browser worker agent. One room = one Xvfb display + one PulseAudio + one openbox + one browser (Firefox ESR, Chromium or
+// Tor Browser, via Tor) with a throwaway profile in tmpfs. Reachable only on the internal `ctl` network, with a shared secret.
 import { spawn, type Subprocess } from 'bun';
 import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync, readdirSync, existsSync, copyFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
@@ -16,19 +16,37 @@ const EXIT: Way = { host: process.env.EXIT_SOCKS_HOST || 'streamer', port: 1080 
 /** Tor, until the backend says otherwise. */
 let way = TOR;
 const SESSION_MEM_MB = Number(process.env.SESSION_MEM_MB) || 2560;
-const FF = '/usr/lib/firefox-esr/firefox-esr';
+const FF = '/usr/lib/firefox-esr/firefox-esr', TB = '/opt/ow/tor-browser';
+type Kind = 'firefox' | 'chromium' | 'tor';
+/** The browsers this machine has, with their versions. */
+const BROWSERS = (() => { const out: Partial<Record<Kind, string>> = {};
+  for (const [k, f, exe] of [['firefox', '/opt/ow-firefox-version', FF], ['chromium', '/opt/ow/chromium-version', '/usr/bin/chromium'], ['tor', `${TB}/version`, `${TB}/Browser/firefox`]] as [Kind, string, string][])
+    if (existsSync(exe)) { let v = '?'; try { v = readFileSync(f, 'utf8').replace('Mozilla Firefox', 'Firefox').replace(/ built on.*/, '').trim(); } catch {} out[k] = v; }
+  return out; })();
 // KSM opt-in (Linux 6.4+): every Firefox started from here inherits it, so the host can merge the many identical memory
 // pages of rooms running the same browser. Needs the host's KSM on (scripts/host-tune.sh); refused without
 // CAP_SYS_RESOURCE, in which case nothing changes.
 try {
   const { dlopen, FFIType } = require('bun:ffi');
-  const libc = dlopen('libc.so.6', { prctl: { args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64], returns: FFIType.i32 } });
+  const libc = dlopen('libc.so.6', { prctl: { args: [FFIType.i32, FFIType.u64, FFIType.u64, FFIType.u64, FFIType.u64], returns: FFIType.i32 }, waitpid: { args: [FFIType.i32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 } });
+  // A closed browser leaves its helper processes to this one, the container's first. Nobody else collects them, and each would
+  // hold a place under the process limit for good. Only what is still there at the next look: Bun collects its own at once.
+  let left = new Set<number>();
+  setInterval(() => { const now = new Set<number>();
+    for (const d of readdirSync('/proc')) if (/^\d+$/.test(d)) try { const f = readFileSync(`/proc/${d}/stat`, 'utf8').split(') ').pop()!.split(' '); if (f[0] === 'Z' && +f[1] === process.pid) now.add(+d); } catch {}
+    for (const p of now) if (left.has(p)) { libc.symbols.waitpid(p, null, 1 /* WNOHANG */); now.delete(p); }
+    left = now; }, 15_000);
+  // Browsers run as the same user as this process: they must not be able to read its memory or its environment (the secret).
+  if (libc.symbols.prctl(4 /* PR_SET_DUMPABLE */, 0, 0, 0, 0) !== 0) console.error('[worker] could not hide this process from the browsers');
   const r = libc.symbols.prctl(67 /* PR_SET_MEMORY_MERGE */, 1, 0, 0, 0);
   console.log(r === 0 ? '[worker] KSM merging on for browsers' : '[worker] KSM merging not allowed here (needs CAP_SYS_RESOURCE / kernel 6.4+)');
 } catch { console.log('[worker] KSM merging unavailable'); }
+/** A folder only root can write to. The room's own would not do: Firefox makes it writable again. */
+const NO_DOWNLOADS = '/opt/ow/no-downloads';
 const SCREEN = { w: 1920, h: 1080 };
 
-type Sess = { ff?: Subprocess; launchFf?: () => void; relaunches?: number[]; relay?: Relay; room: string; gen: string; display: number; dir: string; procs: Subprocess[]; started: number; cpu: number; rss: number; lastTicks?: number; lastAt?: number; pssAt?: number };
+const ABOUT = ['preferences', 'settings', 'firefoxview', 'logins', 'addons', 'debugging', 'devtools', 'profiles', 'support', 'config', 'policies', 'telemetry', 'processes', 'protections', 'downloads', 'profiling', 'serviceworkers', 'networking', 'memory', 'performance', 'sync', 'certificate', 'crashes', 'webrtc', 'translations', 'studies', 'cache', 'compat', 'glean', 'third-party', 'windows-messages', 'manage', 'editprofile', 'newprofile', 'import', 'restricted', 'torconnect', 'rulesets'];
+type Sess = { browser: Kind; ff?: Subprocess; launchFf?: () => void; relaunches?: number[]; relay?: Relay; room: string; gen: string; display: number; dir: string; procs: Subprocess[]; started: number; cpu: number; rss: number; lastTicks?: number; lastAt?: number; pssAt?: number };
 const sessions = new Map<string, Sess>();
 
 const same = (got: string | null) => { const a = Buffer.from(got ?? ''), b = Buffer.from(SECRET); return a.length === b.length && timingSafeEqual(a, b); };
@@ -43,7 +61,7 @@ function freeDisplay() { for (let n = 10; n < 200; n++) if (![...sessions.values
 async function waitFor(path: string, ms = 10000) { const t = Date.now(); while (!existsSync(path)) { if (Date.now() - t > ms) throw new Error('timeout ' + path); await wait(50); } }
 
 // fresh: the control plane has no record of this room, so whatever runs here is an orphan and must not be handed out.
-async function start(room: string, fresh = false, resume?: Uint8Array, size?: { w: number; h: number }, fps = 30, home = false, tz?: string) {
+async function start(room: string, fresh = false, saved?: string, size?: { w: number; h: number }, fps = 30, home = false, tz?: string, browser: Kind = 'firefox') {
   if (!/^[0-9a-f-]{36}$/.test(room)) throw new Error('bad room id');
   if (sessions.has(room)) { if (!fresh) return sessions.get(room)!; await stop(room); }
   if (sessions.size >= MAX) throw new Error('worker full');
@@ -51,12 +69,14 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
   const gen = crypto.randomUUID().slice(0, 8);
   crashed.delete(room); crashedAt.delete(room);
   const dir = `/tmp/rooms/${room}-${gen}`;  // per generation: a late cleanup of an old session can never hit this one
-  mkdirSync(`${dir}/profile`, { recursive: true, mode: 0o700 }); mkdirSync(`${dir}/dl`, { recursive: true, mode: 0o500 });  // read-only: downloads always fail
+  mkdirSync(`${dir}/profile`, { recursive: true, mode: 0o700 });
   const pa = `/tmp/.X11-unix/pa-${display}`; mkdirSync(pa, { recursive: true, mode: 0o700 });
-  const s: Sess = { room, gen, display, dir, procs: [], started: Date.now(), cpu: 0, rss: 0 };
+  // What another browser left behind is no use to this one.
+  const theirs = saved?.startsWith(SAVED), resume = saved && theirs === (browser === 'chromium') && browser !== 'tor' ? saved.slice(theirs ? SAVED.length : 0) : undefined;
+  const s: Sess = { browser, room, gen, display, dir, procs: [], started: Date.now(), cpu: 0, rss: 0 };
   sessions.set(room, s);
   try {
-    const env = { ...process.env, DISPLAY: `:${display}`, PULSE_SERVER: `unix:${pa}/native`, XDG_RUNTIME_DIR: dir, HOME: dir };
+    const env = { ...process.env, WORKER_SECRET: undefined, DISPLAY: `:${display}`, PULSE_SERVER: `unix:${pa}/native`, XDG_RUNTIME_DIR: dir, HOME: dir };
     const run = (cmd: string[], e = env) => { const p = spawn(cmd, { env: e, stdout: 'ignore', stderr: 'ignore' }); s.procs.push(p); p.exited.then(() => onExit(room, gen, cmd[0])); return p; };
     run(['Xvfb', `:${display}`, '-screen', '0', `${SCREEN.w}x${SCREEN.h}x24`, '-nolisten', 'tcp', '-ac', '-dpi', '96', '+extension', 'RANDR']);
     await waitFor(`/tmp/.X11-unix/X${display}`);
@@ -66,9 +86,10 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
     await waitFor(`${pa}/native`);
     spawn(['pactl', 'set-default-sink', 'room'], { env }).exited;
     // No local DNS in this container: the proxy must be given as an address.
-    const relay = await startRelay(() => way, home);
+    const relay = await startRelay(() => (browser === 'tor' ? TOR : way), home);  // Tor Browser goes out through Tor, whatever the other rooms do
     if (sessions.get(room) !== s) { relay.close(); throw new Error('session stopped during start'); }  // stopped meanwhile: leave no orphan
     s.relay = relay;
+    if (browser === 'chromium') { chromium(s, env, resume, size, tz); return s; }
     // No part of the browser UI is a window-drag handle: Firefox never asks the window manager to move the window,
     // so it stays where openbox put it (maximized, full screen).
     mkdirSync(`${dir}/profile/chrome`, { recursive: true });
@@ -90,27 +111,33 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
       '#appMenu-protonMainView toolbarseparator:has(+ #appMenu-settings-button), #appMenu-protonMainView toolbarseparator:has(+ #appMenu-quit-button2), ' +
       '#context-savepage, #context-savelink, #context-saveimage, #context-savevideo, #context-saveaudio, #context-openlinkintab + #context-openlinkinwindow, ' +
       '#context-openlinkinwindow, #context-openlinkprivate, #context-print-selection, #context-inspect, #context-inspect-a11y, ' +
+      // Tor Browser's own: its new identity restarts the whole browser, the others are settings.
+      '#new-identity-button, #appMenu-new-identity, #security-level-button, #appMenuNewCircuit ~ toolbarseparator, #_73a6fe31-595d-460b-a920-fcc0f8843232_-browser-action, ' +
       '#downloads-button, #history-panelmenu, #appMenu-history-button, #appMenu-downloads-button, #menu_openDownloads, #history-menu { display: none !important; }\n');
+    // Settings pages answer to no policy (WebsiteFilter knows only web addresses): they stay empty.
+    writeFileSync(`${dir}/profile/chrome/userContent.css`, `@-moz-document ${ABOUT.map((x) => `url-prefix("about:${x}")`).join(', ')} { :root { display: none !important; } }\n`);
     // The new-tab page is also the homepage. Installed by policy alone it arrives only after the first window has loaded,
     // so a fresh profile opened on an empty page. Put it in the profile beforehand: Firefox picks it up while starting.
     mkdirSync(`${dir}/profile/extensions`, { recursive: true });
     copyFileSync('/opt/ow/newtab.xpi', `${dir}/profile/extensions/newtab@openparty.local.xpi`);
-    writeFileSync(`${dir}/profile/user.js`, readFileSync('/opt/ow/user.js', 'utf8')
-      .replace('__SOCKS_HOST__', '127.0.0.1').replace('__SOCKS_PORT__', String(s.relay.port)).replace('__DL__', `${dir}/dl`)
+    writeFileSync(`${dir}/profile/user.js`, readFileSync(browser === 'tor' ? '/opt/ow/tor-user.js' : '/opt/ow/user.js', 'utf8')
+      .replace('__SOCKS_HOST__', '127.0.0.1').replace('__SOCKS_PORT__', String(s.relay.port)).replace('__DL__', NO_DOWNLOADS)
       // Painting faster than the stream's frame rate is work nobody sees.
       + `user_pref("layout.frame_rate", ${fps});\n`);
     // "Pick up where you left off": the room's last session file (tabs + their back/forward pages), kept briefly in Redis
     // by the server after an idle close, is put back into the fresh RAM profile and restored once on launch.
-    if (resume?.length) { writeFileSync(`${dir}/profile/sessionstore.jsonlz4`, resume, { mode: 0o600 }); writeFileSync(`${dir}/profile/user.js`, 'user_pref("browser.sessionstore.resume_session_once", true);\n', { flag: 'a' }); }
+    if (resume) { writeFileSync(`${dir}/profile/sessionstore.jsonlz4`, Buffer.from(resume, 'base64'), { mode: 0o600 }); writeFileSync(`${dir}/profile/user.js`, 'user_pref("browser.sessionstore.resume_session_once", true);\n', { flag: 'a' }); }
     // The browser alone can be relaunched in place (same display, same RAM profile): a crash or the memory cap
     // then keeps the room's logins and open tabs instead of tearing the whole session down.
     s.launchFf = () => {
       // A step below the display and the sound: when the machine is short of time, those must not wait for a page.
-      const p = spawn(['nice', '-n', '5', FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
+      const p = spawn(['nice', '-n', '5', browser === 'tor' ? `${TB}/Browser/firefox` : FF, '--class', 'Encriva', '-profile', `${dir}/profile`, '--no-remote', ...(size ? ['--width', String(size.w), '--height', String(size.h)] : [])], { env: {
         ...env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_APP_LAUNCHER: 'encriva', OW_RATE_FILE: `/tmp/.X11-unix/rate-${display}`,
         // The clock of whoever opened the room. A container runs on UTC, so sites showed the wrong hour, and YouTube stops a
         // video after 45-60 seconds in a browser on UTC (Mozilla bug 2101361).
-        ...(tz ? { TZ: tz } : {}),
+        ...(tz && browser !== 'tor' ? { TZ: tz } : {}),
+        // No Tor of its own: the room's relay is the way out, and there is nothing to connect first.
+        ...(browser === 'tor' ? { TOR_SKIP_LAUNCH: '1', TOR_PROVIDER: 'none', TOR_SOCKS_HOST: '127.0.0.1', TOR_SOCKS_PORT: String(relay.port), FONTCONFIG_PATH: `${TB}/Browser/fontconfig`, FONTCONFIG_FILE: 'fonts.conf' } : {}),
       }, stdout: 'ignore', stderr: 'ignore' });
       s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
       p.exited.then(() => { if (s.ff === p) browserExited(s); });
@@ -118,6 +145,36 @@ async function start(room: string, fresh = false, resume?: Uint8Array, size?: { 
     s.launchFf();
     return s;
   } catch (e) { if (sessions.get(room) === s) await stop(room); throw e; }  // never tear down a newer generation
+}
+
+/** Chromium's session files, kept as one text; the name in front keeps another browser from being given them. */
+const SAVED = 'chromium:';
+function chromium(s: Sess, env: Record<string, string | undefined>, resume: string | undefined, size: { w: number; h: number } | undefined, tz: string | undefined) {
+  const prof = `${s.dir}/profile`, def = `${prof}/Default`; cpSync('/opt/ow/chromium/profile', prof, { recursive: true }); mkdirSync(`${def}/Sessions`, { recursive: true, mode: 0o700 });
+  // The window manager draws the frame, and it draws none: no minimise and close buttons, nothing to drag the window by.
+  writeFileSync(`${def}/Preferences`, JSON.stringify({ ...JSON.parse(readFileSync(`${def}/Preferences`, 'utf8')), browser: { custom_chrome_frame: false, has_seen_welcome_page: true }, download: { default_directory: NO_DOWNLOADS }, profile: { exit_type: 'Normal', name: 'Open Party' } }));
+  writeFileSync(`${prof}/First Run`, '');
+  let again = false;
+  if (resume) try { for (const [name, data] of Object.entries(JSON.parse(Buffer.from(resume, 'base64').toString()) as Record<string, string>)) if (/^(Session|Tabs)_\d+$/.test(name)) { writeFileSync(`${def}/Sessions/${name}`, Buffer.from(data, 'base64'), { mode: 0o600 }); again = true; } } catch {}
+  s.launchFf = () => {
+    for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) rmSync(`${prof}/${f}`, { force: true });
+    const at = Date.now(), p = spawn(['nice', '-n', '5', 'chromium', `--user-data-dir=${prof}`, '--class=Encriva', '--no-first-run', '--no-default-browser-check',
+      `--proxy-server=socks5://127.0.0.1:${s.relay!.port}`, '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',  // no local DNS, no way around the relay
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-quic', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-breakpad',
+      '--password-store=basic', '--use-mock-keychain', '--disable-gpu', '--ozone-platform=x11', '--force-device-scale-factor=1',
+      '--autoplay-policy=no-user-gesture-required', '--disk-cache-size=1', '--media-cache-size=67108864', '--renderer-process-limit=3', '--hide-crash-restore-bubble',
+      // No floating video windows, no media button, no tab search: only the tabs and the address bar.
+      '--disable-blink-features=PictureInPictureAPI,DocumentPictureInPictureAPI', '--disable-features=GlobalMediaControls,WebAppInstallation,TabSearch,ReadingList,SplitView,MediaRouter',
+      '--window-position=0,0', ...(size ? [`--window-size=${size.w},${size.h}`] : []), ...(again ? ['--restore-last-session'] : [])],
+      { env: { ...env, ...(tz ? { TZ: tz } : {}) }, stdout: 'ignore', stderr: 'ignore' });
+    s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
+    p.exited.then((code) => { if (s.ff !== p) return;
+      // Closing the last tab closes Chromium: that is no crash, a new window comes at once.
+      const closed = code === 0 && Date.now() - at > 5000; again = !closed;
+      if (closed && sessions.get(s.room) === s) try { rmSync(`${def}/Sessions`, { recursive: true, force: true }); return s.launchFf!(); } catch {}
+      browserExited(s); });
+  };
+  s.launchFf();
 }
 
 async function stop(room: string) {
@@ -132,7 +189,7 @@ async function stop(room: string) {
 }
 
 const RELAUNCH_MAX = 3, RELAUNCH_WINDOW = 10 * 60_000;
-/** Firefox died (crash, or killed over the memory cap): start it again on the same profile, a few times at most. */
+/** The browser died (crash, or killed over the memory cap): start it again on the same profile, a few times at most. */
 function browserExited(s: Sess) {
   if (sessions.get(s.room) !== s) return;
   const now = Date.now(); s.relaunches = (s.relaunches ?? []).filter((t) => now - t < RELAUNCH_WINDOW);
@@ -185,7 +242,7 @@ setInterval(() => {
 }, 3000);
 
 /** The panel changed the way out: open rooms follow at once, and nothing goes on over the old one. */
-function setWay(to: unknown) { const w = to === 'exit' ? EXIT : TOR; if (w === way) return; way = w; for (const s of sessions.values()) if (s.relay && !s.relay.home && !s.relay.waiting) cut(s.relay); }
+function setWay(to: unknown) { const w = to === 'exit' ? EXIT : TOR; if (w === way) return; way = w; for (const s of sessions.values()) if (s.browser !== 'tor' && s.relay && !s.relay.home && !s.relay.waiting) cut(s.relay); }
 function reachable(at = way): Promise<boolean> {
   return new Promise((res) => {
     const c = connect({ host: at.host, port: at.port, family: 4 }); const t = setTimeout(() => { c.destroy(); res(false); }, 2000);
@@ -237,23 +294,28 @@ Bun.serve<TunnelData>({
       // Without the secret only a sign of life: behind a tunnel anyone can ask, and the rest names the open rooms.
       if (!same(req.headers.get('x-worker-secret'))) return json({ ok: true });
       const [tor, exit] = await Promise.all([reachable(TOR), way === EXIT && reachable()]);
-      return json({ ok: true, tor, exit, way: way === EXIT ? 'exit' : 'tor', max: MAX, live: sessions.size, load: os.loadavg()[0], busy: cpuBusy(), cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: (() => { try { return readFileSync('/opt/ow-firefox-version', 'utf8').replace('Mozilla Firefox', 'Firefox').trim(); } catch { return '?'; } })(),
-        crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });
+      return json({ ok: true, tor, exit, way: way === EXIT ? 'exit' : 'tor', max: MAX, live: sessions.size, load: os.loadavg()[0], busy: cpuBusy(), cpus: os.cpus().length, memTotal: os.totalmem(), memFree: os.freemem(), tbVersion: BROWSERS.firefox ?? '?', browsers: BROWSERS,
+        crashed: drain(),sessions: [...sessions.values()].map((s) => ({ room: s.room, browser: s.browser, display: s.display, started: s.started, cpu: s.cpu, rssMb: s.rss })) });
     }
     if (!same(req.headers.get('x-worker-secret'))) return json({ error: 'forbidden' }, 403);
     const m = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})$/);
     if (m && req.method === 'PUT') {
-      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number; home?: boolean; tz?: unknown; way?: string };
+      const body = await req.json().catch(() => ({})) as { resume?: string; size?: { w?: number; h?: number }; fps?: number; home?: boolean; tz?: unknown; way?: string; browser?: string };
       setWay(body.way);
+      const kind = (body.browser ?? 'firefox') as Kind; if (!Object.hasOwn(BROWSERS, kind)) return json({ error: 'this browser is not on this server' }, 400);
       // Fail closed: no browser without its way out, unless the owner's own connection takes its place.
-      if (!body.home && !(await reachable())) return json({ error: `${way === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
+      const out = kind === 'tor' ? TOR : way;
+      if (!body.home && !(await reachable(out))) return json({ error: `${out === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
       const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
-      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', body.resume ? Buffer.from(body.resume, 'base64') : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home, zone(body.tz)); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
+      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', typeof body.resume === 'string' ? body.resume : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home, zone(body.tz), kind); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
     }
     if (m && req.method === 'DELETE') return json({ stopped: await stop(m[1]) });
     const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);
     if (rs && req.method === 'GET') {  // the live session file (open tabs), read just before an idle close
       const s = sessions.get(rs[1]); if (!s) return json({ error: 'no session' }, 404);
+      if (s.browser === 'chromium') try { const at = `${s.dir}/profile/Default/Sessions`, out: Record<string, string> = {};
+        for (const f of readdirSync(at)) out[f] = readFileSync(`${at}/${f}`).toString('base64');
+        if (Object.keys(out).length) return json({ data: SAVED + Buffer.from(JSON.stringify(out)).toString('base64') }); } catch {}
       for (const f of ['sessionstore-backups/recovery.jsonlz4', 'sessionstore-backups/recovery.baklz4']) { try { return json({ data: readFileSync(`${s.dir}/profile/${f}`).toString('base64') }); } catch {} }
       return json({ error: 'no session file' }, 404);
     }

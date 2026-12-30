@@ -167,7 +167,7 @@ pub fn avatar(src: Option<&str>, name: &str, at: f32, color: Option<&str>, cx: &
     let d = div().relative().flex_none().size(px(at)).rounded_full().overflow_hidden();
     if let Some(u) = src.filter(|u| !u.is_empty()) {
         if let Some(i) = pics::own(u) { return d.child(img(i).size_full().rounded_full()) }
-        if let Some(i) = pics::pic(u, if at > 64. { 512 } else { 128 }, cx) { return d.child(img(i).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)) }
+        if let Some(i) = pics::face(u, if at > 64. { 512 } else { 128 }, cx) { return d.child(img(i).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)) }
     }
     d.bg(color.map_or(c(BRAND), css)).flex().items_center().justify_center().text_size(px((at * 0.4).max(10.))).line_height(px(at)).font_weight(FontWeight::SEMIBOLD).text_color(c(0xffffff)).child(first(name))
 }

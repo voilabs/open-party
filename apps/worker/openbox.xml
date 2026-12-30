@@ -6,6 +6,7 @@
   <!-- No 1 px frame border around an undecorated window: it showed as a dark line along the picture's top and left. -->
   <theme><keepBorder>no</keepBorder></theme>
   <desktops><number>1</number></desktops>
-  <!-- No window-manager keys or mouse bindings: no Alt+drag moving, no resize handles. -->
-  <keyboard></keyboard><mouse></mouse>
+  <!-- No window-manager mouse bindings: no Alt+drag moving, no resize handles. The keys are taken so that no browser gets them:
+       a new window, a private one, quitting. -->
+  <keyboard><chainQuitKey>C-A-g</chainQuitKey><keybind key="C-n"><action name="Debug"><string>-</string></action></keybind><keybind key="C-S-n"><action name="Debug"><string>-</string></action></keybind><keybind key="C-S-p"><action name="Debug"><string>-</string></action></keybind><keybind key="C-S-w"><action name="Debug"><string>-</string></action></keybind><keybind key="C-q"><action name="Debug"><string>-</string></action></keybind><keybind key="C-S-q"><action name="Debug"><string>-</string></action></keybind></keyboard><mouse></mouse>
 </openbox_config>

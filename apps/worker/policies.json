@@ -52,36 +52,7 @@
     },
     "WebsiteFilter": {
       "Block": [
-        "about:preferences*",
-        "about:settings*",
-        "about:firefoxview*",
-        "about:logins*",
-        "about:addons*",
-        "about:debugging*",
-        "about:profiles*",
-        "about:support*",
-        "about:config*",
-        "about:policies*",
-        "about:telemetry*",
-        "about:processes*",
-        "about:protections*",
-        "about:downloads*",
-        "about:profiling*",
-        "about:serviceworkers*",
-        "about:networking*",
-        "about:memory*",
-        "about:performance*",
-        "about:sync*",
-        "about:importedbookmarks*",
-        "about:welcome*",
-        "about:privatebrowsing*",
-        "about:studies*",
-        "about:certificate*",
-        "about:crashes*",
-        "about:unloads*",
-        "about:webrtc*",
-        "about:url-classifier*",
-        "about:translations*"
+        "file:///*"
       ]
     },
     "PromptForDownloadLocation": false,
@@ -90,7 +61,7 @@
     "ExtensionSettings": {
       "*": {
         "installation_mode": "blocked",
-        "blocked_install_message": "Eklenti kurulumu bu ortamda kapalıdır."
+        "blocked_install_message": "Installing extensions is turned off here."
       },
       "newtab@openparty.local": {
         "installation_mode": "force_installed",
@@ -130,6 +101,7 @@
           "disableFirstRunPage": true
         }
       }
-    }
+    },
+    "AllowFileSelectionDialogs": false
   }
 }

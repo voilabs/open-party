@@ -33,6 +33,7 @@ const PATCH = "local v = redis.call('hget', KEYS[1], ARGV[1]) if not v then retu
 const patch = (room: string, sid: string, x: Partial<Voice>) => redis.eval(PATCH, 1, VK(room), sid, JSON.stringify(x)) as Promise<number>;
 export const voiceBeat = (room: string, sid: string) => patch(room, sid, { at: Date.now() });
 export async function voiceState(room: string, sid: string, x: { mic?: boolean; cam?: boolean }) { if (await patch(room, sid, { ...x, at: Date.now() })) await voicePublish(room); }
+export async function voiceFace(room: string, sids: string[], image: string) { let n = 0; for (const s of sids) n += await patch(room, s, { image }); if (n) await voicePublish(room); }
 export async function voiceLeave(room: string, sid: string) { if (await redis.hdel(VK(room), sid)) await voicePublish(room); }
 export const inVoice = (room: string, ...sids: string[]) => redis.hmget(VK(room), ...sids).then((r) => r.every(Boolean));
 

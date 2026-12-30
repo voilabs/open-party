@@ -169,6 +169,13 @@
       "when": 1798450004000,
       "tag": "0023_desktop_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798450005000,
+      "tag": "0024_browser",
+      "breakpoints": true
     }
   ]
 }

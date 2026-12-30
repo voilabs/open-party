@@ -8,6 +8,8 @@ use crate::{i18n::{loc, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *
 
 pub fn refresh(cx: &mut App) { let f = net::get("/friends"); cx.spawn(async move |cx| if let Ok(v) = f.await { let _ = cx.update(|cx| { cx.global_mut::<shell::Data>().friends = Some(v); cx.refresh_windows() }); }).detach() }
 fn call(f: impl Future<Output = Got> + 'static, ok: impl FnOnce(&str) -> Option<String> + 'static, then: impl FnOnce(String, &mut App) + 'static, cx: &mut App) { shell::call(f, move |v, cx| { refresh(cx); if let Some(s) = ok(v.s("relation")) { shell::toast(Say::Good, s, cx) } then(v.s("relation").into(), cx) }, cx) }
+/// A friend in the same room changed their picture: no need to wait for the next refresh.
+pub fn face(id: &str, image: &Value, cx: &mut App) { if let Some(f) = cx.global_mut::<shell::Data>().friends.as_mut() { for k in ["friends", "incoming", "outgoing"] { if let Some(l) = f.get_mut(k).and_then(Value::as_array_mut) { for p in l { if p.s("id") == id { p["image"] = image.clone() } } } } } }
 fn added(r: &str) -> Option<String> { Some(tt(if r == "friends" { "common.youre_friends_now" } else { "common.friend_request_sent" })) }
 pub fn add(id: &str, then: impl FnOnce(String, &mut App) + 'static, cx: &mut App) { call(net::post(format!("/friends/{id}"), json!({})), added, then, cx) }
 pub fn drop_(id: &str, words: Option<String>, then: impl FnOnce(String, &mut App) + 'static, cx: &mut App) { call(net::send("DELETE", format!("/friends/{id}"), None), move |_| words, then, cx) }

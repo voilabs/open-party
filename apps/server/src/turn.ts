@@ -3,6 +3,8 @@
 // HMAC-SHA1 of "expiry:user". A TURN machine set up with install.sh fetches the secret from here (turnSync), so a new one needs no
 // login there: it is used only once the machine has it, and the one before stays good until the credentials made with it run out. The client is told to use relay only, so it never offers or learns a host/srflx candidate.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { env } from './env';
@@ -51,8 +53,14 @@ const put = (t: any, key: string, value: string, by: string | null = null) => va
 const saved = async () => { cache = null; await redis.publish('ow:settings', '1'); };
 const print = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const SEEN = 'ow:turn:machines', ALIVE = 60_000;
-/** `exit`: which key for the rooms' way out it has ('off': none); missing on machines from before that. */
-type Machine = { id: string; name: string; at: number; have: string[]; exit?: string };
+/** How busy the machine is, as it says itself. rx/tx: bytes since it started; `rate`: bits a second, both ways, since it last spoke. */
+type Load = { cpus: number; load: number; mem: number; free: number; rx: number; tx: number; up: number; rate?: number };
+/** `exit`: which key for the rooms' way out it has ('off': none); missing, like `load`, on machines from before that. */
+type Machine = { id: string; name: string; at: number; have: string[]; exit?: string; ip?: string; load?: Load };
+function readLoad(v: string): Load | undefined {
+  const m = new Map(v.slice(0, 300).split(';').map((x) => x.split('=') as [string, string])), n = (k: string) => { const x = Number(m.get(k) || NaN); return x >= 0 && x < 1e18 ? x : NaN; };
+  const r = { cpus: n('cpus'), load: n('load'), mem: n('mem'), free: n('free'), rx: n('rx'), tx: n('tx'), up: n('up') }; return r.cpus > 0 && r.mem > 0 && Object.values(r).every((x) => !Number.isNaN(x)) ? r : undefined;
+}
 async function machines(): Promise<Machine[]> {
   const out: Machine[] = []; for (const [id, v] of Object.entries(await redis.hgetall(SEEN))) { const m = JSON.parse(v); if (Date.now() - m.at > 7 * 864e5) await redis.hdel(SEEN, id); else out.push({ id, ...m }); }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -78,10 +86,13 @@ export async function useNext(by: string | null = null) {
   if (done) await saved(); return done;
 }
 /** A TURN machine asks for the secrets it should take and says which it has. null: not one of ours. */
-export async function turnSync(key: string, m: { id: string; name: string; have: string; exit: string }) {
+export async function turnSync(key: string, m: { id: string; name: string; have: string; exit: string; ip: string; load: string }) {
   const p = await panel(), a = Buffer.from(key), b = Buffer.from(p.key); if (!p.key || a.length !== b.length || !timingSafeEqual(a, b)) return null;
   const id = m.id.replace(/[^a-z0-9]/gi, '').slice(0, 32) || 'turn', have = m.have.split(',').filter((x) => /^[0-9a-f]{12}$/.test(x)).slice(0, 10);
-  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have, ...(/^(off|[0-9a-f]{12})$/.test(m.exit) ? { exit: m.exit } : {}) }));
+  const load = readLoad(m.load), last = load && JSON.parse((await redis.hget(SEEN, id)) ?? 'null') as Machine | null;
+  if (load && last?.load) { const sec = (Date.now() - last.at) / 1000, more = load.rx + load.tx - last.load.rx - last.load.tx;   // a restart counts from zero again
+    if (sec >= 5 && sec < ALIVE / 1000 && more >= 0) load.rate = Math.round(more * 8 / sec); else if (sec < 5 && more >= 0) Object.assign(load, { rx: last.load.rx, tx: last.load.tx, rate: last.load.rate }); }
+  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have, ...(/^(off|[0-9a-f]{12})$/.test(m.exit) ? { exit: m.exit } : {}), ...(isIP(m.ip) ? { ip: m.ip } : {}), ...(load ? { load } : {}) }));
   const changed = !!p.next && (await machines()).filter(alive).every((x) => x.have.includes(print(p.next))) && (await useNext());
   const cur = p.secret || env.turnSecret, list = [...new Set([cur, p.next, ...p.old.filter((o) => o.until > Date.now()).map((o) => o.secret)])].filter(Boolean);
   return { changed, text: list.map((s) => `secret ${s}\n`).join('') + (await exitLine()) };
@@ -95,12 +106,24 @@ async function check(): Promise<{ url: string; state: TurnState }[]> {
   await redis.set(k, JSON.stringify(out), 'EX', 30); return out;
 }
 
+/** The TURN servers in use, one for each name in the addresses, with the machine behind it when it is one that talks to us. */
+async function servers(checked: { url: string; state: TurnState }[], seen: Machine[], urls: string[], want: string) {
+  const by = new Map<string, { url: string; state: TurnState | null }[]>();
+  for (const url of urls) { const host = url.replace(/^turns?:/i, '').replace(/\?.*$/, '').replace(/:\d+$/, '').toLowerCase(); by.set(host, [...(by.get(host) ?? []), { url, state: checked.find((x) => x.url === url)?.state ?? null }]); }
+  const left = [...seen], tell = (m: Machine) => ({ id: m.id, name: m.name, at: m.at, alive: alive(m), running: m.have.length > 0, has: m.have.includes(want), load: m.load ?? null });
+  const out = await Promise.all([...by].map(async ([host, addresses]) => ({ host, addresses, ips: isIP(host.replace(/^\[|\]$/g, '')) ? [host.replace(/^\[|\]$/g, '')] : await Promise.race([lookup(host, { all: true }).then((l) => l.map((x) => x.address), () => [] as string[]), Bun.sleep(1500).then(() => [] as string[])]) })));
+  const list = out.map(({ host, addresses, ips }) => { const i = left.findIndex((m) => m.ip && ips.includes(m.ip)), m = i >= 0 ? left.splice(i, 1)[0] : null; return { host, addresses, machine: m && tell(m) }; });
+  // One server and one machine: they are the same, also where the machine's address looks different from here (its own network, a proxy).
+  if (list.length === 1 && !list[0].machine && left.length === 1) list[0].machine = tell(left.pop()!);
+  return [...list, ...left.map((m) => ({ host: '', addresses: [] as { url: string; state: TurnState | null }[], machine: tell(m) }))];
+}
+
 // ---------- the panel (Süper Admin only) ----------
 export class TurnError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 export async function turnAdmin() {
   const [seen, checked] = await Promise.all([machines(), check()]), p = await panel(), c = await turnCfg(), want = print(p.next || c.secret);
   return { urls: p.urls, streamerUrls: p.streamerUrls, secret: { set: !!p.secret }, env: { urls: env.turnUrls, secret: !!env.turnSecret }, ready: !!c.secret && c.urls.length > 0,
-    pending: !!p.next, check: checked, machines: seen.map((m) => ({ id: m.id, name: m.name, at: m.at, alive: alive(m), running: m.have.length > 0, has: m.have.includes(want) })) };
+    pending: !!p.next, check: checked, servers: await servers(checked, seen, c.urls, want) };
 }
 const URL_RE = /^turns?:([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|\[[0-9a-f:.]+\])(:([1-9]\d{0,4}))?(\?transport=(udp|tcp))?$/i;
 // The secret travels in the server code between | signs and in coturn's command line: plain characters only.

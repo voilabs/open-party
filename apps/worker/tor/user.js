@@ -1,0 +1,45 @@
+// Tor Browser keeps its own settings: whatever would make it look different from every other Tor Browser is left alone.
+// Only the way out (the room's relay, never a Tor of its own), no downloads, and nothing that opens by itself.
+user_pref("extensions.torlauncher.start_tor", false);
+user_pref("extensions.torlauncher.prompt_at_startup", false);
+user_pref("torbrowser.settings.quickstart.enabled", false);
+user_pref("network.proxy.type", 1);
+user_pref("network.proxy.socks", "__SOCKS_HOST__");
+user_pref("network.proxy.socks_port", __SOCKS_PORT__);
+user_pref("network.proxy.socks_remote_dns", true);
+user_pref("network.proxy.failover_direct", false);      // fail closed
+user_pref("network.proxy.allow_hijacking_localhost", true);
+user_pref("media.peerconnection.enabled", false);
+user_pref("app.update.enabled", false);
+user_pref("extensions.update.enabled", false);
+user_pref("browser.download.useDownloadDir", true);
+user_pref("browser.download.folderList", 2);
+user_pref("browser.download.dir", "__DL__");
+user_pref("browser.download.always_ask_before_handling_new_types", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.link.open_newwindow", 3);
+user_pref("browser.link.open_newwindow.restriction", 0);
+user_pref("browser.link.open_newwindow.override.external", 3);
+user_pref("browser.tabs.allowTabDetach", false);
+user_pref("browser.tabs.closeWindowWithLastTab", false);
+user_pref("browser.quitShortcut.disabled", true);
+user_pref("browser.warnOnQuit", false);
+user_pref("browser.tabs.inTitlebar", 0);
+user_pref("browser.toolbars.bookmarks.visibility", "never");
+user_pref("intl.language_notification.shown", true);
+user_pref("intl.locale.requested", "en-US");
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+user_pref("toolkit.cosmeticAnimations.enabled", false);
+user_pref("accessibility.force_disabled", 1);
+user_pref("full-screen-api.ignore-widgets", true);
+user_pref("full-screen-api.warning.timeout", 0);
+user_pref("full-screen-api.transition-duration.enter", "0 0");
+user_pref("full-screen-api.transition-duration.leave", "0 0");
+user_pref("devtools.policy.disabled", true);
+user_pref("xpinstall.signatures.required", false);
+user_pref("extensions.autoDisableScopes", 0);
+user_pref("extensions.webextensions.uuids", "{\"newtab@openparty.local\":\"6f1c2a4e-8b3d-4e5f-9a7b-0c1d2e3f4a5b\"}");
+user_pref("browser.startup.page", 1);
+user_pref("browser.startup.homepage", "moz-extension://6f1c2a4e-8b3d-4e5f-9a7b-0c1d2e3f4a5b/newtab.html");

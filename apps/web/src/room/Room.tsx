@@ -30,6 +30,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, cn, limitless, NOLIMIT } from '@/lib/utils';
 import { useSession } from '@/lib/auth';
+import { friendFace } from '@/lib/friends';
 import { RoomClient, type Stats } from './client';
 import RoomTour, { tourDone } from './RoomTour';
 import KeyboardBar from './KeyboardBar';
@@ -84,7 +85,7 @@ type Pending = { cid: string; att?: string; body: string; media?: Media; replyTo
 /** `mini`: another page is on screen and the mini player shows the picture; the room stays connected but gives the page back. */
 export default function Room({ id, mini }: { id: string; mini: boolean }) {
   const router = useRouter(); const miniRef = useRef(mini); miniRef.current = mini;
-  const exit = () => { leaveRoom(); if (!miniRef.current) router.push('/'); }; const { data: auth } = useSession(); const meRef = useRef<string | undefined>(undefined); meRef.current = auth?.user.id;
+  const exit = () => { leaveRoom(); if (!miniRef.current) router.push('/'); }; const { data: auth, refetch: reAuth } = useSession(); const [faces, setFaces] = useState<Record<string, string>>({});  /* pictures changed since the welcome */ const meRef = useRef<string | undefined>(undefined); meRef.current = auth?.user.id;
   const client = useMemo(() => new RoomClient(id), [id]);
   // Voice and camera: its own object beside the stream, so a restart of the picture never drops the call.
   const voice = useMemo(() => new Voice(client), [client]); const vc = useVoice(voice);
@@ -148,7 +149,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
     client.canvas = canvas.current!; voice.start(); client.start();
     const off = client.on((m) => {
       switch (m.t) {
-        case 'welcome': if (m.you?.isMod) api<Knocker[]>(`/rooms/${id}/knocks`).then((ks) => ks.forEach((k) => showKnock(id, k))).catch(() => {});
+        case 'welcome': setFaces({}); if (m.you?.isMod) api<Knocker[]>(`/rooms/${id}/knocks`).then((ks) => ks.forEach((k) => showKnock(id, k))).catch(() => {});
           setBrk(m.brk ? { ...m.brk, skew: (m.now ?? Date.now()) - Date.now() } : null); setPin(m.pin || null); setPoll(m.poll ? { ...m.poll, skew: (m.now ?? Date.now()) - Date.now() } : null); setWheel(m.wheel ? { ...m.wheel, skew: (m.now ?? Date.now()) - Date.now() } : null); setReady(m.ready || null); setRoom(m.room); setYou(m.you); {
           // Reconnect: merge the snapshot (last 50) with what we already had, by id, in time order; new others' messages count as unread.
           const prev = msgsRef.current; const have = new Set(prev.map((x) => x.id)); const snap: Msg[] = m.messages;
@@ -158,6 +159,11 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
           const overlap = !prev.length || !snap.length || snap.some((x) => have.has(x.id));  // no overlap = we missed more than the snapshot holds: start over from it, no silent gap
           const merged = [...(overlap ? prev : []), ...snap.filter((x) => !overlap || !have.has(x.id))].sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || (a.id < b.id ? -1 : 1)).slice(-200);
           msgsRef.current = merged; setMsgs(merged); } setQueue(m.queue || []); setFeed(m.feed || []); if (m.transfer?.to === meRef.current) showOffer(m.transfer); setExpiry(m.expiry || null); setHome(m.home || null); setNight(m.night || null); break;
+        // Someone's new picture: everything on the screen that shows them. Members and the call bring their own lists.
+        case 'face': { const put = <T extends object>(x: T): T => ({ ...x, image: m.image });
+          setFaces((f) => ({ ...f, [m.id]: m.image })); setMsgs((l) => l.map((x) => (x.userId === m.id ? put(x) : x))); setPin((p) => (p && p.userId === m.id ? put(p) : p));
+          setReady((r) => r && { ...r, participants: r.participants.map((p) => (p.id === m.id ? put(p) : p)) }); setNight((n) => n && { ...n, answers: n.answers.map((a) => (a.id === m.id ? put(a) : a)) });
+          friendFace(m.id, m.image); if (m.id === meRef.current) void reAuth(); break; }
         case 'queue': setQueue(m.items); break;
         case 'feed': setFeed((f) => [m.ev, ...f].slice(0, 100)); break;
         case 'transfer-offer': showOffer(m); break;
@@ -616,7 +622,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
         {tab === 'control' ? (canControl ? <Touchpad pad={pad} live={stats.state === 'live'} tight={tight} keys={kbOn} onKeyboard={isTouch ? openKb : undefined} />
           : <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center"><p className="max-w-[30ch] text-[15px] text-[var(--muted)]">{driverMember?.canControl && driverMember.id !== you?.id ? tt('room.has_control_right_now', driverMember.name) : tt('room.take_control_first_to_use')}</p>
               <button className={cn(btnPrimary, 'h-12')} disabled={!mod && asked} onClick={mod ? () => client.send({ t: 'hand', to: you?.id }) : askControl}><Glyph name="pointer" size={16} />{mod ? tt('room.take_control') : asked ? tt('room.request_sent') : tt('room.ask_for_control')}</button></div>) : tab === 'queue' ? <Queue items={queue} me={auth?.user.id} mod={mod} canPlay={canControl} send={(m) => client.send(m)} /> : tab === 'chat'
-          ? <Chat key={`${auth?.user.id}:${id}`} gone={gone} grab={() => grabFrame(mode === 'ws' ? canvas.current : video.current)} canQueue={feat('queue')} act={(m) => client.send(m)} canGo={canControl} pin={pin} mod={mod} onPin={(mid, ttl) => { if (!client.send({ t: 'chat-pin', id: mid, ttl })) toast.error(tt('room.no_connection')); }} roomId={id!} msgs={msgs} pending={pending} me={auth?.user.id} send={sendChat} discard={(cid) => setPending((p) => p.filter((x) => x.cid !== cid))} empty={members.length < 2 && <InviteDialog roomId={id} isMod={mod} trigger={<button className={cn(btnSecondary, 'mt-5')}><Glyph name="invite" size={16} />{tt('room.invite_your_friends')}</button>} />} />
+          ? <Chat key={`${auth?.user.id}:${id}`} gone={gone} grab={() => grabFrame(mode === 'ws' ? canvas.current : video.current)} canQueue={feat('queue')} act={(m) => client.send(m)} canGo={canControl} pin={pin} mod={mod} onPin={(mid, ttl) => { if (!client.send({ t: 'chat-pin', id: mid, ttl })) toast.error(tt('room.no_connection')); }} roomId={id!} msgs={msgs} faces={faces} pending={pending} me={auth?.user.id} send={sendChat} discard={(cid) => setPending((p) => p.filter((x) => x.cid !== cid))} empty={members.length < 2 && <InviteDialog roomId={id} isMod={mod} trigger={<button className={cn(btnSecondary, 'mt-5')}><Glyph name="invite" size={16} />{tt('room.invite_your_friends')}</button>} />} />
           : <People transfer={feat('transfer')} roomId={id} members={members} you={you} ownerId={room?.ownerId} driver={driver} feed={feed} send={(m) => client.send(m)} />}
       </>;
   const people = useMemo(() => ({ roomId: id, me: you?.id, isMod: !!you?.isMod, isOwner: !!you?.isOwner, ownerId: room?.ownerId, byId: new Map(members.map((m) => [m.id, m])) }), [id, you?.id, you?.isMod, you?.isOwner, room?.ownerId, members]);
@@ -825,7 +831,7 @@ function LinkPreview({ roomId, url, mine, onShow }: { roomId: string; url: strin
 const CI = ({ icon, children, onSelect, disabled }: { icon: any; children: React.ReactNode; onSelect: () => void; disabled?: boolean }) =>
   <CM.Item disabled={disabled} onSelect={onSelect} className="flex h-9 cursor-default select-none items-center gap-2.5 rounded-[9px] px-2.5 outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-brand data-[highlighted]:text-white"><Icon icon={icon} size={16} />{children}</CM.Item>;
 
-function Chat({ roomId, msgs, pending, me, send, discard, empty, pin, mod, onPin, act, canGo, canQueue, gone, grab }: { gone: Set<string>; grab: () => Promise<Blob | null>; canQueue: boolean; act: (m: object) => boolean; canGo: boolean; pin?: ChatPin | null; mod?: boolean; onPin?: (id: string | null, ttl?: number) => void; roomId: string; msgs: Msg[]; pending: Pending[]; me?: string; send: (b: string, retry?: string, replyTo?: Msg, media?: Media) => void; discard: (cid: string) => void; empty?: React.ReactNode }) {
+function Chat({ roomId, msgs, faces, pending, me, send, discard, empty, pin, mod, onPin, act, canGo, canQueue, gone, grab }: { gone: Set<string>; grab: () => Promise<Blob | null>; canQueue: boolean; act: (m: object) => boolean; canGo: boolean; pin?: ChatPin | null; mod?: boolean; onPin?: (id: string | null, ttl?: number) => void; roomId: string; msgs: Msg[]; faces: Record<string, string>; pending: Pending[]; me?: string; send: (b: string, retry?: string, replyTo?: Msg, media?: Media) => void; discard: (cid: string) => void; empty?: React.ReactNode }) {
   // Unsent text survives reloads / panel closes / room switches (this tab only, per user and room).
   const dKey = `chatDraft:v1:${me ?? ''}:${roomId}`; const ss = { get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k: string, x: string) => { try { x ? sessionStorage.setItem(k, x) : sessionStorage.removeItem(k); } catch { /* storage unavailable */ } } };
   const [v, setV] = useState(() => (ss.get(dKey) ?? '').slice(0, 1000)); const [restored, setRestored] = useState(() => !!ss.get(dKey));
@@ -877,7 +883,7 @@ function Chat({ roomId, msgs, pending, me, send, discard, empty, pin, mod, onPin
   const [jump, setJump] = useState<{ messages: Msg[]; hasMore: boolean } | null>(null); const [hl, setHl] = useState('');
   const keep = useRef<number | null>(null);  // scrollHeight before a prepend, to keep the reader's place
   const live = useMemo(() => { const ids = new Set(msgs.map((x) => x.id)); return [...older.filter((x) => !ids.has(x.id)), ...msgs]; }, [older, msgs]);
-  const shown = jump ? jump.messages : live;
+  const shown = useMemo(() => (jump ? jump.messages : live).map((x) => { const f = x.userId && faces[x.userId]; return f && f !== x.image ? { ...x, image: f } : x; }), [jump, live, faces]);
   // The live list lost rows at its start (200 cap, or a reconnect gap): loaded older pages no longer join it, so drop them.
   const firstLive = msgs[0]?.id; const prevFirst = useRef(firstLive);
   useEffect(() => { if (prevFirst.current && firstLive !== prevFirst.current) { if (older.length) setOlder([]); setMore(true); } prevFirst.current = firstLive; }, [firstLive]);

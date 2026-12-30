@@ -19,6 +19,8 @@ export function useFriends() {
     return () => { users--; if (!users) clearInterval(timer); }; }, []);
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => data);
 }
+/** A friend in the same room changed their picture: no need to wait for the next refresh. */
+export const friendFace = (id: string, image: string) => { if (!data) return; const f = (l: Friend[]) => l.map((x) => (x.id === id ? { ...x, image } : x)); data = { friends: f(data.friends), incoming: f(data.incoming), outgoing: f(data.outgoing) }; emit(); };
 export const forgetFriends = () => { data = null; emit(); };
 
 const call = async (p: Promise<{ relation: Relation }>, ok?: (r: Relation) => string) => { try { const r = await p; refreshFriends(); if (ok) toast.success(ok(r.relation)); return r.relation; } catch (e) { toast.error((e as Error).message); return null; } };

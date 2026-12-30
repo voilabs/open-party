@@ -22,7 +22,7 @@ import { hasAccepted } from './legal';
 import { logAdmin, reviewable } from './admin';
 import { WHERE, WHERE_TTL } from './friends';
 import { homeOf } from './desktop';
-import { cleanSignal, inVoice, relayOnly, relayOnlySdp, voiceBeat, voiceJoin, voiceLeave, voiceList, voicePublish, voiceStale, voiceState, voiceView } from './voice';
+import { cleanSignal, inVoice, relayOnly, relayOnlySdp, voiceBeat, voiceFace, voiceJoin, voiceLeave, voiceList, voicePublish, voiceStale, voiceState, voiceView } from './voice';
 
 type U = { id: string; name: string; image: string | null; username?: string | null; role?: string };
 export type SockData = { review?: boolean; leaseUntil?: number; tz?: string; busyAt?: number; presAt?: number; presChecked?: number; id: string; user: U; roomId: string; acc: Access; peer?: string; gen?: number; mode?: 'webrtc' | 'ws'; input: () => boolean; cursor: () => boolean; color: string };
@@ -627,6 +627,11 @@ sub.on('pmessage', (_p, ch, raw) => {
       if (typeof m.isMod === 'boolean') send(w, { t: 'you', canControl: w.data.acc.canControl, isMod: m.isMod, quiet: true });
     }
     if (typeof m.isMod === 'boolean') patchPresence(room, socks, m.userId, { role: m.isMod ? 'moderator' : 'member' });
+  }
+  if (m.t === 'face') {   // a new picture: what these sockets say from now on, and the lists of who is here and in the call
+    const mine = [...socks].filter((w) => w.data.user.id === m.id); for (const w of mine) w.data.user.image = m.image;
+    const seen = mine.filter((w) => !w.data.review);
+    if (seen.length) { patchPresence(room, seen, m.id, { image: m.image }).catch(() => {}); voiceFace(room, seen.map((w) => w.data.id), m.image).catch(() => {}); }
   }
   if (m.t === 'holder') {
     // The seat moved: only the new holder may drive; the previous one's held keys are lifted at once.

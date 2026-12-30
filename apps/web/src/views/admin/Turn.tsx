@@ -1,23 +1,29 @@
 "use client";
-// The TURN server everyone's picture and sound goes through. Süper Admin only: these are secrets of the whole installation.
+// The TURN servers everyone's picture and sound goes through: their cards on the Servers page, and the page with their settings behind them.
+// Süper Admin only: these are secrets of the whole installation.
 // The secret is write-only: the page only learns whether one is set. TURN machines set up with install.sh fetch it by themselves,
 // so changing it is one button; the main server also tries each address and says when the secret there is another one.
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { AnimatePresence, motion } from 'motion/react';
-import { Alert02Icon, ArrowDown01Icon, CheckmarkCircle02Icon, Copy01Icon, MagicWand01Icon, RefreshIcon, Route01Icon, ServerStack01Icon } from '@hugeicons/core-free-icons';
-import { say, tt } from '@/i18n';
+import { Alert02Icon, ArrowDown01Icon, ArrowRight01Icon, CheckmarkCircle02Icon, Copy01Icon, MagicWand01Icon, RefreshIcon, Route01Icon } from '@hugeicons/core-free-icons';
+import { locale, say, tt } from '@/i18n';
 import { Button, Dialog, Icon, Input } from '@/components/ui';
 import { Textarea } from '@/components/ui/textarea';
 import { confirmAsk } from '@/components/ask';
 import { api, cn } from '@/lib/utils';
-import { ago, Card, Failed, Line, Loading, Page, SaveTop, Tag, usePoll, type Tone } from './kit';
+import { ago, Back, Card, Empty, Failed, gb, lasted, Line, Loading, Meter, Page, SaveTop, Tag, usePoll, type Tone } from './kit';
 import { Copyable } from './ServerCode';
 
 type Cfg = { urls: string[]; streamerUrls: string[]; secret: { set: boolean }; env: { urls: string[]; secret: boolean }; ready: boolean; pending: boolean;
-  check: { url: string; state: State }[]; machines: Machine[] };
+  check: { url: string; state: State }[]; servers: Server[] };
 type State = 'ok' | 'secret' | 'refused' | 'silent' | 'skipped';
-type Machine = { id: string; name: string; at: number; alive: boolean; running: boolean; has: boolean };
+type Load = { cpus: number; load: number; mem: number; free: number; rx: number; tx: number; up: number; rate?: number };
+type Machine = { id: string; name: string; at: number; alive: boolean; running: boolean; has: boolean; load: Load | null };
+/** One TURN server: a name from the addresses, the machine behind it when it reports to us, or a machine whose address is not in use. */
+type Server = { host: string; addresses: { url: string; state: State | null }[]; machine: Machine | null };
 type Probe = { url: string; ok: boolean; ms: number; busy: boolean; secret?: boolean };
 const STATE: Record<State, [Tone, string]> = { ok: ['ok', tt('admin.turn.state_ok')], secret: ['bad', tt('admin.turn.state_secret')], refused: ['warn', tt('admin.turn.state_refused')], silent: ['off', tt('admin.turn.state_silent')], skipped: ['off', tt('admin.turn.state_skipped')] };
 const URL_RE = /^turns?:([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(:[1-9]\d{0,4})?(\?transport=(udp|tcp))?$/i;
@@ -36,23 +42,52 @@ async function probe(server: RTCIceServer, url: string): Promise<{ ok: boolean; 
 }
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => <Line className="items-start"><div className="w-full min-w-0 sm:w-56 sm:shrink-0"><p className="text-[13.5px] font-medium">{label}</p>{hint && <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--muted)]">{hint}</p>}</div><div className="min-w-0 flex-1 basis-60">{children}</div></Line>;
 
-/** The TURN machines that fetch the secret from here, and how to add one that is already running. */
-function Machines({ s }: { s: Cfg }) {
+/** One word for how a TURN server is doing: what the machine says first, then what its addresses answered. */
+function verdict({ addresses: a, machine: m }: Server): [Tone, string] {
+  if (m?.alive && !m.running) return ['bad', tt('admin.turn.machine_stopped')];
+  if (a.some((x) => x.state === 'secret')) return m?.alive && !m.has ? ['brand', tt('admin.turn.machine_taking')] : ['bad', tt('admin.turn.state_secret')];
+  if (!a.length) return ['warn', tt('admin.turn.no_address')];
+  const asked = a.filter((x) => x.state && x.state !== 'skipped'), ok = asked.filter((x) => x.state === 'ok').length;
+  if (!asked.length) return m?.alive ? ['ok', tt('common.healthy')] : ['off', tt('admin.turn.state_skipped')];
+  return ok === asked.length ? ['ok', tt('common.healthy')] : ok ? ['warn', tt('admin.turn.test_some')] : m?.alive ? ['warn', tt('admin.turn.state_silent')] : ['bad', tt('common.no_response')];
+}
+const speed = (bits: number) => tt('admin.turn.mbps', (bits / 1e6).toLocaleString(locale, { maximumFractionDigits: bits < 1e7 ? 1 : 0 }));
+const GLOW: Partial<Record<Tone, string>> = { ok: 'bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.15)]', bad: 'bg-[var(--red)]', warn: 'bg-[#F2C94C]', brand: 'bg-[var(--accent)]' };
+/** The TURN servers as cards, like the streaming servers' ones. `to`: the cards lead there. */
+export function TurnCards({ servers, to }: { servers: Server[]; to?: string }) {
+  return <div className="grid gap-4 lg:grid-cols-2">{servers.map((x, i) => { const [tone, label] = verdict(x), m = x.machine, l = m?.alive ? m.load : null;
+    const body = <>
+      <div className="flex flex-wrap items-center gap-3"><span className={cn('size-2.5 shrink-0 rounded-full', GLOW[tone] ?? 'bg-[var(--subtle)]')} /><h2 className="min-w-0 font-mono text-[15px] font-[600] [overflow-wrap:anywhere]">{x.host || m?.name}</h2>
+        {x.host && m && m.name !== x.host && <span className="text-[12.5px] text-[var(--muted)] [overflow-wrap:anywhere]">{m.name}</span>}<motion.span key={label} initial={{ scale: .9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="ml-auto"><Tag tone={tone}>{label}</Tag></motion.span></div>
+      {l ? <div className="mt-6 grid gap-4 sm:grid-cols-3"><Meter label={tt('common.processor')} text={tt('admin.workers.cores', l.load.toFixed(1), l.cpus)} part={l.load / l.cpus} /><Meter label={tt('common.memory')} text={tt('admin.workers.text', gb(l.mem - l.free), gb(l.mem))} part={1 - l.free / l.mem} />
+          <div className="text-[13px]"><span className="text-[var(--muted)]">{tt('admin.turn.traffic')}</span><p className="metric mt-0.5 font-[550]">{l.rate === undefined ? '–' : speed(l.rate)}</p></div></div>
+        : <p className="mt-6 text-[13px] text-[var(--muted)]">{!m ? tt('admin.turn.no_machine') : m.alive ? tt('admin.turn.no_load') : tt('admin.turn.machine_seen', ago(m.at))}</p>}
+      {x.addresses.length > 0 && <ul className="mt-5 space-y-2">{x.addresses.map((a) => <li key={a.url} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="min-w-0 font-mono text-[12px] text-[var(--muted)] [overflow-wrap:anywhere]">{a.url}</span>{a.state && <Tag tone={STATE[a.state][0]}>{STATE[a.state][1]}</Tag>}</li>)}</ul>}
+      <div className="mt-auto flex items-center gap-3 pt-6 text-[12.5px] text-[var(--muted)]">{l && <span>{tt('admin.turn.up', lasted(l.up * 1000))}</span>}
+        {to && <span className="ml-auto inline-flex items-center gap-1 font-[500] text-[var(--fg)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{tt('admin.workers.details')}<Icon icon={ArrowRight01Icon} size={14} /></span>}</div></>;
+    return <motion.div key={x.host || m?.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .05, duration: .3, ease: [0.22, 1, 0.36, 1] }}>
+      {to ? <Link href={to} className="a-card group flex h-full flex-col p-6 transition-colors hover:bg-[var(--soft)]">{body}</Link> : <section className="a-card flex h-full flex-col p-6">{body}</section>}</motion.div>; })}</div>;
+}
+/** The TURN part of the Servers page. */
+export function TurnSection() {
+  const { data: s, err, load } = usePoll<Cfg>(() => api('/admin/turn'), 10_000); const router = useRouter();
+  return <section className="space-y-3 pt-4"><div className="flex flex-wrap items-end justify-between gap-3"><div className="min-w-0"><h2 className="text-[15px] font-[600]">{tt('admin.turn.title')}</h2><p className="mt-0.5 text-[13px] text-[var(--muted)]">{tt('admin.turn.desc')}</p></div>
+      <Button size="sm" variant="soft" onClick={() => router.push('/admin/servers/turn')}>{tt('admin.turn.open_settings')}</Button></div>
+    {!s ? err ? <Card flush><Failed why={say(err)} retry={load} /></Card> : <div className="a-card h-48 animate-pulse" /> : s.servers.length ? <TurnCards servers={s.servers} to="/admin/servers/turn" /> : <Card flush><Empty>{tt('admin.turn.not_set')} {tt('admin.turn.not_set_desc')}</Empty></Card>}</section>;
+}
+
+/** Joins a TURN machine that is already running, so it reports here and takes its secret from here. */
+function Connect({ ready }: { ready: boolean }) {
   const [open, setOpen] = useState(false); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
   const make = async () => { setBusy(true); try { setCode((await api<{ code: string }>('/admin/workers/code', { method: 'POST', json: { kind: 'turn' } })).code); } catch (e) { toast.error(say((e as Error).message)); } setBusy(false); };
-  const state = (m: Machine): [Tone, string] => !m.alive ? ['bad', tt('admin.turn.machine_away')] : !m.running ? ['bad', tt('admin.turn.machine_stopped')] : m.has ? ['ok', tt('admin.turn.machine_has')] : ['brand', tt('admin.turn.machine_taking')];
-  return <Card flush title={tt('admin.turn.machines')} desc={s.machines.length ? tt('admin.turn.machines_desc') : tt('admin.turn.connect_desc')} side={<Button size="sm" variant="soft" disabled={!s.ready} onClick={() => setOpen(true)}>{tt('admin.turn.connect')}</Button>}>
-    {s.machines.map((m, i) => { const [tone, text] = state(m); return <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .05 }}><Line><Icon icon={ServerStack01Icon} size={18} className="text-[var(--muted)]" />
-      <div className="min-w-0 flex-1 basis-52"><p className="text-[13.5px] font-[550] [overflow-wrap:anywhere]">{m.name}</p>{!m.alive && <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">{tt('admin.turn.machine_seen', ago(m.at))}</p>}</div>
-      <motion.span key={text} initial={{ scale: .9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><Tag tone={tone}>{text}</Tag></motion.span></Line></motion.div>; })}
+  return <><Button variant="soft" disabled={!ready} onClick={() => setOpen(true)}>{tt('admin.turn.connect')}</Button>
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setCode(''); }} title={tt('admin.turn.connect')} description={tt('admin.turn.connect_desc')}><div className="space-y-4">
       {!code ? <Button className="w-full" disabled={busy} onClick={make}>{busy ? tt('admin.workers.code_making') : tt('admin.turn.make_code')}</Button>
         : <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25, ease: [0.22, 1, 0.36, 1] }} className="space-y-4">
           <Copyable label={tt('admin.turn.connect_update')} text="sudo /opt/openparty/openparty update" />
           <Copyable label={tt('admin.turn.connect_command')} text={`sudo /opt/openparty/openparty connect ${code}`} />
           <p className="rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed">{tt('admin.workers.code_warning')}</p></motion.div>}
-      <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.turn.connect_new')}</p></div></Dialog>
-  </Card>;
+      <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.turn.connect_new')}</p></div></Dialog></>;
 }
 
 export function Turn() {
@@ -62,7 +97,8 @@ export function Turn() {
   const reset = () => { if (s) { setF({ urls: s.urls.join('\n'), streamerUrls: s.streamerUrls.join('\n'), secret: '' }); setPlain(false); setOwn(false); if (s.streamerUrls.length) setMore(true); } };
   const saved = s && JSON.stringify([s.urls, s.streamerUrls]);   // the page refreshes itself: what is being typed stays
   useEffect(() => { reset(); }, [saved]);
-  if (!s) return <Page title={tt('admin.turn.title')}><Card flush>{err ? <Failed why={say(err)} retry={load} /> : <Loading n={3} />}</Card></Page>;
+  const back = <Back to="/admin/servers" label={tt('common.servers')} />;
+  if (!s) return <Page back={back} title={tt('admin.turn.title')}><Card flush>{err ? <Failed why={say(err)} retry={load} /> : <Loading n={3} />}</Card></Page>;
 
   const patch: Record<string, string | null> = {};
   for (const k of ['urls', 'streamerUrls'] as const) if (list(f[k]).join() !== s[k].join()) patch[k] = list(f[k]).join(',') || null;
@@ -77,13 +113,14 @@ export function Turn() {
   const testing = !!got?.some((x) => x.busy);
   const fresh = () => [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
   const make = () => { setF((o) => ({ ...o, secret: fresh() })); setPlain(true); };
-  const listening = s.machines.some((m) => m.alive), mismatch = s.check.some((x) => x.state === 'secret'), stuck = s.pending && !s.machines.some((m) => m.alive && m.running);
+  const machines = s.servers.flatMap((x) => x.machine ?? []);
+  const listening = machines.some((m) => m.alive), mismatch = s.check.some((x) => x.state === 'secret'), stuck = s.pending && !machines.some((m) => m.alive && m.running);
   const change = async () => { if (await confirmAsk({ title: tt('admin.turn.change_ask'), description: tt('admin.turn.change_desc'), confirm: tt('admin.turn.change') })) await put({ secret: fresh() }, tt('admin.turn.change_started')); };
   const useNow = async () => { if (!(await confirmAsk({ title: tt('admin.turn.use_now'), description: tt('admin.turn.use_now_desc'), confirm: tt('admin.turn.use_now'), danger: true }))) return; try { await api('/admin/turn/use', { method: 'POST' }); } catch (e) { toast.error(say((e as Error).message)); } await load(); };
   const copy = () => navigator.clipboard.writeText(f.secret).then(() => toast.success(tt('common.copied')), () => toast.error(tt('common.couldnt_copy')));
   const live = s.urls.length ? s.urls : s.env.urls, host = live[0]?.replace(/^turns?:/, '').replace(/[?].*$/, '');
 
-  return <Page title={tt('admin.turn.title')} desc={tt('admin.turn.desc')}>
+  return <Page back={back} title={tt('admin.turn.title')} desc={tt('admin.turn.desc')} actions={<Connect ready={s.ready} />}>
     <SaveTop open={dirty} busy={busy} bad={!!bad} text={bad || tt('admin.turn.unsaved')} onDrop={reset} onSave={async () => { if (!bad) await put(patch, tt('admin.turn.saved')); }} />
     <div className="space-y-4">
       <section className="a-card flex flex-wrap items-center gap-4 p-5">
@@ -94,14 +131,13 @@ export function Turn() {
       </section>
       <AnimatePresence initial={false}>{(s.pending || mismatch) && <motion.section key={s.pending ? 'pending' : 'mismatch'} role="status" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .25, ease: [0.22, 1, 0.36, 1] }} className="a-card flex flex-wrap items-center gap-4 p-5">
         <span className={cn('grid size-11 place-items-center rounded-[14px]', s.pending ? 'bg-[var(--hover)] text-[var(--accent)]' : 'bg-[#EB5757]/15 text-[#EB5757]')}><motion.span className="grid" animate={s.pending && !stuck ? { rotate: 360 } : { rotate: 0 }} transition={s.pending && !stuck ? { duration: 1.6, repeat: Infinity, ease: 'linear' } : { duration: 0 }}><Icon icon={s.pending ? RefreshIcon : Alert02Icon} size={20} /></motion.span></span>
-        <div className="min-w-0 flex-1 basis-60"><p className="font-[600]">{s.pending ? tt('admin.turn.pending') : tt('admin.turn.mismatch')}</p><p className="mt-0.5 text-[13px] text-[var(--muted)]">{s.pending ? (stuck ? tt('admin.turn.pending_stuck') : tt('admin.turn.pending_desc')) : `${tt('admin.turn.mismatch_desc')} ${s.machines.some((m) => m.alive && !m.has) ? tt('admin.turn.mismatch_auto') : tt('admin.turn.mismatch_manual')}`}</p></div>
+        <div className="min-w-0 flex-1 basis-60"><p className="font-[600]">{s.pending ? tt('admin.turn.pending') : tt('admin.turn.mismatch')}</p><p className="mt-0.5 text-[13px] text-[var(--muted)]">{s.pending ? (stuck ? tt('admin.turn.pending_stuck') : tt('admin.turn.pending_desc')) : `${tt('admin.turn.mismatch_desc')} ${machines.some((m) => m.alive && !m.has) ? tt('admin.turn.mismatch_auto') : tt('admin.turn.mismatch_manual')}`}</p></div>
         {s.pending && <Button variant="ghost" size="sm" onClick={useNow}>{tt('admin.turn.use_now')}</Button>}</motion.section>}</AnimatePresence>
       <AnimatePresence>{got && <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Card title={testing ? tt('common.testing') : got.length && got.every((x) => x.ok) ? tt('admin.turn.test_ok') : got.some((x) => x.ok) ? tt('admin.turn.test_some') : tt('admin.turn.test_bad')} desc={tt('admin.turn.test_desc')}>
         {got.map((x, i) => <motion.div key={x.url} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * .08 }}><Line>
           {x.busy ? <span className="size-[17px] animate-pulse rounded-full bg-[var(--hover)]" /> : <motion.span initial={{ scale: .5 }} animate={{ scale: 1 }}><Icon icon={x.ok ? CheckmarkCircle02Icon : Alert02Icon} size={17} className={x.ok ? 'text-emerald-400' : 'text-[#EB5757]'} /></motion.span>}
           <span className="min-w-0 flex-1 font-mono text-[12.5px] [overflow-wrap:anywhere]">{x.url}</span><span className="text-[12.5px] text-[var(--muted)]">{x.busy ? '' : x.ok ? tt('admin.turn.relay_ready', x.ms) : x.secret ? tt('admin.turn.wrong_secret') : tt('admin.turn.no_relay')}</span></Line></motion.div>)}</Card></motion.div>}</AnimatePresence>
-      {s.check.length > 0 && <Card flush title={tt('admin.turn.check_title')} desc={tt('admin.turn.check_desc')}>{s.check.map((x) => <Line key={x.url}><span className="min-w-0 flex-1 basis-52 font-mono text-[12.5px] [overflow-wrap:anywhere]">{x.url}</span><Tag tone={STATE[x.state][0]}>{STATE[x.state][1]}</Tag></Line>)}</Card>}
-      <Machines s={s} />
+      {s.servers.length > 0 && <TurnCards servers={s.servers} />}
       <Card title={tt('admin.turn.settings')} desc={tt('admin.turn.settings_desc')}>
         <Row label={tt('admin.turn.addresses')} hint={tt('admin.turn.addresses_hint')}><Textarea rows={3} spellCheck={false} aria-label={tt('admin.turn.addresses')} value={f.urls} onChange={(e) => setF({ ...f, urls: e.target.value })} onBlur={() => setF((o) => ({ ...o, urls: complete(o.urls) }))}
           placeholder={s.env.urls.length ? s.env.urls.join('\n') : 'turn:turn.example.com:3478?transport=udp\nturn:turn.example.com:3478?transport=tcp'} className="font-mono text-[13px]" /></Row>

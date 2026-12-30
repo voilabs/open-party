@@ -251,6 +251,7 @@ export const workers = pgTable('workers', {
   region: text('region').notNull().default(''),
   regionLabel: text('region_label').notNull().default(''),
   pingUrl: text('ping_url').notNull().default(''),  // a public address near the worker that browsers time to measure latency; '' = this site
+  browser: text('browser').notNull().default('firefox'),  // firefox | chromium | tor: every room opened on this server runs it
   roles: text('roles').array().notNull().default(sql`'{}'`),  // only owners holding one of these roles start rooms here; empty = everyone
   lastSeenAt: timestamp('last_seen_at'),
   lastHealth: jsonb('last_health'),

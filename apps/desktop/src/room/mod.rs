@@ -134,6 +134,10 @@ impl Room {
                 shell::toast_as("usage", Say::Plain, if level >= 3 { tf("room.browser_time_is_running_out", &[&left]) } else { tf("room.of_this_months_browser_time", &[&if level == 2 { 95 } else { 80 }]) }, Some(tt(if own { "room.when_it_runs_out_the" } else { "room.the_time_comes_from_the" }).into()), 6., None, cx) } }
             "expiry" => { if m.opt("kind").is_some() { self.expiry = json!({ "kind": m["kind"], "at": m["at"] }); self.unlock(cx) } else if !(m.opt("only").is_some() && self.expiry.is_object() && self.expiry["kind"] != m["only"]) { self.expiry = Value::Null } }
             "presence" => { self.members = m.a("members").to_vec(); self.share(cx) }
+            // Members and the call bring their own lists; the rest that shows this person is changed here.
+            "face" => { let (id, image) = (m.s("id"), &m["image"]); self.chat.update(cx, |c, cx| c.face(id, image, cx));
+                for (v, k) in [(&mut self.ready, "participants"), (&mut self.night, "answers")] { if let Some(l) = v.get_mut(k).and_then(Value::as_array_mut) { for p in l { if p.s("id") == id { p["image"] = image.clone() } } } }
+                crate::friends::face(id, image, cx); if id == me { shell::refresh_me(cx) } self.share(cx) }
             "session" => { self.session = m.clone(); if matches!(m.s("state"), "ended" | "error" | "recovering") { self.expiry = Value::Null; if m.s("state") != "recovering" { self.close_pip(cx) } } }
             "ready-state" => { if m["state"].s("id") != self.ready.s("id") { self.ready_open = false } self.ready = some(&m["state"]) }
             "ready-remind" => self.remind = (m.s("id").into(), if m.a("to").iter().any(|x| *x == me.as_str()) { time::now() } else { 0 }),

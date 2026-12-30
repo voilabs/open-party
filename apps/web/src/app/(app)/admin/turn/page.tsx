@@ -1,3 +1,4 @@
-"use client";
+import { redirect } from "next/navigation";
 
-export { Turn as default } from "@/views/admin/pages";
+// Moved under Servers.
+export default function Page() { redirect("/admin/servers/turn"); }

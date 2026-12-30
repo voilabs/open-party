@@ -106,7 +106,7 @@ services:
     network_mode: none
     read_only: true
 
-  # Tor Browser worker: NO route to the internet. Only `ctl` (backend/streamer) and `egress-tor` (tor:9050).
+  # Browser worker (Firefox, Chromium, Tor Browser): NO route to the internet. Only `ctl` (backend/streamer) and `egress-tor` (tor:9050).
   worker:
     <<: *hardening
     build: ./apps/worker
