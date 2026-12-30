@@ -1,6 +1,6 @@
 [package]
 name = "openparty-desktop"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 publish = false
 description = "Open Party on the desktop: your rooms, watched and driven natively, and your own internet connection for your room's browser."

@@ -116,11 +116,23 @@ pub fn post(p: impl Into<String>, v: Value) -> impl Future<Output = Got> + 'stat
 pub fn send(m: &'static str, p: impl Into<String>, v: Option<Value>) -> impl Future<Output = Got> + 'static { go(m.parse().expect("method"), p, v.map_or(Body::None, Body::Json)) }
 pub fn upload(p: impl Into<String>, field: &str, name: &str, mime: &str, bytes: Vec<u8>, more: Vec<(String, String)>) -> impl Future<Output = Got> + 'static { go(Method::POST, p, Body::File { field: field.into(), name: name.into(), mime: mime.into(), bytes, more }) }
 
+fn unbase64(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3); let (mut acc, mut bits) = (0u32, 0);
+    for b in s.trim_end_matches('=').bytes() {
+        let v = match b { b'A'..=b'Z' => b - b'A', b'a'..=b'z' => b - b'a' + 26, b'0'..=b'9' => b - b'0' + 52, b'+' => 62, b'/' => 63, _ => return None };
+        acc = acc << 6 | v as u32; bits += 6; if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8); acc &= (1 << bits) - 1 }
+    }
+    Some(out)
+}
+#[cfg(test)] #[test]
+fn pictures_inside_an_address() { assert_eq!(unbase64("T3BlbiBQYXJ0eQ==").as_deref(), Some(&b"Open Party"[..])); assert_eq!(unbase64("/+8=").as_deref(), Some(&[0xff, 0xef][..])); assert!(unbase64("a b").is_none()) }
 /// A picture or a file, by its address on our server or on a public one. Our cookie goes only to our own.
 pub fn fetch(url: &str, most: usize) -> impl Future<Output = Option<Vec<u8>>> + 'static {
+    let inside = url.strip_prefix("data:image/").and_then(|x| x.split_once(";base64,")).map(|x| unbase64(x.1));  // a link card's picture comes in its address
     let own = url.starts_with('/'); let url = if own { format!("{}{url}", if url.starts_with("/api/") { api_url() } else { app_url() }) } else { url.to_string() };
     let ours = url.starts_with(&format!("{}/", api_url()));
     let f = bg(async move {
+        if let Some(b) = inside { return b.filter(|b| b.len() <= most) }
         let mut r = net().http.get(&url); if ours { r = r.header(COOKIE, net().cookie()) }
         let mut r = r.send().await.ok()?.error_for_status().ok()?; let mut all = vec![];
         while let Some(c) = r.chunk().await.ok()? { if all.len() + c.len() > most { return None } all.extend_from_slice(&c) }

@@ -5,11 +5,11 @@ import { tt } from '@/i18n';
 import { Icon } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
-export type BrowserId = 'firefox' | 'chromium' | 'tor';
+export type BrowserId = 'party' | 'firefox' | 'chromium' | 'brave' | 'tor';
 /** cpu: per cent of one processor core, mem: MB, both for a 720p video. */
 export type BrowserInfo = { id: BrowserId; cpu: number; mem: number };
-export const BROWSER: Record<BrowserId, string> = { firefox: 'Firefox', chromium: 'Chromium', tor: 'Tor' };
-const about = (id: BrowserId) => id === 'firefox' ? tt('common.browser_firefox') : id === 'chromium' ? tt('common.browser_chromium') : tt('common.browser_tor');
+export const BROWSER: Record<BrowserId, string> = { party: 'Open Party', firefox: 'Firefox', chromium: 'Chromium', brave: 'Brave', tor: 'Tor' };
+const about = (id: BrowserId) => id === 'party' ? tt('common.browser_party') : id === 'firefox' ? tt('common.browser_firefox') : id === 'chromium' ? tt('common.browser_chromium') : id === 'brave' ? tt('common.browser_brave') : tt('common.browser_tor');
 const level = (b: BrowserInfo): [string, string] => b.cpu < 30 ? ['bg-emerald-400', tt('common.load_low')] : b.cpu < 45 ? ['bg-[#F2C94C]', tt('common.load_medium')] : ['bg-[#F2994A]', tt('common.load_high')];
 
 /** One browser for the server, each with its load beside it. */

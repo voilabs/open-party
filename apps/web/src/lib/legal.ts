@@ -21,4 +21,10 @@ export function useDoor() {
   return uid && v?.uid === uid ? v.door : undefined;
 }
 
+/** When the confirmation link last went out to an address: every page that offers it waits the same minute. */
+export const verifySent = {
+  at: (email: string) => (typeof window === 'undefined' ? 0 : Number(sessionStorage.getItem(`verify:sent:${email}`)) || 0),
+  now: (email: string) => { const t = Date.now(); sessionStorage.setItem(`verify:sent:${email}`, String(t)); return t; },
+};
+
 export type Operator = { name: string; address: string; email: string; kep: string; registry: string };

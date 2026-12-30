@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' https: http: data:">
+<title>Open Party</title><link rel="stylesheet" href="kit.css"><link rel="stylesheet" href="ui.css"></head>
+<body>
+<svg hidden><defs>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol><symbol id="fwd" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 4v4h-4"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol><symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m19.5 19.5-3.8-3.8"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol><symbol id="open" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.6-1.6"/></symbol>
+  <symbol id="loud" viewBox="0 0 24 24"><path d="M5 9.5v5h3l4 3.5V6L8 9.5zM15.5 9.5a3.5 3.5 0 0 1 0 5M17.8 7a7 7 0 0 1 0 10"/></symbol><symbol id="mute" viewBox="0 0 24 24"><path d="M5 9.5v5h3l4 3.5V6L8 9.5zM16 10l4 4m0-4-4 4"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c4 4.5 4 10.5 0 15-4-4.5-4-10.5 0-15"/></symbol>
+</defs></svg>
+<header>
+  <div id="strip"><div id="tabs" role="tablist"></div><button class="b" id="new" aria-label="New tab"><svg><use href="#plus"/></svg></button></div>
+  <div id="row">
+    <button class="b" id="goback" aria-label="Back"><svg><use href="#back"/></svg></button><button class="b" id="gofwd" aria-label="Forward"><svg><use href="#fwd"/></svg></button><button class="b" id="again" aria-label="Reload"><svg><use href="#reload"/></svg></button>
+    <form id="bar"><svg id="sign"><use href="#search"/></svg><div id="nice"></div><input id="url" spellcheck="false" autocomplete="off" aria-label="Address" placeholder="Search with Encriva or enter address"><span id="note" role="status"></span></form>
+    <form id="find" hidden><input id="what" spellcheck="false" autocomplete="off" aria-label="Find on this page" placeholder="Find on this page"><span id="count"></span><button class="b" type="button" id="prev" aria-label="Previous"><svg class="up"><use href="#back"/></svg></button><button class="b" type="submit" aria-label="Next"><svg class="up"><use href="#fwd"/></svg></button><button class="b" type="button" id="nofind" aria-label="Close"><svg><use href="#x"/></svg></button></form>
+  </div>
+  <i id="load"></i>
+</header>
+<div id="over" hidden></div>
+<script src="ui.js"></script>
+</body></html>

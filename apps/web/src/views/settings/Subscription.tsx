@@ -103,7 +103,7 @@ export default function Subscription() {
     {has && <>
       <div id="cards" className="scroll-mt-6"><Cards q={methods} /></div>
       <Group title={tt('settings.billing.billing_details')} desc={tt('settings.billing.the_name_and_address_on')} action={details.data !== undefined && <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}><Icon icon={PencilEdit02Icon} size={15} />{details.data?.name ? tt('common.edit') : tt('settings.checkout.fill_in')}</Button>}>
-        {details.data === undefined ? <Skel rows={1} /> : details.data?.name ? <dl className="grid gap-x-6 gap-y-3 text-[13.5px] sm:grid-cols-3">
+        {details.data === undefined ? <Skel rows={1} /> : details.data?.name ? <dl className="grid gap-x-6 gap-y-3 text-[13.5px] @lg:grid-cols-3">
           <div><dt className="text-[12px] text-[var(--muted)]">{tt('settings.billing.full_name_or_company_name')}</dt><dd className="mt-0.5 font-medium">{details.data.name}</dd></div>
           <div><dt className="text-[12px] text-[var(--muted)]">{tt('common.address')}</dt><dd className="mt-0.5">{[details.data.address?.line1, [details.data.address?.postal_code, details.data.address?.city].filter(Boolean).join(' '), details.data.address?.country].filter(Boolean).join(', ') || '—'}</dd></div>
           <div><dt className="text-[12px] text-[var(--muted)]">{tt('settings.subscription.tax_id')}</dt><dd className="mt-0.5">{details.data.taxId || tt('settings.subscription.none')}</dd></div>

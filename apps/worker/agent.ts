@@ -1,4 +1,4 @@
-// Browser worker agent. One room = one Xvfb display + one PulseAudio + one openbox + one browser (Firefox ESR, Chromium or
+// Browser worker agent. One room = one Xvfb display + one PulseAudio + one openbox + one browser (our own, Firefox ESR, Chromium, Brave or
 // Tor Browser, via Tor) with a throwaway profile in tmpfs. Reachable only on the internal `ctl` network, with a shared secret.
 import { spawn, type Subprocess } from 'bun';
 import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync, readdirSync, existsSync, copyFileSync } from 'node:fs';
@@ -16,12 +16,16 @@ const EXIT: Way = { host: process.env.EXIT_SOCKS_HOST || 'streamer', port: 1080 
 /** Tor, until the backend says otherwise. */
 let way = TOR;
 const SESSION_MEM_MB = Number(process.env.SESSION_MEM_MB) || 2560;
-const FF = '/usr/lib/firefox-esr/firefox-esr', TB = '/opt/ow/tor-browser';
-type Kind = 'firefox' | 'chromium' | 'tor';
+const FF = '/usr/lib/firefox-esr/firefox-esr', TB = '/opt/ow/tor-browser', PARTY = '/opt/ow/party';
+type Kind = 'party' | 'firefox' | 'chromium' | 'brave' | 'tor';
+/** Goes out through Tor and nothing else, whatever the panel has chosen or the owner lends. */
+const torOnly = (k: Kind) => k === 'tor';
+/** Brave is Chromium with other covers: started, locked down and saved the same way. */
+const chromish = (b: Kind) => b === 'chromium' || b === 'brave';
 /** The browsers this machine has, with their versions. */
 const BROWSERS = (() => { const out: Partial<Record<Kind, string>> = {};
-  for (const [k, f, exe] of [['firefox', '/opt/ow-firefox-version', FF], ['chromium', '/opt/ow/chromium-version', '/usr/bin/chromium'], ['tor', `${TB}/version`, `${TB}/Browser/firefox`]] as [Kind, string, string][])
-    if (existsSync(exe)) { let v = '?'; try { v = readFileSync(f, 'utf8').replace('Mozilla Firefox', 'Firefox').replace(/ built on.*/, '').trim(); } catch {} out[k] = v; }
+  for (const [k, f, exe] of [['party', `${PARTY}/version`, `${PARTY}/node_modules/electron/dist/electron`], ['firefox', '/opt/ow-firefox-version', FF], ['chromium', '/opt/ow/chromium-version', '/usr/bin/chromium'], ['brave', '/opt/ow/brave/version', '/usr/bin/brave-browser'], ['tor', `${TB}/version`, `${TB}/Browser/firefox`]] as [Kind, string, string][])
+    if (existsSync(exe)) { let v = '?'; try { v = readFileSync(f, 'utf8').replace('Mozilla Firefox', 'Firefox').replace('Brave Browser', 'Brave').replace(/ built on.*/, '').trim(); } catch {} out[k] = v; }
   return out; })();
 // KSM opt-in (Linux 6.4+): every Firefox started from here inherits it, so the host can merge the many identical memory
 // pages of rooms running the same browser. Needs the host's KSM on (scripts/host-tune.sh); refused without
@@ -72,7 +76,7 @@ async function start(room: string, fresh = false, saved?: string, size?: { w: nu
   mkdirSync(`${dir}/profile`, { recursive: true, mode: 0o700 });
   const pa = `/tmp/.X11-unix/pa-${display}`; mkdirSync(pa, { recursive: true, mode: 0o700 });
   // What another browser left behind is no use to this one.
-  const theirs = saved?.startsWith(SAVED), resume = saved && theirs === (browser === 'chromium') && browser !== 'tor' ? saved.slice(theirs ? SAVED.length : 0) : undefined;
+  const mark = markOf(browser), resume = saved && browser !== 'tor' && (mark ? saved.startsWith(mark) : !/^[a-z]+:/.test(saved)) ? saved.slice(mark.length) : undefined;
   const s: Sess = { browser, room, gen, display, dir, procs: [], started: Date.now(), cpu: 0, rss: 0 };
   sessions.set(room, s);
   try {
@@ -86,10 +90,11 @@ async function start(room: string, fresh = false, saved?: string, size?: { w: nu
     await waitFor(`${pa}/native`);
     spawn(['pactl', 'set-default-sink', 'room'], { env }).exited;
     // No local DNS in this container: the proxy must be given as an address.
-    const relay = await startRelay(() => (browser === 'tor' ? TOR : way), home);  // Tor Browser goes out through Tor, whatever the other rooms do
+    const relay = await startRelay(() => (torOnly(browser) ? TOR : way), home && !torOnly(browser));
     if (sessions.get(room) !== s) { relay.close(); throw new Error('session stopped during start'); }  // stopped meanwhile: leave no orphan
     s.relay = relay;
-    if (browser === 'chromium') { chromium(s, env, resume, size, tz); return s; }
+    if (browser === 'party') { party(s, env, resume, size, tz); return s; }
+    if (chromish(browser)) { chromium(s, env, resume, size, tz); return s; }
     // No part of the browser UI is a window-drag handle: Firefox never asks the window manager to move the window,
     // so it stays where openbox put it (maximized, full screen).
     mkdirSync(`${dir}/profile/chrome`, { recursive: true });
@@ -149,22 +154,41 @@ async function start(room: string, fresh = false, saved?: string, size?: { w: nu
   } catch (e) { if (sessions.get(room) === s) await stop(room); throw e; }  // never tear down a newer generation
 }
 
-/** Chromium's session files, kept as one text; the name in front keeps another browser from being given them. */
-const SAVED = 'chromium:';
+/** What stands in front of a kept session, so that another browser is never given it. Firefox's has nothing. */
+const SAVED = 'chromium:', OURS = 'party:', markOf = (b: Kind) => (b === 'party' ? OURS : chromish(b) ? SAVED : '');
+/** No local DNS and no way around the relay, no graphics card, no cache on the disk (it is memory here). */
+const ENGINE = (s: Sess) => [`--proxy-server=socks5://127.0.0.1:${s.relay!.port}`, '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--disable-quic', '--disable-background-networking', '--disable-breakpad',
+  '--disable-gpu', '--ozone-platform=x11', '--force-device-scale-factor=1', '--autoplay-policy=no-user-gesture-required', '--disk-cache-size=1', '--media-cache-size=67108864', '--renderer-process-limit=3'];
+/** Our own browser (browser/main.js). It writes its open tabs to one file and opens them again when it finds it. */
+function party(s: Sess, env: Record<string, string | undefined>, resume: string | undefined, size: { w: number; h: number } | undefined, tz: string | undefined) {
+  const prof = `${s.dir}/profile`;
+  if (resume) writeFileSync(`${prof}/tabs.json`, Buffer.from(resume, 'base64'), { mode: 0o600 });
+  s.launchFf = () => {
+    const p = spawn(['nice', '-n', '5', `${PARTY}/node_modules/electron/dist/electron`, `--user-data-dir=${prof}`, '--class=Encriva', ...ENGINE(s), '--password-store=basic',
+      '--disable-blink-features=PictureInPictureAPI,DocumentPictureInPictureAPI,FileSystemAccessLocal', ...(size ? [`--window-size=${size.w},${size.h}`] : [])],
+      { env: { ...env, LD_PRELOAD: `${PARTY}/no-dialogs.so`, ...(tz ? { TZ: tz } : {}) }, stdout: 'ignore', stderr: 'ignore' });
+    s.procs = s.procs.filter((x) => x !== s.ff); s.ff = p; s.procs.push(p);
+    p.exited.then(() => { if (s.ff === p) browserExited(s); });
+  };
+  s.launchFf();
+}
+
+/** Brave's own bars and buttons stay away. */
+const BRAVE = { sidebar: { sidebar_show_option: 3 }, show_side_panel_button: false, enable_window_closing_confirm: false, tabs_search_show: false, wallet: { show_wallet_icon_on_toolbar: false }, rewards: { show_brave_rewards_button_in_location_bar: false }, today: { should_show_toolbar_button: false }, brave_vpn: { show_button: false }, default_accelerators: {}, p3a: { notice_acknowledged: true } };
 function chromium(s: Sess, env: Record<string, string | undefined>, resume: string | undefined, size: { w: number; h: number } | undefined, tz: string | undefined) {
-  const prof = `${s.dir}/profile`, def = `${prof}/Default`; cpSync('/opt/ow/chromium/profile', prof, { recursive: true }); mkdirSync(`${def}/Sessions`, { recursive: true, mode: 0o700 });
+  const prof = `${s.dir}/profile`, def = `${prof}/Default`; cpSync(`/opt/ow/${s.browser}/profile`, prof, { recursive: true }); mkdirSync(`${def}/Sessions`, { recursive: true, mode: 0o700 });
   // The window manager draws the frame, and it draws none: no minimise and close buttons, nothing to drag the window by.
-  writeFileSync(`${def}/Preferences`, JSON.stringify({ ...JSON.parse(readFileSync(`${def}/Preferences`, 'utf8')), browser: { custom_chrome_frame: false, has_seen_welcome_page: true }, download: { default_directory: NO_DOWNLOADS }, profile: { exit_type: 'Normal', name: 'Open Party' } }));
+  writeFileSync(`${def}/Preferences`, JSON.stringify({ ...JSON.parse(readFileSync(`${def}/Preferences`, 'utf8')), browser: { custom_chrome_frame: false, has_seen_welcome_page: true }, download: { default_directory: NO_DOWNLOADS }, profile: { exit_type: 'Normal', name: 'Open Party' }, ...(s.browser === 'brave' ? { brave: BRAVE } : {}) }));
   writeFileSync(`${prof}/First Run`, '');
   let again = false;
   if (resume) try { for (const [name, data] of Object.entries(JSON.parse(Buffer.from(resume, 'base64').toString()) as Record<string, string>)) if (/^(Session|Tabs)_\d+$/.test(name)) { writeFileSync(`${def}/Sessions/${name}`, Buffer.from(data, 'base64'), { mode: 0o600 }); again = true; } } catch {}
   s.launchFf = () => {
     for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) rmSync(`${prof}/${f}`, { force: true });
-    const at = Date.now(), p = spawn(['nice', '-n', '5', 'chromium', `--user-data-dir=${prof}`, '--class=Encriva', '--no-first-run', '--no-default-browser-check',
-      `--proxy-server=socks5://127.0.0.1:${s.relay!.port}`, '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',  // no local DNS, no way around the relay
-      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-quic', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-breakpad',
-      '--password-store=basic', '--use-mock-keychain', '--disable-gpu', '--ozone-platform=x11', '--force-device-scale-factor=1',
-      '--autoplay-policy=no-user-gesture-required', '--disk-cache-size=1', '--media-cache-size=67108864', '--renderer-process-limit=3', '--hide-crash-restore-bubble',
+    const at = Date.now(), p = spawn(['nice', '-n', '5', s.browser === 'brave' ? 'brave-browser' : 'chromium', `--user-data-dir=${prof}`, '--class=Encriva', '--no-first-run', '--no-default-browser-check',
+      ...ENGINE(s),
+      // Brave reads its advert lists as components: with those off it blocks nothing.
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(s.browser === 'brave' ? [] : ['--disable-component-update']), '--disable-sync',
+      '--password-store=basic', '--use-mock-keychain', '--hide-crash-restore-bubble',
       // No floating video windows, no media button, no tab search: only the tabs and the address bar.
       '--disable-blink-features=PictureInPictureAPI,DocumentPictureInPictureAPI', '--disable-features=GlobalMediaControls,WebAppInstallation,TabSearch,ReadingList,SplitView,MediaRouter',
       '--window-position=0,0', ...(size ? [`--window-size=${size.w},${size.h}`] : []), ...(again ? ['--restore-last-session'] : [])],
@@ -244,7 +268,7 @@ setInterval(() => {
 }, 3000);
 
 /** The panel changed the way out: open rooms follow at once, and nothing goes on over the old one. */
-function setWay(to: unknown) { const w = to === 'exit' ? EXIT : TOR; if (w === way) return; way = w; for (const s of sessions.values()) if (s.browser !== 'tor' && s.relay && !s.relay.home && !s.relay.waiting) cut(s.relay); }
+function setWay(to: unknown) { const w = to === 'exit' ? EXIT : TOR; if (w === way) return; way = w; for (const s of sessions.values()) if (!torOnly(s.browser) && s.relay && !s.relay.home && !s.relay.waiting) cut(s.relay); }
 function reachable(at = way): Promise<boolean> {
   return new Promise((res) => {
     const c = connect({ host: at.host, port: at.port, family: 4 }); const t = setTimeout(() => { c.destroy(); res(false); }, 2000);
@@ -255,34 +279,34 @@ function reachable(at = way): Promise<boolean> {
   });
 }
 
-// Link previews for chat: fetched the way the browser goes out, so the viewers' IPs never reach the site, nor the server's while that is Tor or a proxy.
+// Link previews for chat: fetched the way the room's browser goes out, so the viewers' IPs never reach the site, nor the server's while that is Tor or a proxy.
 // The image comes back inline (small, capped) for the same reason. Nothing is kept.
-async function torGet(url: string, max: number) {
+async function torGet(url: string, max: number, out: Way) {
   const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--max-filesize', String(max), '--proto', '=http,https', '--proto-redir', '=http,https',
-    '--socks5-hostname', `${way.host}:${way.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8',
+    '--socks5-hostname', `${out.host}:${out.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8',
     '-w', '\n%{content_type}', '-o', '-', url], { stdout: 'pipe', stderr: 'ignore' });
   const buf = Buffer.from(await new Response(p.stdout).arrayBuffer()); if ((await p.exited) !== 0) return null;
   const nl = buf.lastIndexOf(10); return { body: buf.subarray(0, nl), type: buf.subarray(nl + 1).toString().split(';')[0].trim().toLowerCase() };
 }
 // Pages can be megabytes; the head (where the meta tags live) is enough: read the first bytes, then stop.
-async function torHtml(url: string, max: number) {
+async function torHtml(url: string, max: number, out: Way) {
   const p = Bun.spawn(['curl', '-sL', '--max-redirs', '3', '--max-time', '10', '--proto', '=http,https', '--proto-redir', '=http,https', '-H', 'Accept: text/html',
-    '--socks5-hostname', `${way.host}:${way.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8', url], { stdout: 'pipe', stderr: 'ignore' });
+    '--socks5-hostname', `${out.host}:${out.port}`, '-A', 'Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0', '-H', 'Accept-Language: tr,en;q=0.8', url], { stdout: 'pipe', stderr: 'ignore' });
   const rd = p.stdout.getReader(); const parts: Uint8Array[] = []; let n = 0;
   try { while (n < max) { const { value, done } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (/<\/head>/i.test(Buffer.from(value).toString('latin1'))) break; } } finally { p.kill(); }
   const html = Buffer.concat(parts).subarray(0, max).toString('utf8'); return /<(html|head|meta|title)\b/i.test(html) ? html : null;
 }
 const ent = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
-async function og(raw: string) {
+async function og(raw: string, out: Way) {
   let url: URL; try { url = new URL(raw); } catch { return { error: 'bad url' }; }
   if (!/^https?:$/.test(url.protocol)) return { error: 'bad url' };
-  const html = await torHtml(url.href, 600_000); if (!html) return { error: 'no preview' };
+  const html = await torHtml(url.href, 600_000, out); if (!html) return { error: 'no preview' };
   const meta = (k: string) => { for (const m of html.matchAll(/<meta\b[^>]*>/gi)) { const t = m[0]; if (new RegExp(`(?:property|name)=["']${k}["']`, 'i').test(t)) { const c = t.match(/content=["']([^"']*)["']/i); if (c) return ent(c[1]).trim(); } } return ''; };
   const title = (meta('og:title') || meta('twitter:title') || ent(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim()).slice(0, 200);
   const description = (meta('og:description') || meta('twitter:description') || meta('description')).slice(0, 300);
   const site = (meta('og:site_name') || url.hostname.replace(/^www\./, '')).slice(0, 80);
   let image: string | undefined; const src = meta('og:image') || meta('twitter:image');
-  if (src) { try { const iu = new URL(src, url); if (/^https?:$/.test(iu.protocol)) { const im = await torGet(iu.href, 350_000); if (im && /^image\/(png|jpe?g|webp|gif)$/.test(im.type) && im.body.length) image = `data:${im.type};base64,${im.body.toString('base64')}`; } } catch {} }
+  if (src) { try { const iu = new URL(src, url); if (/^https?:$/.test(iu.protocol)) { const im = await torGet(iu.href, 350_000, out); if (im && /^image\/(png|jpe?g|webp|gif)$/.test(im.type) && im.body.length) image = `data:${im.type};base64,${im.body.toString('base64')}`; } } catch {} }
   if (!title && !description) return { error: 'no preview' };
   return { title, description, site, image };
 }
@@ -306,8 +330,8 @@ Bun.serve<TunnelData>({
       setWay(body.way);
       const kind = (body.browser ?? 'firefox') as Kind; if (!Object.hasOwn(BROWSERS, kind)) return json({ error: 'this browser is not on this server' }, 400);
       // Fail closed: no browser without its way out, unless the owner's own connection takes its place.
-      const out = kind === 'tor' ? TOR : way;
-      if (!body.home && !(await reachable(out))) return json({ error: `${out === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
+      const out = torOnly(kind) ? TOR : way;
+      if ((!body.home || torOnly(kind)) && !(await reachable(out))) return json({ error: `${out === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
       const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
       try { const s = await start(m[1], u.searchParams.get('fresh') === '1', typeof body.resume === 'string' ? body.resume : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home, zone(body.tz), kind); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
     }
@@ -315,19 +339,20 @@ Bun.serve<TunnelData>({
     const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);
     if (rs && req.method === 'GET') {  // the live session file (open tabs), read just before an idle close
       const s = sessions.get(rs[1]); if (!s) return json({ error: 'no session' }, 404);
-      if (s.browser === 'chromium') try { const at = `${s.dir}/profile/Default/Sessions`, out: Record<string, string> = {};
+      if (s.browser === 'party') try { return json({ data: OURS + readFileSync(`${s.dir}/profile/tabs.json`).toString('base64') }); } catch {}
+      if (chromish(s.browser)) try { const at = `${s.dir}/profile/Default/Sessions`, out: Record<string, string> = {};
         for (const f of readdirSync(at)) out[f] = readFileSync(`${at}/${f}`).toString('base64');
         if (Object.keys(out).length) return json({ data: SAVED + Buffer.from(JSON.stringify(out)).toString('base64') }); } catch {}
       for (const f of ['sessionstore-backups/recovery.jsonlz4', 'sessionstore-backups/recovery.baklz4']) { try { return json({ data: readFileSync(`${s.dir}/profile/${f}`).toString('base64') }); } catch {} }
       return json({ error: 'no session file' }, 404);
     }
     if (u.pathname === '/way' && req.method === 'PUT') { setWay((await req.json().catch(() => ({})) as any).way); return json({ ok: true }); }
-    if (u.pathname === '/og' && req.method === 'GET') return json(await og(u.searchParams.get('url') || ''));
+    if (u.pathname === '/og' && req.method === 'GET') return json(await og(u.searchParams.get('url') || '', u.searchParams.has('tor') ? TOR : way));
     const nc = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/circuit$/);
     if (nc && req.method === 'POST') { const s = sessions.get(nc[1]); if (!s?.relay) return json({ error: 'no session' }, 404); s.relay.ns = crypto.randomUUID(); return json({ ok: true }); }
     // The room's browser goes out through its owner's computer while this socket (the backend's, from the desktop app) is open.
     const tn = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/tunnel$/);
-    if (tn) { const s = sessions.get(tn[1]); return s?.relay ? attachTunnel(req, srv, s.relay) : json({ error: 'no session' }, 404); }
+    if (tn) { const s = sessions.get(tn[1]); return s?.relay && !torOnly(s.browser) ? attachTunnel(req, srv, s.relay) : json({ error: 'no session' }, 404); }
     return json({ error: 'not found' }, 404);
   },
 });

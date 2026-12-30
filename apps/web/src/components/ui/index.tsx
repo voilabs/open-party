@@ -28,7 +28,7 @@ export const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttrib
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) =>
   <UiInput ref={ref} data-field="" className={cn('[&::-webkit-inner-spin-button]:appearance-none', className)} {...p} />);
 export const Label = ({ className, ...p }: React.LabelHTMLAttributes<HTMLLabelElement>) => <UiLabel className={cn('mb-1.5 block text-sm font-medium', className)} {...p} />;
-export const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => <div><Label>{label}</Label>{children}{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}</div>;
+export const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => <div className="min-w-0 [&>[data-select]]:w-full"><Label>{label}</Label>{children}{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}</div>;
 /** A list of choices. Radix reserves '' for "nothing chosen", so it is mapped. */
 const EMPTY = '__empty';
 export function Select({ value, onChange, options, className, disabled, 'aria-label': label }: { value: string | number; onChange: (v: string) => void; options: ([string | number, string] | [string | number, string, boolean])[]; className?: string; disabled?: boolean; 'aria-label'?: string }) {

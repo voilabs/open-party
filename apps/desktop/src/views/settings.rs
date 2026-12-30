@@ -1,10 +1,10 @@
 //! The account: profile, password and devices, billing, preferences, and what is kept about you. The web app's counterparts are
 //! apps/web/src/views/settings/*.tsx.
-use std::{sync::Arc, time::Duration};
+use std::{sync::Arc, time::{Duration, Instant}};
 use gpui::{Animation, AnimationExt as _, AnyElement, AnyView, App, ClipboardItem, Context, Entity, FontWeight, RenderImage, SharedString, Window, div, ease_out_quint, img, prelude::*, px};
 use serde_json::{Value, json};
 
-use super::{billing::Billing, night::save_file_as};
+use super::{auth::SENT, billing::Billing, night::save_file_as};
 use crate::{billing, i18n::{self, tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _}, panes::{self, Tone, group, head, mark, rows_as, setting, setting_as, skel}, pics, room::slider, shell::{self, Say, data}, tell, time};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -33,12 +33,24 @@ impl Render for Settings {
 fn button(id: &'static str, icon: &'static str, label: String, v: V) -> gpui::Stateful<gpui::Div> { btn_sm(id, "", v).child(ic(icon, 16.).text_color(ink(v))).child(label) }
 
 // ---- profile ----
-struct Profile { name: Entity<Input>, user: Entity<Input>, of: String, saving: bool, up: bool, ring: u8 }
+struct Profile { name: Entity<Input>, user: Entity<Input>, of: String, saving: bool, up: bool, ring: u8, mail: Option<bool>, sending: bool, err: &'static str }
+/// When the link last went to this address: the page that asks for it waits the same minute.
+fn sent(to: &str) -> Option<Instant> { SENT.lock().unwrap().as_ref().filter(|x| x.0 == to).map(|x| x.1) }
 impl Profile {
     fn new(cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| Input::new("", cx).most(40)); let user = cx.new(|cx| Input::new("", cx).most(30));
         for i in [&name, &user] { cx.subscribe(i, |s: &mut Self, _, e, cx| match e { InputEvent::Submit => s.save(cx), _ => cx.notify() }).detach() }
-        shell::refresh_me(cx); let mut s = Self { name, user, of: String::new(), saving: false, up: false, ring: 0 }; s.fill(cx); s
+        shell::refresh_me(cx); let mut s = Self { name, user, of: String::new(), saving: false, up: false, ring: 0, mail: None, sending: false, err: "" }; s.fill(cx);
+        if !data(cx).me.on("emailVerified") {
+            cx.later(net::get("/me/terms"), |s: &mut Self, r, cx| { s.mail = Some(r.ok().and_then(|v| v["mail"].as_bool()).unwrap_or(true)); cx.notify() });
+            // Notices by itself when the link was pressed.
+            let mut n = 0; cx.every(1000, move |s: &mut Self, cx| { let u = data(cx).me.clone(); if sent(u.s("email")).is_none() { return true } n += 1; cx.notify(); if u.on("emailVerified") { shell::toast(Say::Good, tt("settings.profile.email_verified"), cx); s.err = ""; return false } if n % 5 == 0 { shell::refresh_me(cx) } true });
+        } s
+    }
+    fn verify(&mut self, cx: &mut Context<Self>) {
+        if self.sending { return } self.sending = true; self.err = ""; cx.notify(); let to = data(cx).me.s("email").to_string();
+        cx.later(net::post("/auth/send-verification-email", json!({ "email": to.clone(), "callbackURL": net::app_url() })), move |s: &mut Self, r, cx| { s.sending = false; match r {
+            Ok(_) => *SENT.lock().unwrap() = Some((to, Instant::now())), Err(e) if e.code == "EMAIL_ALREADY_VERIFIED" => shell::refresh_me(cx), Err(e) => s.err = if e.status == 429 { "auth.too_many_attempts_wait_a" } else { "auth.couldnt_send_the_link" } } cx.notify() });
     }
     fn fill(&mut self, cx: &mut Context<Self>) { let u = data(cx).me.clone(); if u.s("id").is_empty() { return } self.of = u.s("id").into(); self.name.update(cx, |i, cx| i.set(u.s("name"), cx)); self.user.update(cx, |i, cx| i.set(u.s("username"), cx)); cx.notify() }
     fn typed(&self, cx: &App) -> (String, String) { (self.name.read(cx).text().to_string(), self.user.read(cx).text().to_string()) }
@@ -79,6 +91,14 @@ impl Render for Profile {
                 let mut l = vec![setting(tt("common.name"), Some(tt("settings.profile.the_name_shown_in_rooms")), div().w(px(288.)).child(lit(field(&self.name), &self.name, w, cx))),
                     setting(tt("common.username_2"), Some(tt("settings.profile.your_friends_find_you_with")), div().w(px(288.)).child(lit(field(&self.user).pl(px(28.)).child(div().absolute().left(px(12.)).text_color(c(MUTED)).child("@")), &self.user, w, cx))),
                     setting(tt("common.email"), Some(u.s("email").into()), verified)];
+                if !u.on("emailVerified") && let Some(mail) = self.mail {
+                    let at = sent(u.s("email")); let wait = at.map_or(0, |t| 60u64.saturating_sub(t.elapsed().as_secs()));
+                    let say = if !mail { tt("settings.profile.no_mail_server") } else if at.is_some() { format!("{} {}", tf("auth.we_sent_a_link_to", &[&u.s("email"), &""]), tt("settings.profile.press_the_link")) } else { tt("settings.profile.verify_to_keep_account") };
+                    let word = if self.sending { tt("auth.one_moment") } else if wait > 0 { tf("auth.send_again_in", &[&wait]) } else { tt(if at.is_some() { "auth.send_the_link_again" } else { "auth.send_link" }) };
+                    l.push(rise("verify", line(12.).w_full().my(px(16.)).justify_between().rounded(px(16.)).bg(ca(FG, 0.05)).px(px(16.)).py(px(12.))
+                        .child(div().flex_1().min_w_0().child(dim(say, 13.).line_height(px(18.))).when(!self.err.is_empty(), |d| d.child(div().mt(px(4.)).text_size(px(13.)).text_color(c(RED)).child(tt(self.err)))))
+                        .when(mail, |d| d.child(button("verify", "sent", word, V::Primary).flex_none().dis(self.sending || wait > 0).on_click(cx.listener(|s, _, _, cx| s.verify(cx)))))));
+                }
                 if dirty { l.push(rise("dirty", line(12.).mb(px(16.)).justify_between().rounded(px(16.)).bg(ca(FG, 0.05)).px(px(16.)).py(px(12.)).child(dim(tt("settings.profile.there_are_unsaved_changes"), 13.))
                     .child(line(8.).child(btn_sm("no", tt("common.cancel"), V::Ghost).on_click(cx.listener(|s, _, _, cx| s.fill(cx)))).child(btn_sm("save", tt(if self.saving { "common.saving" } else { "common.save" }), V::Primary).dis(bad).on_click(cx.listener(|s, _, _, cx| s.save(cx))))))) } l }))
     }

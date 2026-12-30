@@ -23,7 +23,7 @@
 
 **Tor yalnızca uzak tarayıcının internete çıkışını korur.** Sizin Open Party sunucusuna olan bağlantınızı korumaz.
 
-**Çıkış yolu panelden değiştirilebilir.** Bu belge varsayılanı, yani Tor'u anlatır. Süper Admin odaları doğrudan sunucudan, bir proxy'den ya da TURN makinesinden de çıkarabilir; o zaman siteler sırasıyla yayın sunucusunun, proxy'nin ya da TURN makinesinin IP'sini görür. Ayrıntılar bölüm 4'te.
+**Çıkış yolu panelden değiştirilebilir.** Bu belge varsayılanı, yani Tor'u anlatır. Süper Admin odaları Cloudflare WARP'tan, bir proxy'den ya da TURN makinesinden de çıkarabilir; o zaman siteler onların IP'sini görür. Yayın sunucusunun kendi IP'si hiçbir yolda sitelere gitmez. Ayrıntılar bölüm 4'te.
 
 **İstisna: ev interneti modu.** Oda sahibi masaüstü uygulamasından açarsa o odanın tarayıcısı Tor (ya da panelde seçilen yol) yerine sahibinin kendi bağlantısından çıkar ve siteler onun ev IP'sini görür. Ayrıntılar bölüm 4'te.
 
@@ -109,11 +109,12 @@ Oturum kaydı (session recording) bilinçli olarak yoktur ve eklenmeyecektir.
 - **Tor dışındaki çıkış yolları** (`apps/streamer/exit.ts`, `apps/server/src/exit.ts`; panelde *Oda interneti*, yalnızca Süper Admin): worker yine internete çıkamaz;
   bağlantıları streamer container'ındaki ayrı bir süreç dışarı taşır. Tor seçiliyken bu süreç çalışmaz ve portu kapalıdır.
   - Yeni yol önce denenir, çalışırsa kullanılır. Kullanımdaki yol bozulursa hiçbir şey başka yola geçmez: sayfalar açılmaz, sunucunun IP'si sızmaz.
-  - Yalnızca 80, 443, 8080 ve 8443 portları. Yerel ve özel IP aralıkları, bulut sağlayıcılarının iç adresleri ve makinenin kendi adresleri reddedilir; doğrudan ve TURN yolunda ad çözüldükten sonra denetlenir ve denetlenen adrese bağlanılır (DNS rebinding olmaz).
+  - Yalnızca 80, 443, 8080 ve 8443 portları. Yerel ve özel IP aralıkları, bulut sağlayıcılarının iç adresleri ve makinenin kendi adresleri reddedilir; TURN yolunda ad çözüldükten sonra denetlenir ve denetlenen adrese bağlanılır (DNS rebinding olmaz).
   - **Bilinen sınır:** proxy yolunda site adını proxy çözer, bu yüzden iç ağa giden bir adı engellemek proxy'nin işidir. Proxy, gidilen alan adlarını görür. Proxy'ye giden hat ayrıca şifrelenmez.
   - TURN makinesine giden hat TLS 1.3'tür: yayın sunucusu yalnızca bilinen tek sertifikayı kabul eder, makine de yalnızca ortak anahtarı bilen bağlantıyı taşır (açık proxy değildir). Anahtarı TURN makinesi panelden kendisi alır, yol bırakılınca siler. 3480 (TCP) portu açık olmalıdır.
   - Proxy girişi ve anahtar veritabanında şifreli durur, panel şifreyi geri göstermez. Sitelerin hangi adresi gördüğünü bulmak için checkip.amazonaws.com ve icanhazip.com'a birkaç dakikada bir istek gider.
-  - Doğrudan çıkışta sunucunun IP'sini odada site açan herkes öğrenebilir. TURN ana sunucuyla aynı makinedeyse TURN yolu da onu gizlemez.
+  - **WARP** (`apps/warp`): Cloudflare'in kendi programı imajda yoktur; panelde Cloudflare'in şartları kabul edilince imzalı paket deposundan indirilir ve sunucu kendini kaydeder. Ek yetkisi yoktur, yerel proxy modunda çalışır. Site adları WARP'ın içinden 1.1.1.1'e sorulur, dönen adres denetlenir. Cloudflare gidilen adresleri görebilir ve WARP'ı kimlik gizleme aracı olarak sunmaz.
+  - Doğrudan çıkış panelde seçilebilir ama hiçbir zaman kullanılmaz; eskiden kullanımdaysa odalar Tor'dan çıkar. Her denetimde yolun gösterdiği adres yayın sunucusunun kendi adresiyle karşılaştırılır: aynıysa (TURN ya da proxy aynı makinedeyse) yol kullanılmaz, ilk denetim bitmeden de hiçbir bağlantı çıkmaz. **Bilinen sınır:** sunucu kendi adresini öğrenemezse bu karşılaştırma yapılamaz; API başka bir makinedeyse onun adresiyle karşılaştırılmaz.
 - **DNS:** Firefox sitelerin adlarını SOCKS üzerinden Tor çıkışında çözer (`network.proxy.socks_remote_dns`, DoH kapalı). worker yalnızca iç ağdaki `tor` servisinin adresini Docker'ın iç DNS'iyle çözer; dışarıya DNS sorgusu gitmez.
 - **Devre ayrımı:** Tor `IsolateSOCKSAuth IsolateDestAddr` ile çalışır. Her oda, worker içinde yalnızca 127.0.0.1'i dinleyen kendi SOCKS aktarıcısından geçer; aktarıcı her bağlantıya odaya özel rastgele bir SOCKS kimliği verir. Böylece iki oda asla aynı devreyi paylaşmaz; ancak bir odanın içindeki siteler aynı devre grubunu kullanır (Tor Browser'daki site başına ayrım yoktur). Tarayıcı, odayı açan kişinin saat dilimini kullanır; siteler bunu görebilir. Oda sahibi ve moderatörler "Yeni Tor devresi" ile ön eki yenileyebilir: yeni bağlantılar yeni devreden çıkar, açık bağlantılar ve çerezler etkilenmez (bu tam bir "yeni kimlik" değildir).
 - **Ev interneti modu** (`apps/worker/relay.ts`, `apps/server/src/desktop.ts`, `apps/desktop`): odanın SOCKS aktarıcısı bağlantıları Tor yerine
@@ -134,14 +135,15 @@ Oturum kaydı (session recording) bilinçli olarak yoktur ve eklenmeyecektir.
 - **Onion servisi yoktur.** Open Party sunucusunun kendisi bir .onion adresiyle yayınlanmaz.
 - **Origin IP:** sunucu ayrı bir edge proxy'nin arkasında durmalıdır. WebRTC `iceTransportPolicy: relay` kullanır, bu yüzden
   ziyaretçiler ICE adaylarında yalnızca TURN sunucusunun IP'sini görür. TURN'ü origin'den ayrı bir makineye kurun.
-- **Tarayıcı:** her sunucunun tek tarayıcısı vardır, panelden seçilir: Firefox ESR (varsayılan), Chromium ya da Tor Browser. Oda, açıldığı sunucununkini kullanır. Amaç sunucunun IP'sini sitelerden gizlemektir; bunu tarayıcı değil ağ sağlar
+- **Tarayıcı:** her sunucunun tek tarayıcısı vardır, panelden seçilir: Firefox ESR (varsayılan), Open Party'nin kendi tarayıcısı, Chromium, Brave ya da Tor Browser. Oda, açıldığı sunucununkini kullanır. Amaç sunucunun IP'sini sitelerden gizlemektir; bunu tarayıcı değil ağ sağlar
   (worker'ın Tor'dan ya da panelde seçilen yoldan başka çıkışı yoktur, tarayıcı ayarı yok sayılsa bile doğrudan bağlantı kurulamaz).
-  Firefox ve Chromium'da Tor Browser'ın parmak izi korumaları **yoktur**: siteler tarayıcıyı "Linux'ta Firefox ESR" ya da "Linux'ta Chromium" olarak görür ve
+  Tor Browser dışındakilerde onun parmak izi korumaları **yoktur**: siteler tarayıcıyı "Linux'ta Firefox ESR" ya da "Linux'ta Chromium" olarak görür ve
   çerez/parmak izi yoluyla aynı odanın ziyaretlerini birbirine bağlayabilir. WebRTC, konum, DoH, ön yükleme, telemetri
-  ve Safe Browsing kapalıdır. uBlock Origin Lite dışında eklenti kurulamaz. Geçmiş ve indirme kapalıdır; çerezler ve
+  ve Safe Browsing kapalıdır. uBlock Origin Lite dışında eklenti kurulamaz; Brave reklamı kendisi engeller, listelerini açılışta odanın yolundan yeniler (cüzdan, ödül, VPN, asistan ve kendi Tor pencereleri kapalıdır). Geçmiş ve indirme kapalıdır; çerezler ve
   açık sekmeler yalnızca odanın RAM'deki profilinde tutulur ve oturum kapanınca silinir.
   - Tor Browser odaları panelde hangi yol seçilirse seçilsin yalnızca Tor ağından çıkar ve boşta kapanınca sekmelerini saklamaz. Yeni sekme ve uBlock eklentileri içinde olduğu için parmak izi, bir bilgisayardaki Tor Browser ile **birebir aynı değildir**. Dosyası imaj kurulurken Tor Project'in imza anahtarıyla doğrulanır.
-  - Üçünde de masaüstü özellikleri kapalıdır: indirme, kaydetme, yazdırma, dosya seçme, site uygulaması (PWA) kurma, ek pencere, ayar sayfaları, geliştirici araçları, hesap eşitleme. Tarayıcı makinenin dosyalarını açamaz (`file://` engelli) ve worker'ın anahtarını göremez.
+  - Kendi tarayıcımız (`apps/worker/browser`) Electron'un paketlediği Chromium motorudur, sürümü imaj her kurulduğunda yenilenir. Siteler korumalı (sandbox) süreçlerde çalışır, Node'a ve tarayıcının kendi arayüzüne ulaşamaz. İzinlerden yalnızca tam ekran, imleç kilidi ve panoya yazma verilir. Sistemin kendi pencereleri (yazdır, dosya aç) `no-dialogs.c` ile açılmadan iptal edilir. Reklam listeleri imajın içindedir, imaj yenilenince yenilenir.
+  - Hepsinde masaüstü özellikleri kapalıdır: indirme, kaydetme, yazdırma, dosya seçme, site uygulaması (PWA) kurma, ek pencere, ayar sayfaları, geliştirici araçları, hesap eşitleme. Tarayıcı makinenin dosyalarını açamaz (`file://` engelli) ve worker'ın anahtarını göremez.
 
 ## 5. İzolasyon sınırları
 

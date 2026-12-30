@@ -210,7 +210,7 @@ impl Render for Terms {
 /// may happen on another device, and lets the person in by itself.
 pub struct Verify { busy: bool, err: String, at: Option<Instant> }
 /// When the link was last sent, and to whom: coming back to this page sends no second one.
-static SENT: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
+pub static SENT: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
 impl Verify {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let to = data(cx).me.s("email").to_string(); let at = SENT.lock().unwrap().as_ref().filter(|x| x.0 == to && x.1.elapsed() < Duration::from_secs(600)).map(|x| x.1);

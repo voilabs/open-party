@@ -1,0 +1,7 @@
+@font-face { font-family: "DM Sans"; font-weight: 100 1000; src: url(dm-sans-ext.woff2) format("woff2"); unicode-range: U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "DM Sans"; font-weight: 100 1000; src: url(dm-sans.woff2) format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+:root { color-scheme: dark; --bg: #0f1113; --fg: #f1f4f6; --muted: #9aa3ab; --panel: #171a1d; --soft: #22262a; --line: rgba(241,244,246,.08); --brand: #4F97C8; --spring: linear(0, .32 8%, .78 19%, 1.02 31%, 1.07 40%, 1.04 52%, 1 70%, 1); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body, button, input { font-family: "DM Sans", "Noto Sans", system-ui, sans-serif; }
+button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }

@@ -1,0 +1,7 @@
+@import url(kit.css);
+body { background: var(--bg); color: var(--fg); }
+.logo img[src="logo.png"] { filter: invert(1) hue-rotate(180deg) contrast(1.15); mix-blend-mode: lighten; }
+form { background: var(--panel); box-shadow: 0 0 0 1px var(--line); } input[name=q] { font-size: 17px; } input[name=q]::placeholder, .icon { color: #747d85; stroke: #747d85; }
+.powered, .tiles a { color: var(--muted); } .powered b { color: var(--fg); } .tiles a { border-radius: 20px; font-weight: 500; } .tiles a:hover { background: var(--panel); color: var(--fg); }
+.tiles img { background: var(--soft); box-shadow: none; border-radius: 14px; width: 44px; height: 44px; transition: scale .35s var(--spring); } .tiles a:hover img { scale: 1.08; }
+main { animation: rise .5s var(--spring); } @keyframes rise { from { opacity: 0; translate: 0 10px; } }

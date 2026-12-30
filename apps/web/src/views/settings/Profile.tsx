@@ -9,6 +9,7 @@ import { Avatar, Button, Icon, Input } from '@/components/ui';
 import { EASE } from '@/components/Motion';
 import { api, cn } from '@/lib/utils';
 import { Badge, Group, PageHead, Row, Skel } from './kit';
+import { VerifyMail } from './VerifyMail';
 
 export default function Profile() {
   const { data, refetch } = useSession(); const u: any = data?.user;
@@ -56,9 +57,10 @@ export default function Profile() {
       </div>
     </Group>
     <Group title={tt('common.details')}>
-      <Row label={tt('common.name')} hint={tt('settings.profile.the_name_shown_in_rooms')}><Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className="h-10 sm:w-72" /></Row>
-      <Row label={tt('common.username_2')} hint={tt('settings.profile.your_friends_find_you_with')}><div className="relative sm:w-72"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">@</span><Input value={username} maxLength={30} onChange={(e) => setUsername(e.target.value)} className="h-10 pl-7" /></div></Row>
+      <Row label={tt('common.name')} hint={tt('settings.profile.the_name_shown_in_rooms')}><Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className="h-10 @lg:w-72" /></Row>
+      <Row label={tt('common.username_2')} hint={tt('settings.profile.your_friends_find_you_with')}><div className="relative w-full @lg:w-72"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]">@</span><Input value={username} maxLength={30} onChange={(e) => setUsername(e.target.value)} className="h-10 pl-7" /></div></Row>
       <Row label={tt('common.email')} hint={u.email}>{u.emailVerified ? <Badge tone="good"><Icon icon={CheckmarkBadge01Icon} size={14} />{tt('common.verified')}</Badge> : <Badge tone="warn">{tt('common.not_verified')}</Badge>}</Row>
+      <AnimatePresence initial={false}>{!u.emailVerified && <VerifyMail key="verify" email={u.email} onDone={refetch} />}</AnimatePresence>
       <AnimatePresence initial={false}>{dirty && <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.22, ease: EASE }}
         className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[var(--fg)]/[.05] px-4 py-3">
         <span className="text-[13px] text-[var(--muted)]">{tt('settings.profile.there_are_unsaved_changes')}</span>

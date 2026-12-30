@@ -106,7 +106,7 @@ services:
     network_mode: none
     read_only: true
 
-  # Browser worker (Firefox, Chromium, Tor Browser): NO route to the internet. Only `ctl` (backend/streamer) and `egress-tor` (tor:9050).
+  # Browser worker (our own, Firefox, Chromium, Brave, Tor Browser): NO route to the internet. Only `ctl` (backend/streamer) and `egress-tor` (tor:9050).
   worker:
     <<: *hardening
     build: ./apps/worker
@@ -156,6 +156,17 @@ services:
     # GPU: uncomment for NVENC (see docs/DEPLOYMENT.md)
     # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: 1, capabilities: [gpu, video] }] } } }
 
+  # Way out through Cloudflare WARP. Asleep, and without Cloudflare's program, until it is chosen in the panel and its terms are accepted.
+  warp:
+    <<: *hardening
+    build: ./apps/warp
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes: [warp:/data]
+    mem_limit: 512m
+    networks: [media]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
+
   # LOCAL TESTING ONLY (profile "devturn"): a relay-only TURN so WebRTC works on one machine.
   # Production keeps TURN on a separate host (see .env.example): this one has no TLS and shares the origin's IP.
   coturn:
@@ -193,3 +204,4 @@ volumes:
   tor: {}
   uploads: {}
   ow-run: {}
+  warp: {}

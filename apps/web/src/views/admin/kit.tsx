@@ -97,7 +97,7 @@ export function Pills<T extends string>({ value, onChange, options, label }: { v
 }
 export const FilterChips = Pills;
 /** The top of a list card: tabs on the first line, search and filters under them. */
-export const ListBar = ({ tabs, children }: { tabs?: React.ReactNode; children?: React.ReactNode }) => <div className="space-y-2 pb-2 pt-2">{tabs}{children && <div className="flex flex-wrap items-center gap-2">{children}</div>}</div>;
+export const ListBar = ({ tabs, children }: { tabs?: React.ReactNode; children?: React.ReactNode }) => <div className="space-y-2 pb-2 pt-2">{tabs}{children && <div className="flex flex-wrap items-center gap-2 max-sm:[&>[data-select]]:min-w-0 max-sm:[&>[data-select]]:flex-1 max-sm:[&>div:has(>input)]:basis-full">{children}</div>}</div>;
 /** Page buttons under a list: previous, the page numbers (with gaps when there are many), next, and where you are. */
 export const Pager = ({ page, last, go, total, per }: { page: number; last: number; go: (p: number) => void; total?: number; per?: number }) => { if (last < 1) return null;
   const nums = [...new Set([0, last, page - 1, page, page + 1].filter((n) => n >= 0 && n <= last))].sort((a, b) => a - b);

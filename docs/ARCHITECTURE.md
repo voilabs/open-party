@@ -4,7 +4,7 @@
 | Referans | Kullanım |
 |---|---|
 | `tor/` (alpine tor, SocksPort + SocksPolicy, IsolateSOCKSAuth) | `infra/tor/` — onion service kısmı **çıkarıldı** (spesifikasyon: onion yok). Her oda kendi SOCKS kimliğiyle ayrı devre alır. |
-| `render/controller.js` (oturum başına süreç, tmpfs profil, PulseAudio null-sink, idle/hard timeout, sabit-zamanlı secret karşılaştırma) | `apps/worker/agent.ts` — CDP yok; Firefox ESR, Chromium ya da Tor Browser + Xvfb. |
+| `render/controller.js` (oturum başına süreç, tmpfs profil, PulseAudio null-sink, idle/hard timeout, sabit-zamanlı secret karşılaştırma) | `apps/worker/agent.ts` — CDP yok; kendi tarayıcımız (`apps/worker/browser`), Firefox ESR, Chromium, Brave ya da Tor Browser + Xvfb. |
 | `render/seccomp.json` | `apps/worker/seccomp.json` — Firefox içerik sandbox'ı için user namespace'e izin veren profil. |
 | `docker-compose.yml` internal ağlar (`render-ctl`, `render-egress`) | Aynı desen: worker'ın internete rotası yok, yalnızca `tor`'a ulaşır → **fail-closed**. |
 | `src/live.ts` (JPEG-over-WS viewer) | WebRTC'ye geçildi; WS fallback H.264 Annex-B + WebCodecs. |
@@ -16,7 +16,7 @@
  backend ──ctl(internal)──> worker   (Xvfb + PulseAudio + odanın tarayıcısı, oda başına 1)
  backend ──ctl(internal)──> streamer (GStreamer webrtcbin + xdotool + xclip)
  worker ──egress-tor(internal)──> tor ──> Tor ağı       (worker'ın başka rotası YOK)
- worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> doğrudan | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
+ worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> WARP | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
  streamer ──media──> harici TURN (relay-only)  <── tarayıcılar
  worker ⇄ streamer : paylaşılan volume (/run/ow: X11 unix soketi + pulse soketi)
 ```

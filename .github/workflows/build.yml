@@ -65,6 +65,7 @@ jobs:
           - { service: site, context: apps/site }
           - { service: worker, context: apps/worker }
           - { service: streamer, context: apps/streamer }
+          - { service: warp, context: apps/warp }
           - { service: tor, context: infra/tor }
     steps:
       - uses: actions/checkout@v4

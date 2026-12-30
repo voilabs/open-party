@@ -169,6 +169,18 @@ services:
     networks: [ctl, media]
     sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
 
+  # Way out through Cloudflare WARP. Asleep, and without Cloudflare's program, until it is chosen in the panel and its terms are accepted.
+  warp:
+    <<: *hardening
+    profiles: [node]
+    image: ${OP_IMAGES:-ghcr.io/voilabs/open-party}-warp:${OP_VERSION:-latest}
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes: [warp:/data]
+    mem_limit: 512m
+    networks: [media]
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1 }
+
   # Only when the API is on another machine: lets it reach the worker (9400) and the streamer (9500).
   gate:
     <<: *hardening
@@ -251,4 +263,5 @@ volumes:
   tor: {}
   uploads: {}
   ow-run: {}
+  warp: {}
   caddy: {}

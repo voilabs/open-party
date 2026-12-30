@@ -9,13 +9,15 @@ import { redis } from './redis';
 
 /** `tor`: the way out the panel has chosen works from there, which is Tor unless it says otherwise (exit.ts). */
 export type Health = { id: string; ok: boolean; tor: boolean; exit?: { print: string; state?: string; ip?: string; ms?: number } | null; live: number; max: number; load: number; cpus: number; memTotal: number; memFree: number;
-  /** The way out through Tor works, whatever the panel has chosen: Tor Browser rooms use no other. */
+  /** The way out through Tor works, whatever the panel has chosen: `torOnly` rooms use no other. */
   torUp?: boolean; browsers?: Partial<Record<Browser, string>>; tbVersion?: string; sessions: { room: string; browser?: Browser; display: number; cpu: number; rssMb: number }[]; stream?: any; gpu?: any; crashed: ({ room: string; gen?: string } | string)[]; at: number };
 type W = typeof schema.workers.$inferSelect;
 /** The browsers a server can run, with what one room costs the server: measured on 2026-12-30 with our own settings, a YouTube video at 720p and
  *  30 FPS (cpu: per cent of one core, mem: MB). Other engines were tried with the same video and left out: they were heavier or could not play it. */
-export const BROWSERS = { firefox: { cpu: 23, mem: 920 }, chromium: { cpu: 21, mem: 720 }, tor: { cpu: 47, mem: 980 } } as const;
+export const BROWSERS = { party: { cpu: 20, mem: 600 }, firefox: { cpu: 23, mem: 920 }, chromium: { cpu: 21, mem: 720 }, brave: { cpu: 25, mem: 770 }, tor: { cpu: 47, mem: 980 } } as const;
 export type Browser = keyof typeof BROWSERS;
+/** Goes out through Tor and nothing else, whatever the panel has chosen or a room's owner lends (the worker holds them to it). */
+export const torOnly = (b?: string | null) => b === 'tor';
 /** The machine really has the browser chosen for it in the panel (one that is not updated yet has Firefox only). */
 const carries = (w: W, h: Health) => h.browsers ? w.browser in h.browsers : w.browser === 'firefox';
 const H = (id: string) => `ow:worker:${id}`;
@@ -89,15 +91,15 @@ async function best(list: W[], exclude?: string, needTor = true) {
   let best: { w: W; score: number } | null = null;
   for (const w of all) {
     const h = await health(w.id);
-    if (!h || !h.ok || !carries(w, h) || !(w.browser === 'tor' ? h.torUp : h.tor || !needTor) || h.live >= h.max) continue;
-    const score = (!needTor && w.browser === 'tor' ? 100 : 0)  /* someone lends their connection: Tor Browser would not use it */ + h.live / h.max + h.load / Math.max(1, h.cpus) + (1 - h.memFree / h.memTotal);
+    if (!h || !h.ok || !carries(w, h) || !(torOnly(w.browser) ? h.torUp : h.tor || !needTor) || h.live >= h.max) continue;
+    const score = (!needTor && torOnly(w.browser) ? 100 : 0)  /* someone lends their connection: these would not use it */ + h.live / h.max + h.load / Math.max(1, h.cpus) + (1 - h.memFree / h.memTotal);
     if (!best || score < best.score) best = { w, score };
   }
   return best?.w ?? null;
 }
 
 export const workerApi = {
-  og: (w: W, url: string) => call(`${w.browserUrl}/og?url=${encodeURIComponent(url)}`, {}, 25000) as Promise<{ title?: string; description?: string; site?: string; image?: string; error?: string }>,
+  og: (w: W, url: string, tor: boolean) => call(`${w.browserUrl}/og?url=${encodeURIComponent(url)}${tor ? '&tor=1' : ''}`, {}, 25000) as Promise<{ title?: string; description?: string; site?: string; image?: string; error?: string }>,
   newCircuit: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}/circuit`, { method: 'POST' }, 5000),
   startBrowser: async (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean, tz?: string | null) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}), ...(tz ? { tz } : {}), browser: w.browser, way: (await exitOrder()) ? 'exit' : 'tor' }) }, 30000) as Promise<{ display: number; gen?: string }>,
   resumeFile: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/resume`, {}, 5000) as Promise<{ data?: string }>).then((r) => r?.data ?? null).catch(() => null),

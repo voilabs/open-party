@@ -1,9 +1,15 @@
 # Browser worker: Xvfb + openbox + PulseAudio + a browser (all traffic through Tor), one set per room.
-# Three browsers are in here, each room runs the one it asked for: Firefox ESR (the lightest), Chromium and Tor Browser.
+# Five browsers are in here, each room runs the one its server is set to: Open Party's own (browser/), Firefox ESR, Chromium, Brave
+# and Tor Browser.
 FROM debian:13-slim AS torbrowser
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg xz-utils && rm -rf /var/lib/apt/lists/*
 COPY tor/fetch.sh /fetch.sh
 RUN sh /fetch.sh /tb
+
+FROM debian:13-slim AS nodialogs
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+COPY browser/no-dialogs.c /n.c
+RUN gcc -O2 -Wall -Werror -shared -fPIC -o /no-dialogs.so /n.c
 
 FROM oven/bun:1.3-debian
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -30,13 +36,31 @@ RUN curl -fsSL -o /opt/ow/ubol.xpi https://addons.mozilla.org/firefox/downloads/
 RUN apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/* && chromium --version > /opt/ow/chromium-version
 COPY newtab /opt/ow/chromium/newtab
 COPY chromium/manifest.json chromium/fit.js chromium/one-window.js /opt/ow/chromium/newtab/
-COPY chromium/setup.ts chromium/policies.json chromium/profile.sh /tmp/chromium/
+COPY chromium/setup.ts chromium/policies.json chromium/profile.sh chromium/brave.ts /tmp/chromium/
 RUN v=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/uBlockOrigin/uBOL-home/releases/latest | sed 's|.*/||') \
  && curl -fsSL -o /tmp/ubol.zip "https://github.com/uBlockOrigin/uBOL-home/releases/download/$v/uBOLite_$v.chromium.zip" \
  && unzip -q /tmp/ubol.zip -d /opt/ow/chromium/ubol && test -f /opt/ow/chromium/ubol/manifest.json \
  && mkdir -p /etc/chromium/policies/managed && bun /tmp/chromium/setup.ts /tmp/chromium/policies.json /opt/ow/chromium /etc/chromium/policies/managed/ow.json \
  && chmod -R a+rX /etc/chromium && sh /tmp/chromium/profile.sh /opt/ow/chromium/profile \
- && rm -rf /tmp/*.zip /tmp/chromium /tmp/.X11-unix /tmp/.X9-lock /opt/ow/chromium/newtab /opt/ow/chromium/ubol && chmod -R a+rX /opt/ow/chromium
+ && rm -rf /tmp/*.zip /tmp/.X11-unix /tmp/.X9-lock /opt/ow/chromium/newtab /opt/ow/chromium/ubol && chmod -R a+rX /opt/ow/chromium
+# Brave: Chromium underneath, a little heavier, and it blocks adverts without an extension. From Brave's own signed repository.
+RUN curl -fsSLo /usr/share/keyrings/brave.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/brave.gpg arch=$(dpkg --print-architecture)] https://brave-browser-apt-release.s3.brave.com/ stable main" > /etc/apt/sources.list.d/brave.list \
+ && apt-get update && apt-get install -y --no-install-recommends brave-browser && rm -rf /var/lib/apt/lists/* /etc/cron.daily/brave-browser \
+ && mkdir -p /opt/ow/brave && brave-browser --version > /opt/ow/brave/version \
+ && mkdir -p /etc/brave/policies/managed && bun /tmp/chromium/brave.ts /etc/chromium/policies/managed/ow.json /opt/ow/chromium/newtab-id /etc/brave/policies/managed/ow.json \
+ && chmod -R a+rX /etc/brave && sh /tmp/chromium/profile.sh /opt/ow/brave/profile brave && rm -rf /tmp/chromium /tmp/.X11-unix /tmp/.X9-lock && chmod -R a+rX /opt/ow/brave
+# Our own browser: Chromium's engine as Electron packs it (npm checks the package, its installer checks the program), and our page
+# around it. The libraries it needs came with Chromium above.
+RUN mkdir -p /opt/ow/party && cd /opt/ow/party && echo '{"private":true,"trustedDependencies":["electron"]}' > package.json \
+ && bun add electron@latest @ghostery/adblocker-electron && (test -x node_modules/electron/dist/electron || bun node_modules/electron/install.js) \
+ && cd node_modules/electron/dist && rm -f resources/default_app.asar && ln -s /opt/ow/party/app resources/app && find locales -type f ! -name en-US.pak -delete \
+ && echo "Open Party (Chromium $(ELECTRON_RUN_AS_NODE=1 ./electron -p process.versions.chrome))" > /opt/ow/party/version && rm -rf /root/.bun/install/cache /root/.cache/electron
+COPY browser /opt/ow/party/app
+COPY --from=nodialogs /no-dialogs.so /opt/ow/party/no-dialogs.so
+COPY newtab /tmp/party/newtab
+COPY chromium/fit.js /tmp/party/fit.js
+RUN cd /opt/ow/party/app && bun build.ts /tmp/party/newtab /tmp/party/fit.js && rm -rf /tmp/party build.ts no-dialogs.c && chmod -R a+rX /opt/ow/party
 # Tor Browser, as the Tor Project ships it; only its Tor is ours.
 COPY --from=torbrowser /tb /opt/ow/tor-browser
 COPY tor/policies.json /opt/ow/tor-browser/Browser/distribution/policies.json

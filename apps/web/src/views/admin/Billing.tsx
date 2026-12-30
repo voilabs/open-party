@@ -252,7 +252,7 @@ function ProductRoles({ roles, done, create }: { roles: RoleLink[]; done: () => 
 function ManualLink({ roles, done }: { roles: RoleLink[]; done: () => void }) {
   const [role, setRole] = useState(roles[0]?.id ?? '');
   return <div className="space-y-2"><Muted>{tt('admin.billing.the_token_has_no_products')}</Muted>
-    <Select aria-label={tt('common.role')} value={role} onChange={setRole} options={roles.map((r) => [r.id, r.name] as [string, string])} />
+    <Select className="w-full" aria-label={tt('common.role')} value={role} onChange={setRole} options={roles.map((r) => [r.id, r.name] as [string, string])} />
     <Plain placeholder={tt('admin.billing.product_id')} onSave={async (v) => { const ok = /^[0-9a-f-]{36}$/i.test(v.trim()) && (await linkTo(roles, v.trim(), role)); if (!ok) toast.error(tt('common.invalid_product_id')); else done(); return !!ok; }} />
     {roles.filter((r) => r.products.length).map((r) => <p key={r.id} className="flex flex-wrap items-center gap-2 text-sm"><RoleTag name={r.name} badge={r.badge} /><span className="font-mono text-[12.5px] text-[var(--muted)]">{r.products.join(', ')}</span></p>)}</div>;
 }

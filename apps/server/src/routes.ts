@@ -10,7 +10,7 @@ import { getUser, auth } from './auth';
 import { roomAccess, addMember, memberCount } from './access';
 import { DEFAULTS, featuresOf, getSettings, has, lockedKeys, locksOf, operatorOf, setSettings, specView } from './settings';
 import { listRooms, listUsers, logAdmin, overview, readLog, reviewable, roomReview, userDetail } from './admin';
-import { DESIGNS, localeOf, mailCfg, MailError, mailAdmin, mustVerify, render, SAMPLE, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
+import { DESIGNS, localeOf, mailCfg, MailError, mailAdmin, mailReady, mustVerify, render, SAMPLE, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
 import { askUpdates, UpdateError, updatesAdmin } from './updates';
 import { dropNext, exitAdmin, ExitError, exitMode, setExit } from './exit';
@@ -22,7 +22,7 @@ import { raiseAllowances } from './usage';
 import { addCardUrl, billingDetails, cancelSub, changePlan, changePreview, invoiceOf, methodsOf, ordersOf, plansForSale, freePlan, refresh as billingRefresh, removeMethod, resumeSub, setBillingDetails, setDefaultMethod, subscriptionOf } from './billing';
 import { BillingError, adminBilling, billingEnabled, billingOf, check as polarCheck, checkout, connectWebhook, createProduct, events as billingEvents, canSeeRevenue, failedEvents, metrics as polarMetrics, portal, products as polarProducts, setListed, retryEvent, setPolarCfg, subscribers } from './billing';
 import { SessionError, ensureSession, endSession, getSession, publish, feed, restreamAll, streamCfg, roomView, planChanged, turnChanged, moveSessionOwner, withRoomLock, withAccountLock, reserveSlot, releaseSlot, takeoverLimits } from './sessions';
-import { listWorkers, health, getWorker, workerApi, pickWorker, regions, BROWSERS } from './workers';
+import { listWorkers, health, getWorker, workerApi, pickWorker, regions, torOnly, BROWSERS } from './workers';
 import { syncLinks } from './streamlink';
 import { searchRoom, withReplies } from './chat';
 import { fold } from './seal';
@@ -41,7 +41,7 @@ import { FriendError, activityOf, answered, befriend, cancelKnock, friendsOf, kn
 /** A streaming server: plain http on a private network, or https through a tunnel such as Cloudflare's. */
 const WorkerUrl = t.String({ pattern: '^(http://[a-z0-9.-]+:\\d+|https://[a-z0-9.-]+(:\\d+)?)$' });
 const MailStr = t.String({ maxLength: 300 });
-const ServerBrowser = t.Union([t.Literal('firefox'), t.Literal('chromium'), t.Literal('tor')]);
+const ServerBrowser = t.Union([t.Literal('party'), t.Literal('firefox'), t.Literal('chromium'), t.Literal('brave'), t.Literal('tor')]);
 const roomBody = t.Object({
   name: t.Optional(t.String({ minLength: 1, maxLength: 60 })),
   region: t.Optional(t.String({ maxLength: 40 })),
@@ -199,7 +199,7 @@ export const routes = new Elysia({ prefix: '/api' })
   .get('/ping', ({ set }) => { set.headers['cache-control'] = 'no-store'; set.headers['access-control-allow-origin'] = '*'; return 'ok'; })
   // the regions a room can be started in; `allowed` says whether this account may choose one
   .get('/regions', async ({ user }) => { const lim = await ownerLimits(user!.id); return { allowed: lim.s.regionChoice, regions: await regions(lim.roleIds) }; })
-  .get('/me/terms', async ({ user }) => ({ accepted: await hasAccepted(user!.id), version: TERMS, verify: await mustVerify(user!) }))
+  .get('/me/terms', async ({ user }) => ({ accepted: await hasAccepted(user!.id), version: TERMS, verify: await mustVerify(user!), mail: await mailReady() }))
   .post('/me/terms', async ({ user }) => { await accept(user!.id); return { accepted: true }; }, { body: t.Object({ terms: t.Literal(true) }) })
   .get('/me/export', async ({ user, set }) => {
     if (!(await allow(`export:${user!.id}`, 5, 3600))) fail(429, 'server.youve_downloaded_too_often_try');
@@ -467,7 +467,7 @@ export const routes = new Elysia({ prefix: '/api' })
     if (!(await roomHas(a.room.ownerId, 'previews'))) return { error: 'no preview' };
     if (!(await allow(`og:${user!.id}`, 60, 60))) fail(429, 'server.too_many_requests');
     const w = await pickWorker(); if (!w) return { error: 'no worker' };
-    try { return await workerApi.og(w, query.url); } catch { return { error: 'no preview' }; }
+    try { return await workerApi.og(w, query.url, torOnly((await getSession(params.id))?.browser ?? w.browser)); } catch { return { error: 'no preview' }; }
   }, { query: t.Object({ url: t.String({ maxLength: 2000, pattern: '^https?://' }) }) })
   .get('/rooms/:id/members', async ({ user, params }) => {
     const a = await roomAccess(params.id, user!.id, user!.role === 'admin'); if (!a?.member && !a?.isMod) return fail(404, 'server.room_not_found');
@@ -760,7 +760,7 @@ export const routes = new Elysia({ prefix: '/api' })
     .get('/exit', async ({ user }) => { await onlySuper(user!.id); return exitAdmin(); })
     .put('/exit', async ({ body, user }) => { await onlySuper(user!.id); if (!(await allow(`exit:${user!.id}`, 60, 3600))) fail(429, 'server.too_many_attempts');
       try { await setExit(body, user!.id); } catch (e) { if (e instanceof ExitError) return fail(e.status, e.message); throw e; } await logAdmin(user!.id, 'exit.config', null, { mode: body.mode }); return exitAdmin();
-    }, { body: t.Object({ mode: t.Union([t.Literal('tor'), t.Literal('direct'), t.Literal('proxy'), t.Literal('turn')]), kind: t.Optional(t.Union([t.Literal('socks5'), t.Literal('http')])), host: t.Optional(t.String({ maxLength: 253 })),
+    }, { body: t.Object({ mode: t.Union([t.Literal('tor'), t.Literal('direct'), t.Literal('warp'), t.Literal('proxy'), t.Literal('turn')]), terms: t.Optional(t.Boolean()), kind: t.Optional(t.Union([t.Literal('socks5'), t.Literal('http')])), host: t.Optional(t.String({ maxLength: 253 })),
       port: t.Optional(t.Integer({ minimum: 1, maximum: 65535 })), user: t.Optional(t.String({ maxLength: 255 })), pass: t.Optional(t.Union([t.String({ maxLength: 255 }), t.Null()])) }) })
     .delete('/exit/next', async ({ user }) => { await onlySuper(user!.id); await dropNext(); return exitAdmin(); })
     // Short-lived credentials of the saved settings: the page asks each address for a relay with them.

@@ -75,16 +75,16 @@ export function BillingDetails({ q, bare, onDone }: { q: ReturnType<typeof useAp
   const L = ({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) => <label className={cn('space-y-1.5 text-[13px]', className)}><span className="text-[var(--muted)]">{label}</span>{children}</label>;
   const form = <>
     {q.data === undefined ? (q.err ? <p className="text-[13px] text-red-500">{q.err}</p> : <Skel rows={3} />) :
-    <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (dirty) save(); }}>
-      <L label={tt('settings.billing.full_name_or_company_name')} className="sm:col-span-2"><Input value={f.name} maxLength={256} onChange={s('name')} className="h-10" /></L>
-      <L label={tt('common.address')} className="sm:col-span-2"><Input value={f.line1} maxLength={200} onChange={s('line1')} className="h-10" /></L>
-      <L label={tt('settings.billing.address_line_2')} className="sm:col-span-2"><Input value={f.line2} maxLength={200} onChange={s('line2')} className="h-10" /></L>
+    <form className="grid gap-3 @lg:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (dirty) save(); }}>
+      <L label={tt('settings.billing.full_name_or_company_name')} className="@lg:col-span-2"><Input value={f.name} maxLength={256} onChange={s('name')} className="h-10" /></L>
+      <L label={tt('common.address')} className="@lg:col-span-2"><Input value={f.line1} maxLength={200} onChange={s('line1')} className="h-10" /></L>
+      <L label={tt('settings.billing.address_line_2')} className="@lg:col-span-2"><Input value={f.line2} maxLength={200} onChange={s('line2')} className="h-10" /></L>
       <L label={tt('settings.billing.city')}><Input value={f.city} maxLength={100} onChange={s('city')} className="h-10" /></L>
       <L label={tt('settings.billing.district_state')}><Input value={f.state} maxLength={100} onChange={s('state')} className="h-10" /></L>
       <L label={tt('settings.billing.postcode')}><Input value={f.postal_code} maxLength={20} onChange={s('postal_code')} className="h-10" /></L>
       <L label={tt('settings.billing.country')}><Select className="h-10 w-full" value={f.country} onChange={(v) => setF((x) => ({ ...x, country: v }))} options={[['', tt('settings.billing.choose')], ...names]} /></L>
-      <L label={tt('settings.billing.tax_id_optional')} className="sm:col-span-2"><Input value={f.taxId} maxLength={40} onChange={s('taxId')} className="h-10" /></L>
-      <div className="flex items-center justify-end gap-2 sm:col-span-2"><AnimatePresence initial={false}>{(dirty || bare) && <motion.div initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.2, ease: EASE }} className="flex gap-2">
+      <L label={tt('settings.billing.tax_id_optional')} className="@lg:col-span-2"><Input value={f.taxId} maxLength={40} onChange={s('taxId')} className="h-10" /></L>
+      <div className="flex items-center justify-end gap-2 @lg:col-span-2"><AnimatePresence initial={false}>{(dirty || bare) && <motion.div initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.2, ease: EASE }} className="flex gap-2">
         <Button type="button" variant="ghost" onClick={() => { setF(from(q.data)); onDone?.(); }}>{tt('common.cancel')}</Button><Button disabled={busy || !dirty}>{busy ? tt('common.saving') : tt('common.save')}</Button></motion.div>}</AnimatePresence></div>
     </form>}
 </>;

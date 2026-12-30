@@ -1,0 +1,3 @@
+const q = new URLSearchParams(location.search), u = q.get('u') ?? '', c = q.get('c') ?? ''; let host = u; try { host = new URL(u).host; } catch {}
+document.getElementById('why').textContent = c === 'CRASHED' ? 'The page stopped working. It may have needed more memory than this room has.' : /NAME_NOT|ADDRESS_|SOCKS|PROXY/.test(c) ? `${host} could not be found or reached. Check the address.` : /CERT|SSL/.test(c) ? `${host} could not prove that it is the real site, so it was not opened.` : /TIMED_OUT/.test(c) ? `${host} took too long to answer.` : `${host} did not answer.`;
+document.getElementById('code').textContent = c; document.getElementById('again').onclick = () => { if (/^https?:/.test(u)) location.replace(u); };

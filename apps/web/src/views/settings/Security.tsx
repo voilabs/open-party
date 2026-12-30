@@ -34,7 +34,7 @@ export default function Security() {
   return <>
     <PageHead title={tt('common.security_and_devices')} desc={tt('settings.security.your_password_and_the_devices')} />
     <Group title={tt('common.password')} desc={tt('settings.security.changing_your_password_signs_you')}>
-      <form className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); if (pw.cur && pw.next.length >= 10) change(); }}>
+      <form className="grid gap-3 @lg:grid-cols-[1fr_1fr_auto] @lg:items-end" onSubmit={(e) => { e.preventDefault(); if (pw.cur && pw.next.length >= 10) change(); }}>
         <label className="space-y-1.5 text-[13px]"><span className="text-[var(--muted)]">{tt('settings.security.current_password')}</span><Input type="password" autoComplete="current-password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} className="h-10" /></label>
         <label className="space-y-1.5 text-[13px]"><span className="text-[var(--muted)]">{tt('common.new_password')}</span><Input type="password" autoComplete="new-password" minLength={10} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className="h-10" /></label>
         <Button className="h-10" disabled={!pw.cur || pw.next.length < 10 || busy}>{busy ? tt('settings.security.changing') : tt('settings.security.change_password')}</Button>

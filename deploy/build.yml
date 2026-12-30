@@ -6,3 +6,4 @@ services:
   tor: { build: ./infra/tor }
   worker: { build: ./apps/worker }
   streamer: { build: ./apps/streamer }
+  warp: { build: ./apps/warp }

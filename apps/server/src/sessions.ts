@@ -8,7 +8,7 @@ import { db, schema } from './db';
 import { redis } from './redis';
 import { featuresOf, getSettings, lockedKeys, locksOf, type Settings } from './settings';
 import { allRoles, forgetPlan, limitsFor, ownerLimits, planOf, snapQ, type Limits, type Plan, type Role } from './plans';
-import { pickWorker, getWorker, workerApi, health, freshHealth, onWorkerCrash, listWorkers, type Browser } from './workers';
+import { pickWorker, getWorker, workerApi, health, freshHealth, onWorkerCrash, listWorkers, torOnly, type Browser } from './workers';
 
 export type Sess = { room: string; worker: string; display: number; bgen?: string; dbId: string; startedBy: string; startedAt: number; lastActive: number; status: 'starting' | 'running'; browser?: Browser };
 const K = (room: string) => `ow:sess:${room}`;
@@ -116,7 +116,7 @@ export async function ensureSession(roomId: string, userId: string, exclude?: st
     const w = await pickWorker(exclude === '__retry__' ? undefined : exclude, lim.s.regionChoice ? room.region : null, lim.roleIds, !home);  // a region only while the owner may still choose one
     if (!w) {
       // Tell "Tor is down" apart from "every worker is full": the first needs patience, the second the operator.
-      const hs = await Promise.all((await listWorkers()).filter((x) => x.enabled).map(async (x) => { const h = await health(x.id); return h && { ok: h.ok, tor: x.browser === 'tor' ? h.torUp : h.tor }; }));
+      const hs = await Promise.all((await listWorkers()).filter((x) => x.enabled).map(async (x) => { const h = await health(x.id); return h && { ok: h.ok, tor: torOnly(x.browser) ? h.torUp : h.tor }; }));
       if (!home && hs.some((h) => h?.ok) && !hs.some((h) => h?.ok && h.tor)) throw new SessionError('tor', 'server.the_shared_browser_isnt_online');
       throw new SessionError('capacity', 'server.no_free_browser_right_now');
     }

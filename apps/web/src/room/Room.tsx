@@ -49,7 +49,7 @@ import { Face, VoiceBar, VoiceStrip } from './VoiceChat';
 import { emojify, onlyEmoji } from '@/lib/emoji';
 import { EmojiSuggest, emojiById, suggestEmoji, warmEmoji, type Em, MediaView, Paused, PinnedCard, Picker, grabFrame, mediaLabel, prepare, upload, type ChatPin, type Draft, type Media } from './ChatKit';
 import { BreakBanner, BreakDialog, type BreakState } from './Break';
-import { Group, PageHead, Skel } from '@/views/settings/kit';
+import { FILL, Group, PageHead, Skel } from '@/views/settings/kit';
 
 type Member = { id: string; name: string; image?: string | null; color: string; role: string; canControl: boolean; rtt?: number | null };
 type FeedEv = { k: string; at: number; name?: string; text?: string };
@@ -822,7 +822,7 @@ function LinkPreview({ roomId, url, mine, onShow }: { roomId: string; url: strin
     ogCache.get(k)!.then((x) => on && setOg(x)); return () => { on = false; }; }, [url]);
   useEffect(() => { if (og?.title) onShow?.(); }, [og]);
   if (!og || og.error || !og.title) return null;
-  return <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className={cn('mt-1 w-[260px] max-w-full overflow-hidden rounded-[16px] bg-[#26252a]', mine && 'self-end')}>
+  return <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className={cn('mt-1 w-full max-w-[420px] overflow-hidden rounded-[16px] bg-[#26252a]', mine && 'self-end')}>
     {og.image && <img src={absApi(og.image)} alt="" className="aspect-[1.91/1] w-full object-cover" />}
     <div className="px-3 py-2"><p className="line-clamp-2 text-[14px] font-semibold leading-snug">{og.title}</p>
       {og.description && <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-white/55">{og.description}</p>}
@@ -963,7 +963,7 @@ function Chat({ roomId, msgs, faces, pending, me, send, discard, empty, pin, mod
       {shown.map((m, i) => { const prev = shown[i - 1], first = prev?.userId !== m.userId || +new Date(m.createdAt) - +new Date(prev.createdAt) > 5 * 60_000, mine = m.userId === me, hm = new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); return (
         <CM.Root key={m.id} onOpenChange={(o) => { if (!o) setCtxLink(null); }}><CM.Trigger asChild onContextMenu={(e) => setCtxLink((e.target as HTMLElement).closest('a')?.getAttribute('href') ?? firstUrl(m.body))}>
 <motion.div id={`msg-${m.id}`} initial={born.current.has(m.id) ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className={cn('group relative flex gap-3 rounded-xl px-2 py-[3px] transition-colors hover:bg-white/[.035]', first && 'mt-3 pt-1.5 first:mt-0', hl === m.id && 'bg-brand/15 hover:bg-brand/15')}>
+          className={cn('group relative flex w-full gap-3 rounded-xl px-2 py-[3px] transition-colors hover:bg-white/[.035]', first && 'mt-3 pt-1.5 first:mt-0', hl === m.id && 'bg-brand/15 hover:bg-brand/15')}>
           <div className="w-9 shrink-0">{first ? <Profile uid={m.userId} name={m.name} image={m.image}><button type="button" aria-label={tt('room.s_profile', m.name || '?')} className="mt-0.5 block rounded-full transition-opacity hover:opacity-85"><Avatar src={m.image} name={m.name || '?'} size={36} /></button></Profile>
             : <span title={new Date(m.createdAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })} className="block pt-[3px] text-right text-[10.5px] tabular-nums leading-[18px] text-[var(--muted)] opacity-0 group-hover:opacity-100">{hm}</span>}</div>
           <div className="min-w-0 flex-1">
@@ -999,7 +999,7 @@ function Chat({ roomId, msgs, faces, pending, me, send, discard, empty, pin, mod
             {(mine || mod) && !isGone(m) && <><CM.Separator className="mx-2 my-1 h-px bg-white/10" /><CM.Item onSelect={() => del(m)} className="flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[#ff6961] data-[highlighted]:bg-red-500/15 data-[highlighted]:text-[#ff6961]"><Icon icon={Delete02Icon} size={16} />{tt('room.delete_message_2')}</CM.Item></>}
           </CM.Content></CM.Portal></CM.Root>); })}
       {pending.map((p) => (
-        <div key={p.cid} className="flex flex-col py-[3px] pl-[56px] pr-2">
+        <div key={p.cid} className="flex w-full min-w-0 flex-col py-[3px] pl-[56px] pr-2">
           {p.body && <p className={cn('whitespace-pre-wrap break-words text-[14.5px] leading-[21px]', p.state === 'sending' ? 'text-[var(--fg)]/45' : 'text-red-300')}>{p.body}</p>}
           {p.media && <div className={cn(p.state === 'sending' && 'opacity-50')}><MediaView m={p.media} /></div>}
           <p className="mt-1 text-[11px] text-[var(--muted)]">{p.state === 'sending' ? null : <>{tt('room.couldnt_send_2', p.reason ? ` (${say(p.reason)})` : '')}{' '}<button className="text-brand hover:underline" onClick={() => send(p.body, p.cid, p.replyTo, p.media)}>{tt('common.try_again')}</button> · <button className="hover:underline" onClick={() => discard(p.cid)}>{tt('common.delete')}</button></>}</p></div>))}
@@ -1065,12 +1065,12 @@ function MemberList({ roomId, members, you, ownerId, driver, send, transfer }: {
   const act = async (uid: string, init: RequestInit & { json?: unknown }) => { try { await api(`/rooms/${roomId}/members/${uid}`, init); } catch (e) { toast.error((e as Error).message); } };
   return <div>
     {members.map((m) => (
-      <div key={m.id} className="flex items-center gap-2.5 rounded-2xl px-2 py-2 hover:bg-[var(--soft)]">
+      <div key={m.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-2xl px-2 py-2 hover:bg-[var(--soft)]">
         <Avatar src={m.image} name={m.name} size={30} color={m.color} />
-        <div className="min-w-0 flex-1"><div className="flex items-center gap-1 truncate text-sm">{m.name}{m.id === ownerId && <Glyph name="crown" size={14} className="text-amber-400" />}{m.id === you?.id && <span className="text-[var(--muted)]">{' '}{tt('room.you')}</span>}</div>
+        <div className="min-w-0 flex-1"><div className="flex items-center gap-1 text-sm"><span className="truncate">{m.name}</span>{m.id === ownerId && <Glyph name="crown" size={14} className="text-amber-400" />}{m.id === you?.id && <span className="text-[var(--muted)]">{' '}{tt('room.you')}</span>}</div>
           <div className="text-xs text-[var(--muted)]">{m.id === driver ? tt('room.using_the_mouse') : m.id === ownerId ? tt('common.room_owner') : m.role === 'moderator' ? tt('common.moderator') : m.canControl ? tt('room.has_control_2') : tt('common.viewers')}</div></div>
         {you?.isMod && m.id !== ownerId && m.id !== you?.id && <>
-          <Select className="w-40" disabled={m.role === 'moderator' && !you?.isOwner} value={m.role === 'moderator' ? 'mod' : m.canControl ? 'control' : 'viewer'}
+          <Select className="order-last w-full" aria-label={tt('room.change_role')} disabled={m.role === 'moderator' && !you?.isOwner} value={m.role === 'moderator' ? 'mod' : m.canControl ? 'control' : 'viewer'}
             options={[['viewer', tt('common.viewers')], ['control', tt('room.control_permission')], ...(you?.isOwner || m.role === 'moderator' ? [['mod', tt('common.moderator')] as [string, string]] : [])]}
             onChange={(v) => act(m.id, { method: 'PATCH', json: v === 'mod' ? { role: 'moderator' } : { ...(m.role === 'moderator' ? { role: 'member' } : {}), canControl: v === 'control' } })} />
           {you?.isOwner && transfer && <Button size="iconSm" variant="ghost" title={tt('room.transfer_ownership')} aria-label={tt('room.transfer_ownership_to', m.name)} onClick={async () => {
@@ -1223,7 +1223,7 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
 }
 
 /** Module level on purpose: defined inside RoomSettings it would remount on every render and close an open select. */
-const Row = ({ t, d, children }: { t: string; d?: string; children: React.ReactNode }) => <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"><div className="min-w-0"><p className="text-[14px] font-medium">{t}</p>{d && <p className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{d}</p>}</div><div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div></div>;
+const Row = ({ t, d, children }: { t: string; d?: string; children: React.ReactNode }) => <div className="flex flex-col gap-3 py-4 @lg:flex-row @lg:items-center @lg:justify-between @lg:gap-6"><div className="min-w-0"><p className="text-[14px] font-medium">{t}</p>{d && <p className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{d}</p>}</div><div className={cn('flex flex-wrap items-center gap-2 @lg:shrink-0', FILL)}>{children}</div></div>;
 /** A group of rows, the same card as the account settings (views/settings/kit Group), with a line between rows. */
 function Card({ title, sub, danger, right, children }: { title: string; sub?: string; danger?: boolean; right?: React.ReactNode; children: React.ReactNode }) {
   return <Group title={title} desc={sub} danger={danger} action={right}><div className="-my-4 divide-y divide-[var(--line)]">{children}</div></Group>;
@@ -1283,9 +1283,9 @@ function InvitesPage({ roomId }: { roomId: string }) {
     catch (e) { toast.error((e as Error).message || tt('room.couldnt_create_the_invite')); } finally { setCreating(false); } };
   return <>
     <Card title={tt('room.new_invite_link')}><div className="flex flex-wrap items-center gap-2 py-4">
-      <Select value={hours} onChange={setHours} options={[['1', tt('room.valid_for_1_hour')], ['24', tt('room.valid_for_1_day')], ['168', tt('room.valid_for_7_days')], ['720', tt('room.valid_for_30_days')]]} />
-      <Input className="w-36" type="number" min={1} placeholder={tt('room.unlimited_uses')} value={uses} onChange={(e) => setUses(e.target.value)} aria-label={tt('room.use_limit')} />
-      <Button disabled={creating} onClick={create}><Icon icon={Add01Icon} size={16} />{creating ? tt('common.creating') : tt('room.create_and_copy')}</Button></div></Card>
+      <Select className="@max-lg:w-full" value={hours} onChange={setHours} options={[['1', tt('room.valid_for_1_hour')], ['24', tt('room.valid_for_1_day')], ['168', tt('room.valid_for_7_days')], ['720', tt('room.valid_for_30_days')]]} />
+      <Input className="@lg:w-36" type="number" min={1} placeholder={tt('room.unlimited_uses')} value={uses} onChange={(e) => setUses(e.target.value)} aria-label={tt('room.use_limit')} />
+      <Button className="@max-lg:w-full" disabled={creating} onClick={create}><Icon icon={Add01Icon} size={16} />{creating ? tt('common.creating') : tt('room.create_and_copy')}</Button></div></Card>
     <section className="mb-5 overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--panel)]">
       <h3 className="px-5 pt-5 text-[15px] font-semibold sm:px-6">{tt('room.active_invites')}</h3>
       <div className="mt-3 grid grid-cols-[1fr_90px_80px_40px] items-center gap-3 border-y border-[var(--line)] px-6 py-2.5 text-[12px] font-medium text-[var(--muted)] max-sm:grid-cols-[1fr_60px_66px_40px] max-sm:gap-2 max-sm:pl-4 max-sm:pr-2"><span>{tt('room.link')}</span><span>{tt('room.left')}</span><span>{tt('room.uses')}</span><span /></div>

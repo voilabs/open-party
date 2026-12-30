@@ -155,7 +155,7 @@ pub fn choices<V: ToString, L: ToString>(l: impl IntoIterator<Item = (V, L)>) ->
 pub fn select(id: &'static str, now: impl ToString, list: Vec<Choice>, off: bool, window: &mut Window, cx: &mut App, pick: impl Fn(String, &mut Window, &mut App) + 'static) -> Stateful<Div> {
     let now = now.to_string(); let (at, mark) = placed(SharedString::from(format!("at {id}")), window, cx); let pick = Rc::new(pick);
     let shown = list.iter().find(|x| x.v == now).map(|x| x.l.clone()).unwrap_or_else(|| now.clone());
-    div().id(id).relative().h(px(40.)).min_w(px(144.)).px(px(12.)).flex().items_center().gap(px(8.)).rounded(px(14.)).bg(fld(0.16)).cursor_pointer().hover(|d| d.bg(fld(0.26))).when(off, |d| d.opacity(0.5).cursor_default()).text_size(px(15.)).tab_index(0).focus(|d| if by_keys() { d.border_2().border_color(c(BRAND)) } else { d })
+    div().id(id).relative().h(px(40.)).min_w(px(192.)).px(px(12.)).flex().items_center().gap(px(8.)).rounded(px(14.)).bg(fld(0.16)).cursor_pointer().hover(|d| d.bg(fld(0.26))).when(off, |d| d.opacity(0.5).cursor_default()).text_size(px(15.)).tab_index(0).focus(|d| if by_keys() { d.border_2().border_color(c(BRAND)) } else { d })
         .child(mark).child(div().flex_1().min_w_0().truncate().child(shown)).child(ic("chevron-down", 16.).text_color(ca(FG, 0.5)))
         .on_click(move |_: &ClickEvent, _, cx| { if off { return } let b = *at.read(cx);
             let items = list.iter().map(|x| { let (v, pick) = (x.v.clone(), pick.clone()); shell::Item::new(None, x.l.clone(), move |w, cx| pick(v.clone(), w, cx)).tick(x.v == now).lock(x.locked) }).collect();

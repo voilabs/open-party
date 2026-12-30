@@ -11,7 +11,7 @@ import { Icon, Logo } from '@/components/ui';
 import { LEGAL } from '@/components/Site';
 import { useRoomLook } from '@/room/theme';
 import { api, cn, seats } from '@/lib/utils';
-import { acceptTerms, askDoor } from '@/lib/legal';
+import { acceptTerms, askDoor, verifySent } from '@/lib/legal';
 import { AgreeBox } from './Legal';
 /** The API is on its own host: a relative path there would land on the API, so links back must be full app addresses. */
 const app = (path: string) => new URL(path, window.location.origin).toString();
@@ -156,12 +156,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' }) {
 
 /** Signed in, but the address isn't confirmed and has to be. The first look sends the link; then it waits for the click, which
  *  may happen on another device, and lets the person in by itself. */
-const SENT = (email: string) => `verify:sent:${email}`;
 export function VerifyDoor({ email, next, staff }: { email: string; next: string; staff?: boolean }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(() => (/[?&]error=/.test(location.search) ? tt('auth.link_no_longer_works') : '')); const [at, setAt] = useState(() => Number(sessionStorage.getItem(SENT(email))) || 0); const [now, setNow] = useState(Date.now()); const once = useRef(false);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(() => (/[?&]error=/.test(location.search) ? tt('auth.link_no_longer_works') : '')); const [at, setAt] = useState(() => verifySent.at(email)); const [now, setNow] = useState(Date.now()); const once = useRef(false);
   const send = async (again: boolean) => { if (busy) return; setBusy(true); if (again) setErr(''); const r = await authClient.sendVerificationEmail({ email, callbackURL: app(next) }).catch(() => ({ error: { message: tt('auth.couldnt_reach_the_server_try') } })); setBusy(false);
     if (r.error) { if ((r.error as any).code === 'EMAIL_ALREADY_VERIFIED') return void askDoor().catch(() => {}); return setErr((r.error as any).status === 429 ? tt('auth.too_many_attempts_wait_a') : tt('auth.couldnt_send_the_link')); }
-    const t = Date.now(); sessionStorage.setItem(SENT(email), String(t)); setAt(t); setNow(t); if (again) toast.success(tt('auth.sent_again')); };
+    const t = verifySent.now(email); setAt(t); setNow(t); if (again) toast.success(tt('auth.sent_again')); };
   useEffect(() => { if (once.current) return; once.current = true; if (Date.now() - at > 600_000) void send(false); }, []);
   useEffect(() => { const look = () => { if (document.visibilityState === 'visible') askDoor().catch(() => {}); }; const t = setInterval(look, 5000), c = setInterval(() => setNow(Date.now()), 1000); document.addEventListener('visibilitychange', look); return () => { clearInterval(t); clearInterval(c); document.removeEventListener('visibilitychange', look); }; }, []);
   const wait = Math.max(0, Math.ceil((at + 60_000 - now) / 1000));

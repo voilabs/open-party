@@ -23,7 +23,7 @@ and a mouse you can hand to a friend. It runs on your own server.
 
 <img src="docs/images/desktop.png" alt="The Open Party desktop app, showing the home page with a new room button and a field for invite links">
 
-Every room starts its own browser on the server (Firefox, Chromium or Tor Browser, whichever that server is set to),
+Every room starts its own browser on the server (Open Party's own browser, Firefox, Chromium, Brave or Tor Browser, whichever that server is set to),
 connected through the Tor network. Everyone in the room watches
 that one screen live, and whoever holds control drives it.
 
@@ -159,7 +159,8 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
    From then on you change the TURN secret on the admin panel, under Servers > TURN settings: the machine fetches it over https within seconds,
    and running streams go on. A TURN machine from before this needs `openparty update` and `openparty connect CODE` once.
 5. Rooms go out through Tor unless you choose something else on the admin panel's *Room internet* page: the TURN machine
-   (open 3480/TCP there), a SOCKS5 or HTTP proxy, or directly from the streaming server. Sites then see that address.
+   (open 3480/TCP there), Cloudflare WARP (once you accept Cloudflare's terms there), or a SOCKS5 or HTTP proxy. Sites then see that address.
+   The streaming server's own address is never shown to them: a way that would do so is refused.
 
 The interface can live on another host with `--mode web`, but it has to stay under the same domain as the API
 (`app.example.com` and `api.example.com`), because they share the session cookie.
@@ -217,7 +218,7 @@ The server never sees card details. A plan changes only after a webhook with a v
 flowchart LR
   you([Web and desktop apps]) -- HTTPS, WebSocket --> nginx --> api[API]
   api --> db[(PostgreSQL, Redis)]
-  api --> worker[Worker: Firefox, Chromium or Tor]
+  api --> worker[Worker: our own browser, Firefox, Chromium, Brave or Tor]
   api --> streamer[Streamer: GStreamer]
   worker <-- screen, sound, input --> streamer
   worker --> tor --> web((Internet))
@@ -231,7 +232,7 @@ flowchart LR
 | [`apps/desktop`](apps/desktop) | The desktop app: Rust, GPUI |
 | [`apps/site`](apps/site) | The public site: Astro |
 | [`apps/server`](apps/server) | API and room hub: Bun, Elysia, Better Auth, Drizzle |
-| [`apps/worker`](apps/worker) | One browser per room (Firefox ESR, Chromium or Tor Browser), with no way out except Tor, or the one chosen in the admin panel |
+| [`apps/worker`](apps/worker) | One browser per room ([our own](apps/worker/browser), Firefox ESR, Chromium, Brave or Tor Browser), with no way out except Tor, or the one chosen in the admin panel |
 | [`apps/streamer`](apps/streamer) | Encodes the screen and passes input on: GStreamer |
 | [`infra`](infra) | nginx, Tor and TURN settings |
 | [`deploy`](deploy) | What [`install.sh`](install.sh) runs |

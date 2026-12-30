@@ -2,9 +2,10 @@
 // How the rooms' browsers reach the internet, so whose address sites see: Tor's, this server's, a proxy's or the TURN machine's.
 // Süper Admin only. A new way is tried by the server first; until it works, rooms stay on the one they have (exit.ts on the server).
 import { useEffect, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { AnimatePresence, motion } from 'motion/react';
-import { Alert02Icon, CheckmarkCircle02Icon, Globe02Icon, HierarchySquare01Icon, IncognitoIcon, RefreshIcon, Route01Icon, ServerStack01Icon } from '@hugeicons/core-free-icons';
+import { Alert02Icon, CheckmarkCircle02Icon, CloudIcon, Globe02Icon, HierarchySquare01Icon, IncognitoIcon, RefreshIcon, Route01Icon, ServerStack01Icon } from '@hugeicons/core-free-icons';
 import { say, tt } from '@/i18n';
 import { Button, Icon, Input, Select } from '@/components/ui';
 import { confirmAsk } from '@/components/ask';
@@ -12,18 +13,20 @@ import { api, cn } from '@/lib/utils';
 import { Card, Failed, Line, Loading, Page, Tag, usePoll, type Tone } from './kit';
 import { Copyable } from './ServerCode';
 
-type Mode = 'tor' | 'direct' | 'proxy' | 'turn';
+type Mode = 'tor' | 'direct' | 'warp' | 'proxy' | 'turn';
 type Choice = { mode: Mode; kind?: 'socks5' | 'http'; host?: string; port?: number; user?: string; pass?: boolean };
 type Cfg = { now: Choice; next: Choice | null; tried: { state: string; at: number } | null; turnHost: string; port: number;
-  servers: { id: string; up: boolean; ready: boolean; state?: string; ip?: string; ms?: number }[]; machines: { id: string; name: string; alive: boolean; can: boolean; has: boolean }[] };
+  servers: { id: string; up: boolean; ready: boolean; tor?: boolean; state?: string; ip?: string; ms?: number }[]; machines: { id: string; name: string; alive: boolean; can: boolean; has: boolean }[] };
 const MODES: [Mode, any, string, string][] = [
-  ['tor', IncognitoIcon, tt('admin.exit.tor'), tt('admin.exit.tor_desc')], ['turn', Route01Icon, tt('admin.exit.turn'), tt('admin.exit.turn_desc')],
-  ['proxy', HierarchySquare01Icon, tt('admin.exit.proxy'), tt('admin.exit.proxy_desc')], ['direct', Globe02Icon, tt('admin.exit.direct'), tt('admin.exit.direct_desc')]];
+  ['tor', IncognitoIcon, tt('admin.exit.tor'), tt('admin.exit.tor_desc')], ['warp', CloudIcon, tt('admin.exit.warp'), tt('admin.exit.warp_desc')],
+  ['turn', Route01Icon, tt('admin.exit.turn'), tt('admin.exit.turn_desc')],
+  ['proxy', HierarchySquare01Icon, tt('admin.exit.proxy'), tt('admin.exit.proxy_desc')],
+  ['direct', Globe02Icon, tt('admin.exit.direct'), tt('admin.exit.direct_desc')]];
 const nameOf = (m: Mode) => MODES.find((x) => x[0] === m)![2];
 const ease = [0.22, 1, 0.36, 1] as const, open = { initial: { height: 0, opacity: 0 }, animate: { height: 'auto', opacity: 1 }, exit: { height: 0, opacity: 0 }, transition: { duration: .22, ease } };
 /** Why a way out does not work, in words that say what to do. */
-const why = (mode: Mode, state?: string, port?: number) => state === 'login' ? (mode === 'turn' ? tt('admin.exit.why_key') : tt('admin.exit.why_login')) : state === 'silent' ? (mode === 'turn' ? tt('admin.exit.why_port', port ?? '') : tt('admin.exit.why_silent'))
-  : state === 'cert' ? tt('admin.exit.why_cert') : state === 'site' ? tt('admin.exit.why_site') : state === 'old' ? tt('admin.exit.why_old') : state === 'server' ? tt('admin.exit.why_server') : tt('admin.exit.checking');
+const why = (mode: Mode, state?: string, port?: number) => state === 'login' ? (mode === 'turn' ? tt('admin.exit.why_key') : tt('admin.exit.why_login')) : state === 'silent' ? (mode === 'turn' ? tt('admin.exit.why_port', port ?? '') : mode === 'warp' ? tt('admin.exit.why_warp') : tt('admin.exit.why_silent'))
+  : state === 'self' ? (mode === 'direct' ? tt('admin.exit.why_direct') : tt('admin.exit.why_self')) : state === 'setup' ? tt('admin.exit.why_setup') : state === 'cert' ? tt('admin.exit.why_cert') : state === 'site' ? tt('admin.exit.why_site') : state === 'old' ? tt('admin.exit.why_old') : state === 'server' ? tt('admin.exit.why_server') : tt('admin.exit.checking');
 const Field = ({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) => <label className={cn('block min-w-0', className)}><span className="mb-1.5 block text-[12.5px] font-[500] text-[var(--muted)]">{label}</span>{children}</label>;
 
 /** A pasted address like socks5://name:password@host:1080 fills the whole form. */
@@ -34,23 +37,22 @@ function pasted(text: string) {
 
 export function Exit() {
   const { data: s, err, load } = usePoll<Cfg>(() => api('/admin/exit'), 4000); const [pick, setPick] = useState<Mode | null>(null); const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ kind: 'socks5' as 'socks5' | 'http', host: '', port: '', user: '', pass: '' }); const [at, setAt] = useState('');
+  const [f, setF] = useState({ kind: 'socks5' as 'socks5' | 'http', host: '', port: '', user: '', pass: '' }); const [at, setAt] = useState(''); const [terms, setTerms] = useState(false);
   const known = s && ([s.next, s.now].find((c) => c?.mode === 'proxy') ?? null), turn = s && ([s.next, s.now].find((c) => c?.mode === 'turn') ?? null), key = JSON.stringify([known, turn]);
   useEffect(() => { if (known) setF({ kind: known.kind ?? 'socks5', host: known.host ?? '', port: String(known.port ?? ''), user: known.user ?? '', pass: '' }); if (turn) setAt(`${turn.host}:${turn.port}`); }, [key]);   // the page refreshes itself: what is being typed stays
   if (!s) return <Page title={tt('admin.exit.title')}><Card flush>{err ? <Failed why={say(err)} retry={load} /> : <Loading n={3} />}</Card></Page>;
 
   const cur = pick ?? s.next?.mode ?? s.now.mode, chosen = s.next ?? s.now, machine = s.machines.find((m) => m.alive && m.can);
   const same = cur === chosen.mode && (cur === 'proxy' ? f.kind === known?.kind && f.host.trim() === known?.host && f.port === String(known?.port) && f.user.trim() === (known?.user ?? '') && !f.pass : cur === 'turn' ? at.trim() === `${turn?.host}:${turn?.port}` : true);
-  const [host, port] = at.trim().split(':'), ready = cur === 'proxy' ? !!f.host.trim() && /^\d+$/.test(f.port) : cur !== 'turn' || (!!machine && !!(host || s.turnHost) && (!port || /^\d+$/.test(port)));
+  const [host, port] = at.trim().split(':'), ready = cur === 'proxy' ? !!f.host.trim() && /^\d+$/.test(f.port) : cur === 'warp' ? terms : cur !== 'turn' || (!!machine && !!(host || s.turnHost) && (!port || /^\d+$/.test(port)));
   const drop = async () => { setBusy(true); try { await api('/admin/exit/next', { method: 'DELETE' }); toast.success(tt('admin.exit.dropped')); setPick(null); } catch (e) { toast.error(say((e as Error).message)); } await load(); setBusy(false); };
   const put = async (body: object) => { setBusy(true); try { const r = await api<Cfg>('/admin/exit', { method: 'PUT', json: body }); if (!r.next) toast.success(tt('admin.exit.now_on', nameOf(r.now.mode))); setPick(null); setF((o) => ({ ...o, pass: '' })); } catch (e) { toast.error(say((e as Error).message)); } await load(); setBusy(false); };
   const save = async () => {
-    if (cur === 'direct' && !(await confirmAsk({ title: tt('admin.exit.direct_ask'), description: tt('admin.exit.direct_ask_desc'), confirm: tt('admin.exit.direct_yes'), danger: true }))) return;
-    await put(cur === 'proxy' ? { mode: cur, kind: f.kind, host: f.host.trim(), port: Number(f.port), user: f.user.trim(), ...(f.pass ? { pass: f.pass } : {}) } : cur === 'turn' ? { mode: cur, ...(host ? { host } : {}), ...(port ? { port: Number(port) } : {}) } : { mode: cur });
+    await put(cur === 'proxy' ? { mode: cur, kind: f.kind, host: f.host.trim(), port: Number(f.port), user: f.user.trim(), ...(f.pass ? { pass: f.pass } : {}) } : cur === 'turn' ? { mode: cur, ...(host ? { host } : {}), ...(port ? { port: Number(port) } : {}) } : cur === 'warp' ? { mode: cur, terms } : { mode: cur });
   };
   const split = (v: string) => { const p = pasted(v); if (p) setF((o) => ({ ...o, ...p })); return !!p; };
   const up = s.servers.filter((x) => x.up), works = up.some((x) => x.ready), ips = [...new Set(s.servers.map((x) => x.ip).filter(Boolean))] as string[], bad = up.find((x) => !x.ready && x.state && x.state !== 'ok');
-  const row = (x: Cfg['servers'][number]): [Tone, string] => !x.up ? ['off', tt('admin.exit.server_away')] : x.ready ? ['ok', x.ms !== undefined ? tt('admin.exit.works_ms', x.ms) : tt('admin.exit.works')] : ['bad', x.state && x.state !== 'ok' ? why(s.now.mode, x.state, s.now.port) : s.now.mode === 'tor' ? tt('admin.exit.tor_wait') : tt('admin.exit.checking')];
+  const row = (x: Cfg['servers'][number]): [Tone, string] => !x.up ? ['off', tt('admin.exit.server_away')] : x.tor ? x.ready ? ['ok', tt('admin.exit.always_tor')] : ['bad', tt('admin.exit.tor_wait')] : x.ready ? ['ok', x.ms !== undefined ? tt('admin.exit.works_ms', x.ms) : tt('admin.exit.works')] : ['bad', x.state && x.state !== 'ok' ? why(s.now.mode, x.state, s.now.port) : s.now.mode === 'tor' ? tt('admin.exit.tor_wait') : tt('admin.exit.checking')];
   const keyed = !!s.next && s.next.mode === 'turn' && !s.machines.some((m) => m.alive && m.has);
 
   return <Page title={tt('admin.exit.title')} desc={tt('admin.exit.desc')}><div className="space-y-4">
@@ -66,7 +68,7 @@ export function Exit() {
       <Button variant="ghost" size="sm" disabled={busy} onClick={drop}>{tt('common.cancel')}</Button></motion.section>}</AnimatePresence>
     <Card title={tt('admin.exit.choose')} desc={tt('admin.exit.choose_desc')}>
       <div role="radiogroup" aria-label={tt('admin.exit.choose')} className="grid gap-2 sm:grid-cols-2">{MODES.map(([m, icon, name, text], i) => { const on = cur === m; return <motion.button key={m} type="button" role="radio" aria-checked={on} onClick={() => setPick(m)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .04, duration: .25, ease }} whileTap={{ scale: .985 }}
-        className={cn('relative flex items-start gap-3 rounded-[16px] p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand', on ? 'text-[var(--fg)]' : 'bg-[var(--soft)] hover:bg-[var(--hover)]')}>
+        className={cn('relative flex items-start gap-3 rounded-[16px] p-4 text-left sm:last:odd:col-span-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand', on ? 'text-[var(--fg)]' : 'bg-[var(--soft)] hover:bg-[var(--hover)]')}>
         {on && <motion.span layoutId="exit-pick" transition={{ type: 'spring', bounce: .15, duration: .45 }} className="absolute inset-0 rounded-[16px] bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] ring-2 ring-inset ring-[var(--accent)]" />}
         <Icon icon={icon} size={20} className={cn('relative mt-0.5 shrink-0', on ? 'text-[var(--accent)]' : 'text-[var(--muted)]')} />
         <span className="relative min-w-0"><span className="flex flex-wrap items-center gap-2 text-[14px] font-[600]">{name}{m === s.now.mode && <Icon icon={CheckmarkCircle02Icon} size={15} className="text-emerald-400" />}</span><span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--muted)]">{text}</span></span></motion.button>; })}</div>
@@ -85,7 +87,11 @@ export function Exit() {
           <Field label={tt('admin.exit.turn_address')}><Input value={at} spellCheck={false} onChange={(e) => setAt(e.target.value)} placeholder={`${s.turnHost || 'turn.example.com'}:${s.port}`} className="font-mono text-[13px]" /></Field>
           <Copyable label={tt('admin.exit.open_port', port || s.port)} text={`sudo ufw allow ${port || s.port}/tcp`} />
           <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.exit.turn_note')}</p></div></motion.div>}
-        {cur === 'direct' && <motion.div key="direct" {...open} className="overflow-hidden"><p className="mt-4 rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed">{tt('admin.exit.direct_note')}</p></motion.div>}
+        {cur === 'warp' && <motion.div key="warp" {...open} className="overflow-hidden"><div className="space-y-3 px-0.5 pb-1 pt-4">
+          <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.exit.warp_note')}</p>
+          {!same && <><a href="https://www.cloudflare.com/application/terms/" target="_blank" rel="noreferrer" className="inline-block text-[13px] font-[500] text-[var(--accent)] underline-offset-4 hover:underline">{tt('admin.exit.warp_terms')}</a>
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px] leading-snug"><Checkbox checked={terms} onCheckedChange={(v) => setTerms(v === true)} className="mt-0.5" />{tt('admin.exit.warp_accept')}</label></>}</div></motion.div>}
+        {cur === 'direct' && <motion.div key="direct" {...open} className="overflow-hidden"><p className="mt-4 rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed">{tt('admin.exit.why_direct')}</p></motion.div>}
       </AnimatePresence>
       <AnimatePresence initial={false}>{!same && <motion.div key="save" {...open} className="overflow-hidden"><div className="flex flex-wrap justify-end gap-2 pt-4"><Button variant="ghost" size="sm" disabled={busy} onClick={() => setPick(null)}>{tt('common.cancel')}</Button><Button size="sm" disabled={busy || !ready} onClick={save}>{busy ? tt('admin.exit.testing') : cur === 'tor' ? tt('admin.exit.use_tor') : tt('admin.exit.try_and_use')}</Button></div></motion.div>}</AnimatePresence>
     </Card>

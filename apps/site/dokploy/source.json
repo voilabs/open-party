@@ -441,6 +441,40 @@
      "net.ipv6.conf.all.disable_ipv6": 1
     }
    },
+   "warp": {
+    "logging": {
+     "driver": "local",
+     "options": {
+      "max-size": "5m",
+      "max-file": "2"
+     }
+    },
+    "security_opt": [
+     "no-new-privileges:true"
+    ],
+    "cap_drop": [
+     "ALL"
+    ],
+    "restart": "unless-stopped",
+    "profiles": [
+     "node"
+    ],
+    "image": "${OP_IMAGES:-ghcr.io/voilabs/open-party}-warp:${OP_VERSION:-latest}",
+    "read_only": true,
+    "tmpfs": [
+     "/tmp:size=64m,mode=1777"
+    ],
+    "volumes": [
+     "warp:/data"
+    ],
+    "mem_limit": "512m",
+    "networks": [
+     "media"
+    ],
+    "sysctls": {
+     "net.ipv6.conf.all.disable_ipv6": 1
+    }
+   },
    "gate": {
     "logging": {
      "driver": "local",
@@ -533,6 +567,7 @@
    "tor": {},
    "uploads": {},
    "ow-run": {},
+   "warp": {},
    "caddy": {}
   }
  },

@@ -1,8 +1,10 @@
-// Where the rooms' browsers leave for the internet when the admin panel says something else than Tor: directly from this server,
+// Where the rooms' browsers leave for the internet when the admin panel says something else than Tor:
 // through a proxy, or from the TURN machine. Two ends in one file:
+// A third neighbour, apps/warp, takes them to Cloudflare WARP.
 //   bun exit.ts        (started by agent.ts next to the stream) takes the worker's connections and sends them the way it was told
 //   bun exit.ts far    (on the TURN machine) takes those of the other end, over TLS and only with the shared token
 // Nothing here ever falls back to another way: what can't leave as told doesn't leave, so the server's address can't slip out.
+// A way that ends up at this server's own address (a proxy or TURN machine on the same line) is refused as well: no site gets to see it.
 import { lookup } from 'node:dns/promises';
 import { readFileSync, statSync } from 'node:fs';
 import { connect as dialTcp, createServer, type Socket } from 'node:net';
@@ -10,10 +12,12 @@ import os from 'node:os';
 import { timingSafeEqual } from 'node:crypto';
 import { connect as dialTls, createServer as createTls } from 'node:tls';
 
-export type Out = { mode: 'direct' } | { mode: 'proxy'; kind: 'socks5' | 'http'; host: string; port: number; user?: string; pass?: string }
-  | { mode: 'turn'; host: string; port: number; cert: string; token: string };
-/** ok; login: the proxy refused the login; silent: nobody answers there; cert: it answers, but isn't our TURN machine; site: the way stands, but no site answers. */
-export type ExitState = 'ok' | 'login' | 'silent' | 'cert' | 'site';
+export type Out = { mode: 'proxy'; kind: 'socks5' | 'http'; host: string; port: number; user?: string; pass?: string }
+  | { mode: 'turn'; host: string; port: number; cert: string; token: string }
+  | { mode: 'warp'; terms: true };
+/** ok; login: the proxy refused the login; silent: nobody answers there; cert: it answers, but isn't our TURN machine; site: the way stands, but no site answers;
+ *  self: it works, but sites would see this server's own address; setup: WARP is being fetched or connected; old: this server has no WARP service yet. */
+export type ExitState = 'ok' | 'self' | 'setup' | 'old' | 'login' | 'silent' | 'cert' | 'site';
 class Fail extends Error { constructor(public state: ExitState, m: string = state) { super(m); } }
 
 /** Web pages only: no mail, no remote desktops, no file shares. The same list as for a lent home connection (relay.ts). */
@@ -48,7 +52,7 @@ function tcp(host: string, port: number, ms = DIAL_MS): Promise<Socket> {
   return new Promise((res, rej) => { const s = dialTcp({ host, port, family: 4 }); s.setNoDelay(true); const t = setTimeout(() => no(), ms);
     const no = () => { clearTimeout(t); s.destroy(); rej(new Fail('silent')); }; s.once('error', no); s.once('connect', () => { clearTimeout(t); s.off('error', no); s.on('error', () => s.destroy()); s.pause(); res(s); }); });
 }
-/** Straight to the site. */
+/** Straight to the site: for the far end, and to learn this server's own address. Never for a room. */
 async function direct(host: string, port: number): Promise<Socket> {
   for (const ip of (await resolve(host)).slice(0, 3)) try { return await tcp(ip, port, 5000); } catch { /* its next address */ }
   throw new Fail('site');
@@ -92,9 +96,30 @@ function viaTurn(o: Extract<Out, { mode: 'turn' }>, host: string, port: number):
     });
   });
 }
+// WARP: apps/warp has it on as long as we keep asking. Names are looked up inside it too, so no name server learns of this server either;
+// it gets an address that was checked, never a name that could lead to a neighbour.
+const WARP = { mode: 'proxy', kind: 'socks5', host: process.env.WARP_HOST || 'warp', port: 1080 } as const;
+async function holdWarp(): Promise<ExitState | null> {
+  try { const r = await fetch(`http://${WARP.host}:1081/hold`, { method: 'PUT', body: JSON.stringify({ terms: true }), signal: AbortSignal.timeout(4000) }), s = (await r.json() as { state?: string }).state; return s === 'ready' ? null : s === 'failed' ? 'silent' : 'setup'; }
+  catch { return 'old'; }
+}
+const asked = new Map<string, { at: number; ips: Promise<string[]> }>();
+function warpNames(host: string) {
+  const c = asked.get(host); if (c && Date.now() - c.at < 60_000) return c.ips; if (asked.size > 2000) asked.clear();
+  const ips = (async () => { const { s } = await viaProxy(WARP, '1.1.1.1', 443); return new Promise<string[]>((res, rej) => {
+    const tls = dialTls({ socket: s, servername: 'one.one.one.one', ALPNProtocols: ['http/1.1'] }), t = setTimeout(() => no(), DIAL_MS), no = () => { clearTimeout(t); tls.destroy(); s.destroy(); rej(new Fail('silent')); }; let b = '';
+    tls.on('error', no); tls.on('data', (d: Buffer) => { b += d.toString('latin1'); if (b.length > 65_536) no(); });
+    tls.once('secureConnect', () => tls.write(`GET /dns-query?name=${encodeURIComponent(host)}&type=A HTTP/1.1\r\nHost: one.one.one.one\r\nAccept: application/dns-json\r\nConnection: close\r\n\r\n`));
+    tls.on('close', () => { clearTimeout(t); const m = b.match(/\{.*\}/s); try { res(((JSON.parse(m![0]).Answer ?? []) as { type: number; data: string }[]).filter((a) => a.type === 1 && isPublic(a.data)).map((a) => a.data)); } catch { rej(new Fail('silent')); } });
+  }); })();
+  asked.set(host, { at: Date.now(), ips }); ips.then((l) => { if (!l.length) asked.delete(host); }, () => asked.delete(host)); return ips;
+}
+async function viaWarp(host: string, port: number): Promise<Link> {
+  let last: unknown = new Fail('site'); for (const ip of (isIp4(host) ? [host] : await warpNames(host)).slice(0, 3)) try { return await viaProxy(WARP, ip, port); } catch (e) { last = e; } throw last;
+}
 export async function open(o: Out, host: string, port: number): Promise<Link> {
-  if (!PORTS.has(port) || !mayName(host)) throw new Fail('site');
-  return o.mode === 'direct' ? { s: await direct(host, port), first: Buffer.alloc(0) } : o.mode === 'proxy' ? viaProxy(o, host, port) : viaTurn(o, host, port);
+  if (!PORTS.has(port) || !mayName(host) || !['proxy', 'turn', 'warp'].includes(o.mode)) throw new Fail('site');
+  return o.mode === 'proxy' ? viaProxy(o, host, port) : o.mode === 'warp' ? viaWarp(host, port) : viaTurn(o, host, port);
 }
 /** Joins the two ends; when one is gone, the other gets what is still on its way and then goes too. */
 function join(a: Socket, b: Socket) {
@@ -105,10 +130,17 @@ function join(a: Socket, b: Socket) {
 // ---- does it work, and which address do sites see? ----
 // Two services that answer with nothing but the caller's address. Plain HTTP: the answer is only shown in the panel.
 const WHO: [string, string][] = [['checkip.amazonaws.com', '/'], ['icanhazip.com', '/']];
-export async function check(o: Out): Promise<{ state: ExitState; ip?: string; ms?: number }> {
+type Seen = { state: ExitState; ip?: string; ms?: number };
+const bare = async (host: string, port: number): Promise<Link> => ({ s: await direct(host, port), first: Buffer.alloc(0) });
+export async function check(o: Out): Promise<Seen> {
+  if (o.mode === 'warp') { const state = await holdWarp(); if (state) return { state }; }
+  const [r, own] = await Promise.all([seen((h, p) => open(o, h, p)), seen(bare)]);
+  return r.state === 'ok' && r.ip === own.ip ? { state: 'self', ip: r.ip } : r;
+}
+async function seen(dial: (host: string, port: number) => Promise<Link>): Promise<Seen> {
   let state: ExitState = 'site';
   for (const [host, path] of WHO) { const at = performance.now(); try {
-    const { s, first } = await open(o, host, 80), ms = Math.round(performance.now() - at);
+    const { s, first } = await dial(host, 80), ms = Math.round(performance.now() - at);
     const text = await new Promise<string>((res) => { let b = first.toString('latin1'); const fin = () => { clearTimeout(t); s.destroy(); res(b); }, t = setTimeout(fin, 6000);
       s.on('data', (d) => { b += d.toString('latin1'); if (b.length > 8192 || /\r\n\r\n\s*\d+\.\d+\.\d+\.\d+\s/.test(b)) fin(); }); s.on('close', fin); s.on('end', fin); s.write(`GET ${path} HTTP/1.1\r\nHost: ${host}\r\nUser-Agent: curl/8\r\nConnection: close\r\n\r\n`); s.resume(); });
     const ip = text.split('\r\n\r\n').slice(1).join('\n').match(/(?:^|\s)(\d+\.\d+\.\d+\.\d+)(?:\s|$)/)?.[1]; if (ip && isIp4(ip)) return { state: 'ok', ip, ms };
@@ -117,7 +149,7 @@ export async function check(o: Out): Promise<{ state: ExitState; ip?: string; ms
 }
 
 // ---- this end: SOCKS5 for the worker ----
-function serve(o: Out, broken: () => void) {
+function serve(o: Out, cleared: () => boolean, broken: () => void) {
   let n = 0;
   createServer((c) => {
     if (n >= MAX) return void c.destroy(); n++; c.on('close', () => n--); c.on('error', () => c.destroy()); c.setNoDelay(true);
@@ -129,7 +161,8 @@ function serve(o: Out, broken: () => void) {
       const [, cmd, , type] = await r.take(4), no = (code: number) => { r.done(); c.end(Buffer.from([5, code, 0, 1, 0, 0, 0, 0, 0, 0])); };
       if (cmd !== 1 || (type !== 1 && type !== 3)) return no(type === 4 ? 8 : 7);
       const host = type === 1 ? [...await r.take(4)].join('.') : (await r.take((await r.take(1))[0])).toString('latin1'), port = (await r.take(2)).readUInt16BE(0);
-      const early = r.done(); let l: Link; try { l = await open(o, host, port); } catch (e) { if (!(e instanceof Fail) || e.state !== 'site') broken(); return no(4); }
+      const early = r.done(); if (!cleared()) { broken(); return no(2); }
+      let l: Link; try { l = await open(o, host, port); } catch (e) { if (!(e instanceof Fail) || e.state !== 'site') broken(); return no(4); }
       if (c.destroyed) return void l.s.destroy();
       c.write(Buffer.concat([Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]), l.first])); if (early.length) l.s.write(early); join(c, l.s);
     } catch { r.done(); c.destroy(); } })();
@@ -147,7 +180,7 @@ function far(file: string) {
     void (async () => { const r = reader(c); try {
       if (!timingSafeEqual(await r.take(32), T)) throw 0;
       const h = await r.take(3), port = h.readUInt16BE(0), host = (await r.take(h[2])).toString('latin1'), early = r.done();
-      let l: Link; try { l = await open({ mode: 'direct' }, host, port); } catch { return void c.end(Buffer.from([1])); }
+      let l: Link; try { if (!PORTS.has(port) || !mayName(host)) throw 0; l = await bare(host, port); } catch { return void c.end(Buffer.from([1])); }
       if (c.destroyed) return void l.s.destroy();
       c.write(Buffer.from([0])); if (early.length) l.s.write(early); join(c, l.s);
     } catch { r.done(); c.destroy(); } })();
@@ -162,7 +195,8 @@ if (import.meta.main) {
     const o = JSON.parse(await new Response(Bun.stdin.stream()).text()) as Out, say = async () => { const r = await check(o); console.log(JSON.stringify(r)); return r; };
     if (process.argv[2] === 'check') { await say(); process.exit(0); }
     // Every few minutes while it works; as soon as a room runs into a dead proxy or machine; often until it is back.
-    let t: ReturnType<typeof setTimeout> | undefined, last = 0; const again = async () => { clearTimeout(t); t = undefined; last = Date.now(); const r = await say(); t = setTimeout(again, r.state === 'ok' ? 180_000 : 10_000); };
-    serve(o, () => { if (t && Date.now() - last > 5000) void again(); }); void again();
+    // Nothing leaves before the first check has shown that sites see another address than this server's; if that changes, open lines are cut.
+    let t: ReturnType<typeof setTimeout> | undefined, last = 0, clear = false; const again = async () => { clearTimeout(t); t = undefined; last = Date.now(); const r = await say(); if (r.state === 'self' && clear) process.exit(0); if (r.state === 'ok') clear = true; t = setTimeout(again, r.state === 'ok' ? 180_000 : 10_000); };
+    serve(o, () => clear, () => { if (t && Date.now() - last > 5000) void again(); }); void again();
   }
 }

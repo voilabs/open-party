@@ -194,7 +194,7 @@ fetch() {  # the source ends up in $SRC
 }
 place() {  # copies what this install needs from $SRC to $DIR; .env is never touched here
   set -- deploy infra apps/worker/seccomp.json apps/streamer/exit.ts install.sh .env.example
-  [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer install.sh .env.example
+  [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer apps/warp install.sh .env.example
   tar cf - -C "$SRC" --exclude=node_modules --exclude=.next --exclude=dist --exclude=.astro --exclude='.env' "$@" | tar xf - -C "$DIR"
   ops_dirs; mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
 }

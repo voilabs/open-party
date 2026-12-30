@@ -16,18 +16,20 @@ export function PageHead({ title, desc, action }: { title: string; desc?: string
 /** A card of rows with an optional heading. Grows and shrinks smoothly when what is inside changes. */
 export function Group({ title, desc, action, children, danger, flush, className }: { title?: string; desc?: string; action?: React.ReactNode; children: React.ReactNode; danger?: boolean; flush?: boolean; className?: string }) {
   return <section className={cn('mb-5 overflow-hidden rounded-[22px] border bg-[var(--panel)]', danger ? 'border-red-500/25' : 'border-[var(--line)]', className)}>
-    {(title || action) && <header className="flex items-start justify-between gap-4 px-5 pt-5 sm:px-6">
-      <div className="min-w-0">{title && <h3 className={cn('text-[15px] font-semibold', danger && 'text-red-500')}>{title}</h3>}{desc && <p className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{desc}</p>}</div>
+    {(title || action) && <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 sm:px-6">
+      <div className="min-w-0 flex-1 basis-60">{title && <h3 className={cn('text-[15px] font-semibold', danger && 'text-red-500')}>{title}</h3>}{desc && <p className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{desc}</p>}</div>
       {action}</header>}
-    <AutoHeight><div className={cn(flush ? '' : 'px-5 pb-5 pt-4 sm:px-6', !title && !action && !flush && 'pt-5')}>{children}</div></AutoHeight>
+    <AutoHeight><div className={cn('@container', flush ? '' : 'px-5 pb-5 pt-4 sm:px-6', !title && !action && !flush && 'pt-5')}>{children}</div></AutoHeight>
   </section>;
 }
 
+/** Rows go by the width of the card they are in (Group), not the window's. In a narrow one a field or a list of choices takes the whole line; beside its name all lists are equally wide. */
+export const FILL = '@max-lg:[&>[data-select]]:min-w-0 @max-lg:[&>[data-select]]:flex-1 @max-lg:[&>input]:min-w-0 @max-lg:[&>input]:flex-1 @lg:[&>[data-select]]:min-w-48';
 /** One setting: what it is on the left, its control on the right (stacked on phones). */
 export function Row({ label, hint, children, top }: { label: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode; top?: boolean }) {
-  return <div className={cn('flex flex-col gap-3 border-t border-[var(--line)] py-4 first:border-t-0 first:pt-0 last:pb-0 sm:flex-row sm:justify-between sm:gap-6', top ? 'sm:items-start' : 'sm:items-center')}>
-    <div className="min-w-0 sm:max-w-[55%]"><div className="text-[14px] font-medium">{label}</div>{hint && <div className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{hint}</div>}</div>
-    {children && <div className="flex shrink-0 items-center gap-2 sm:justify-end">{children}</div>}
+  return <div className={cn('flex flex-col gap-3 border-t border-[var(--line)] py-4 first:border-t-0 first:pt-0 last:pb-0 @lg:flex-row @lg:justify-between @lg:gap-6', top ? '@lg:items-start' : '@lg:items-center')}>
+    <div className="min-w-0 @lg:max-w-[55%]"><div className="text-[14px] font-medium">{label}</div>{hint && <div className="mt-0.5 text-[13px] leading-snug text-[var(--muted)]">{hint}</div>}</div>
+    {children && <div className={cn('flex items-center gap-2 @lg:shrink-0 @lg:justify-end', FILL)}>{children}</div>}
   </div>;
 }
 
