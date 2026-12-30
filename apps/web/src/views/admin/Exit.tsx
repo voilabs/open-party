@@ -26,7 +26,7 @@ const nameOf = (m: Mode) => MODES.find((x) => x[0] === m)![2];
 const ease = [0.22, 1, 0.36, 1] as const, open = { initial: { height: 0, opacity: 0 }, animate: { height: 'auto', opacity: 1 }, exit: { height: 0, opacity: 0 }, transition: { duration: .22, ease } };
 /** Why a way out does not work, in words that say what to do. */
 const why = (mode: Mode, state?: string, port?: number) => state === 'login' ? (mode === 'turn' ? tt('admin.exit.why_key') : tt('admin.exit.why_login')) : state === 'silent' ? (mode === 'turn' ? tt('admin.exit.why_port', port ?? '') : mode === 'warp' ? tt('admin.exit.why_warp') : tt('admin.exit.why_silent'))
-  : state === 'self' ? (mode === 'direct' ? tt('admin.exit.why_direct') : tt('admin.exit.why_self')) : state === 'setup' ? tt('admin.exit.why_setup') : state === 'cert' ? tt('admin.exit.why_cert') : state === 'site' ? tt('admin.exit.why_site') : state === 'old' ? tt('admin.exit.why_old') : state === 'server' ? tt('admin.exit.why_server') : tt('admin.exit.checking');
+  : state === 'self' ? tt('admin.exit.why_self') : state === 'setup' ? tt('admin.exit.why_setup') : state === 'cert' ? tt('admin.exit.why_cert') : state === 'site' ? tt('admin.exit.why_site') : state === 'old' ? tt('admin.exit.why_old') : state === 'server' ? tt('admin.exit.why_server') : tt('admin.exit.checking');
 const Field = ({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) => <label className={cn('block min-w-0', className)}><span className="mb-1.5 block text-[12.5px] font-[500] text-[var(--muted)]">{label}</span>{children}</label>;
 
 /** A pasted address like socks5://name:password@host:1080 fills the whole form. */
@@ -48,6 +48,7 @@ export function Exit() {
   const drop = async () => { setBusy(true); try { await api('/admin/exit/next', { method: 'DELETE' }); toast.success(tt('admin.exit.dropped')); setPick(null); } catch (e) { toast.error(say((e as Error).message)); } await load(); setBusy(false); };
   const put = async (body: object) => { setBusy(true); try { const r = await api<Cfg>('/admin/exit', { method: 'PUT', json: body }); if (!r.next) toast.success(tt('admin.exit.now_on', nameOf(r.now.mode))); setPick(null); setF((o) => ({ ...o, pass: '' })); } catch (e) { toast.error(say((e as Error).message)); } await load(); setBusy(false); };
   const save = async () => {
+    if (cur === 'direct' && !(await confirmAsk({ title: tt('admin.exit.direct_ask'), description: tt('admin.exit.direct_ask_desc'), confirm: tt('admin.exit.direct_yes'), danger: true }))) return;
     await put(cur === 'proxy' ? { mode: cur, kind: f.kind, host: f.host.trim(), port: Number(f.port), user: f.user.trim(), ...(f.pass ? { pass: f.pass } : {}) } : cur === 'turn' ? { mode: cur, ...(host ? { host } : {}), ...(port ? { port: Number(port) } : {}) } : cur === 'warp' ? { mode: cur, terms } : { mode: cur });
   };
   const split = (v: string) => { const p = pasted(v); if (p) setF((o) => ({ ...o, ...p })); return !!p; };
@@ -91,7 +92,7 @@ export function Exit() {
           <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.exit.warp_note')}</p>
           {!same && <><a href="https://www.cloudflare.com/application/terms/" target="_blank" rel="noreferrer" className="inline-block text-[13px] font-[500] text-[var(--accent)] underline-offset-4 hover:underline">{tt('admin.exit.warp_terms')}</a>
             <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px] leading-snug"><Checkbox checked={terms} onCheckedChange={(v) => setTerms(v === true)} className="mt-0.5" />{tt('admin.exit.warp_accept')}</label></>}</div></motion.div>}
-        {cur === 'direct' && <motion.div key="direct" {...open} className="overflow-hidden"><p className="mt-4 rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed">{tt('admin.exit.why_direct')}</p></motion.div>}
+        {cur === 'direct' && <motion.div key="direct" {...open} className="overflow-hidden"><p className="mt-4 rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed">{tt('admin.exit.direct_note')}</p></motion.div>}
       </AnimatePresence>
       <AnimatePresence initial={false}>{!same && <motion.div key="save" {...open} className="overflow-hidden"><div className="flex flex-wrap justify-end gap-2 pt-4"><Button variant="ghost" size="sm" disabled={busy} onClick={() => setPick(null)}>{tt('common.cancel')}</Button><Button size="sm" disabled={busy || !ready} onClick={save}>{busy ? tt('admin.exit.testing') : cur === 'tor' ? tt('admin.exit.use_tor') : tt('admin.exit.try_and_use')}</Button></div></motion.div>}</AnimatePresence>
     </Card>

@@ -159,8 +159,8 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
    From then on you change the TURN secret on the admin panel, under Servers > TURN settings: the machine fetches it over https within seconds,
    and running streams go on. A TURN machine from before this needs `openparty update` and `openparty connect CODE` once.
 5. Rooms go out through Tor unless you choose something else on the admin panel's *Room internet* page: the TURN machine
-   (open 3480/TCP there), Cloudflare WARP (once you accept Cloudflare's terms there), or a SOCKS5 or HTTP proxy. Sites then see that address.
-   The streaming server's own address is never shown to them: a way that would do so is refused.
+   (open 3480/TCP there), Cloudflare WARP (once you accept Cloudflare's terms there), a SOCKS5 or HTTP proxy, or directly from the streaming server. Sites then see that address.
+   Only the last one shows them the streaming server's own address: any other way that would do so is refused.
 
 The interface can live on another host with `--mode web`, but it has to stay under the same domain as the API
 (`app.example.com` and `api.example.com`), because they share the session cookie.

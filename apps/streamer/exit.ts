@@ -1,10 +1,10 @@
-// Where the rooms' browsers leave for the internet when the admin panel says something else than Tor:
+// Where the rooms' browsers leave for the internet when the admin panel says something else than Tor: directly from this server,
 // through a proxy, or from the TURN machine. Two ends in one file:
 // A third neighbour, apps/warp, takes them to Cloudflare WARP.
 //   bun exit.ts        (started by agent.ts next to the stream) takes the worker's connections and sends them the way it was told
 //   bun exit.ts far    (on the TURN machine) takes those of the other end, over TLS and only with the shared token
 // Nothing here ever falls back to another way: what can't leave as told doesn't leave, so the server's address can't slip out.
-// A way that ends up at this server's own address (a proxy or TURN machine on the same line) is refused as well: no site gets to see it.
+// A way that ends up at this server's own address (a proxy or TURN machine on the same line) is refused as well: only Direct, chosen as such, shows it to sites.
 import { lookup } from 'node:dns/promises';
 import { readFileSync, statSync } from 'node:fs';
 import { connect as dialTcp, createServer, type Socket } from 'node:net';
@@ -12,7 +12,7 @@ import os from 'node:os';
 import { timingSafeEqual } from 'node:crypto';
 import { connect as dialTls, createServer as createTls } from 'node:tls';
 
-export type Out = { mode: 'proxy'; kind: 'socks5' | 'http'; host: string; port: number; user?: string; pass?: string }
+export type Out = { mode: 'direct' } | { mode: 'proxy'; kind: 'socks5' | 'http'; host: string; port: number; user?: string; pass?: string }
   | { mode: 'turn'; host: string; port: number; cert: string; token: string }
   | { mode: 'warp'; terms: true };
 /** ok; login: the proxy refused the login; silent: nobody answers there; cert: it answers, but isn't our TURN machine; site: the way stands, but no site answers;
@@ -52,7 +52,7 @@ function tcp(host: string, port: number, ms = DIAL_MS): Promise<Socket> {
   return new Promise((res, rej) => { const s = dialTcp({ host, port, family: 4 }); s.setNoDelay(true); const t = setTimeout(() => no(), ms);
     const no = () => { clearTimeout(t); s.destroy(); rej(new Fail('silent')); }; s.once('error', no); s.once('connect', () => { clearTimeout(t); s.off('error', no); s.on('error', () => s.destroy()); s.pause(); res(s); }); });
 }
-/** Straight to the site: for the far end, and to learn this server's own address. Never for a room. */
+/** Straight to the site: for Direct, for the far end, and to learn this server's own address. */
 async function direct(host: string, port: number): Promise<Socket> {
   for (const ip of (await resolve(host)).slice(0, 3)) try { return await tcp(ip, port, 5000); } catch { /* its next address */ }
   throw new Fail('site');
@@ -118,8 +118,8 @@ async function viaWarp(host: string, port: number): Promise<Link> {
   let last: unknown = new Fail('site'); for (const ip of (isIp4(host) ? [host] : await warpNames(host)).slice(0, 3)) try { return await viaProxy(WARP, ip, port); } catch (e) { last = e; } throw last;
 }
 export async function open(o: Out, host: string, port: number): Promise<Link> {
-  if (!PORTS.has(port) || !mayName(host) || !['proxy', 'turn', 'warp'].includes(o.mode)) throw new Fail('site');
-  return o.mode === 'proxy' ? viaProxy(o, host, port) : o.mode === 'warp' ? viaWarp(host, port) : viaTurn(o, host, port);
+  if (!PORTS.has(port) || !mayName(host) || !['direct', 'proxy', 'turn', 'warp'].includes(o.mode)) throw new Fail('site');
+  return o.mode === 'direct' ? bare(host, port) : o.mode === 'proxy' ? viaProxy(o, host, port) : o.mode === 'warp' ? viaWarp(host, port) : viaTurn(o, host, port);
 }
 /** Joins the two ends; when one is gone, the other gets what is still on its way and then goes too. */
 function join(a: Socket, b: Socket) {
@@ -133,6 +133,7 @@ const WHO: [string, string][] = [['checkip.amazonaws.com', '/'], ['icanhazip.com
 type Seen = { state: ExitState; ip?: string; ms?: number };
 const bare = async (host: string, port: number): Promise<Link> => ({ s: await direct(host, port), first: Buffer.alloc(0) });
 export async function check(o: Out): Promise<Seen> {
+  if (o.mode === 'direct') return seen(bare);
   if (o.mode === 'warp') { const state = await holdWarp(); if (state) return { state }; }
   const [r, own] = await Promise.all([seen((h, p) => open(o, h, p)), seen(bare)]);
   return r.state === 'ok' && r.ip === own.ip ? { state: 'self', ip: r.ip } : r;
@@ -195,7 +196,7 @@ if (import.meta.main) {
     const o = JSON.parse(await new Response(Bun.stdin.stream()).text()) as Out, say = async () => { const r = await check(o); console.log(JSON.stringify(r)); return r; };
     if (process.argv[2] === 'check') { await say(); process.exit(0); }
     // Every few minutes while it works; as soon as a room runs into a dead proxy or machine; often until it is back.
-    // Nothing leaves before the first check has shown that sites see another address than this server's; if that changes, open lines are cut.
+    // Nothing leaves before the first check has shown that the way works and, unless it is Direct, that sites see another address than this server's; if that changes, open lines are cut.
     let t: ReturnType<typeof setTimeout> | undefined, last = 0, clear = false; const again = async () => { clearTimeout(t); t = undefined; last = Date.now(); const r = await say(); if (r.state === 'self' && clear) process.exit(0); if (r.state === 'ok') clear = true; t = setTimeout(again, r.state === 'ok' ? 180_000 : 10_000); };
     serve(o, () => clear, () => { if (t && Date.now() - last > 5000) void again(); }); void again();
   }

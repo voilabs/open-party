@@ -1,17 +1,17 @@
 # Graph Report - open-watch  (2026-12-31)
 
 ## Corpus Check
-- 452 files · ~527,279 words
+- 452 files · ~527,402 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 63 file(s) not represented in the graph (top: (none) 20, .ico 10, .ttf 7)
 
 ## Summary
-- 5734 nodes · 18088 edges · 185 communities (145 shown, 40 thin omitted)
+- 5734 nodes · 18090 edges · 185 communities (145 shown, 40 thin omitted)
 - Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 1193 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5e5e520f`
+- Built from commit: `1fdf8ddc`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -835,4 +835,4 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `Value` be split into smaller, more focused modules?**
   _Cohesion score 0.05192465192465193 - nodes in this community are weakly interconnected._
 - **Why does `tt()` connect `c` to `Value`, `.render`, `cards.rs`, `Route`, `tf`, `update.rs`, `stage.rs`, `.render`, `src/billing.rs`, `line`, `room/settings.rs`, `Discover`, `lend.rs`, `tt`, `Shell`, `net.rs`, `Room`, `friends.rs`, `time.rs`, `tell.rs`, `Room`, `sounds.rs`, `placed`, `picker.rs`, `c`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._

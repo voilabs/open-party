@@ -1,7 +1,7 @@
-// Where the rooms' browsers go out: Tor (the default), through Cloudflare WARP, through a proxy, or from the TURN machine.
+// Where the rooms' browsers go out: Tor (the default), straight from the streaming server, through Cloudflare WARP, through a proxy, or from the TURN machine.
 // Set in the admin panel by a Süper Admin. A new way is tried first, on a streaming server, and rooms change over only once it works;
 // until then they stay on the one they have. From then on nothing falls back: if the way is down, pages don't load (apps/streamer/exit.ts).
-// Direct can be chosen but never comes into force: no site may see the streaming server's own address. Rooms stay on the way they have.
+// Only Direct shows sites the streaming server's own address, and the panel says so; any other way that would is refused.
 import { createHash } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
@@ -26,8 +26,7 @@ async function state(): Promise<State> {
   const m = new Map((await db.select().from(S).where(inArray(S.key, Object.values(K)))).map((r) => [r.key, String(r.value ?? '')]));
   // A stored way that can't be read must not turn into another one: `broken` never works, so nothing leaves until it is chosen again.
   const read = <T,>(k: string, broken: T): T | null => { if (!m.get(k)) return null; try { return JSON.parse(open(m.get(k)!)) as T; } catch { console.error(`[exit] the stored ${k} cannot be decrypted (DATA_KEY changed?)`); return broken; } };
-  const kept = (c: Choice | null) => c?.mode === 'direct' ? null : c;   // from before: it was in force then
-  const v: State = { now: kept(read<Choice>(K.now, { mode: 'proxy' })) ?? TOR, next: read<Choice | null>(K.next, null), key: read<ExitKey | null>(K.key, null) }; cache = { at: Date.now(), v }; return v;
+  const v: State = { now: read<Choice>(K.now, { mode: 'proxy' }) ?? TOR, next: read<Choice | null>(K.next, null), key: read<ExitKey | null>(K.key, null) }; cache = { at: Date.now(), v }; return v;
 }
 const put = (t: any, key: string, v: unknown, by: string | null) => v ? t.insert(S).values({ key, value: seal(JSON.stringify(v)), updatedBy: by }).onConflictDoUpdate({ target: S.key, set: { value: seal(JSON.stringify(v)), updatedAt: new Date(), updatedBy: by } }) : t.delete(S).where(eq(S.key, key));
 const saved = async () => { cache = null; await redis.publish('ow:settings', '1'); };
@@ -54,7 +53,6 @@ const TRY = 'ow:exit:try', LOCK = 'ow:lock:exit';
 export async function settleExit(): Promise<boolean> {
   const s = await state(); if (!s.next || !(await redis.set(LOCK, '1', 'EX', 30, 'NX'))) return false;
   try {
-    if (s.next.mode === 'direct') { await redis.set(TRY, JSON.stringify({ state: 'self', at: Date.now(), tag: print(s.next) }), 'EX', 3600); return false; }
     const { listWorkers, health, workerApi, pollAll } = await import('./workers'), order = orderOf(s.next, s.key)!, tag = print(s.next);
     const up: Awaited<ReturnType<typeof listWorkers>> = []; for (const w of await listWorkers()) if (w.enabled && (await health(w.id))?.ok) up.push(w);
     // Every server that is up tries it. One that works is enough: a server the way doesn't work from gets no rooms.

@@ -16,7 +16,7 @@
  backend ──ctl(internal)──> worker   (Xvfb + PulseAudio + odanın tarayıcısı, oda başına 1)
  backend ──ctl(internal)──> streamer (GStreamer webrtcbin + xdotool + xclip)
  worker ──egress-tor(internal)──> tor ──> Tor ağı       (worker'ın başka rotası YOK)
- worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> WARP | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
+ worker ──ctl(internal)──> streamer:1080 (exit.ts) ──> doğrudan | WARP | proxy | TURN makinesi:3480 ──> site   (yalnızca panelde seçilirse)
  streamer ──media──> harici TURN (relay-only)  <── tarayıcılar
  worker ⇄ streamer : paylaşılan volume (/run/ow: X11 unix soketi + pulse soketi)
 ```
