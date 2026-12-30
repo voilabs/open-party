@@ -1,17 +1,17 @@
 # Graph Report - open-watch  (2026-12-30)
 
 ## Corpus Check
-- 441 files · ~518,180 words
+- 441 files · ~518,303 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 56 file(s) not represented in the graph (top: (none) 19, .ico 10, .ttf 7)
 
 ## Summary
-- 5610 nodes · 17806 edges · 172 communities (135 shown, 37 thin omitted)
+- 5610 nodes · 17809 edges · 173 communities (138 shown, 35 thin omitted)
 - Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 1173 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `89bf17af`
+- Built from commit: `9bb549c8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -22,7 +22,7 @@
 - cards.rs
 - stream.py
 - hub.ts
-- cards.rs
+- Room
 - c
 - turn.ts
 - schema.ts
@@ -122,7 +122,7 @@
 - video.rs
 - sounds.rs
 - input.rs
-- Cut
+- kit.rs
 - locales.ts
 - SharedString
 - Context
@@ -142,7 +142,7 @@
 - Tone
 - Tray
 - .paint
-- Stateful<Div>
+- .render
 - Route
 - voice.rs
 - app_icon.ts
@@ -174,6 +174,7 @@
 - launch
 - XAttrs
 - chromium/setup.ts
+- .render
 - profile.sh
 - fetch.sh
 - one-window.js
@@ -220,15 +221,15 @@
 - 5-file cycle: `apps/desktop/src/i18n.rs -> apps/desktop/src/room/voice.rs -> apps/desktop/src/net.rs -> apps/desktop/src/shell.rs -> apps/desktop/src/lend.rs -> apps/desktop/src/i18n.rs`
 - 5-file cycle: `apps/desktop/src/i18n.rs -> apps/desktop/src/room/voice.rs -> apps/desktop/src/room/client.rs -> apps/desktop/src/rtc.rs -> apps/desktop/src/net.rs -> apps/desktop/src/i18n.rs`
 
-## Communities (172 total, 37 thin omitted)
+## Communities (173 total, 35 thin omitted)
 
 ### Community 0 - "worker/agent.ts"
 Cohesion: 0.09
 Nodes (34): ABOUT, browserExited(), BROWSERS, chromium(), cpuBusy(), cpuSeen, crashed, crashedAt (+26 more)
 
 ### Community 1 - "Value"
-Cohesion: 0.05
-Nodes (30): enter_label(), sorted(), tt(), Value, Draft, feed(), first_link(), host() (+22 more)
+Cohesion: 0.06
+Nodes (24): tt(), Draft, first_link(), host(), hue(), jpeg(), Known, label() (+16 more)
 
 ### Community 2 - "Plan, rol ve kullanıcı ayrıntıları: tasarım"
 Cohesion: 0.14
@@ -236,7 +237,7 @@ Nodes (13): before(), 1. Plan kataloğu, 2. Planın kimde olduğu: tek geçmiş 
 
 ### Community 3 - "cards.rs"
 Cohesion: 0.03
-Nodes (46): badge(), BADGES, high(), HIGH, name_of(), OURS, InputEvent, Blur (+38 more)
+Nodes (50): badge(), BADGES, high(), HIGH, name_of(), OURS, InputEvent, Blur (+42 more)
 
 ### Community 4 - "stream.py"
 Cohesion: 0.07
@@ -246,13 +247,13 @@ Nodes (37): add_peer(), make_offer(), done(), go(), on_state(), clip_get(), clip
 Cohesion: 0.06
 Nodes (60): WHERE_TTL, beginStream(), bin(), byId, byPeer, byRoom, closeStream(), COLORS (+52 more)
 
-### Community 6 - "cards.rs"
-Cohesion: 0.09
-Nodes (18): css(), arc(), ask_poll(), ask_wheel(), disc(), DISC, draw_disc(), ease() (+10 more)
+### Community 6 - "Room"
+Cohesion: 0.18
+Nodes (5): ask_poll(), ask_wheel(), Make, make(), Room
 
 ### Community 7 - "c"
-Cohesion: 0.04
-Nodes (115): bar(), ping(), alarm(), AMBER, area(), Assets, avatar(), base() (+107 more)
+Cohesion: 0.05
+Nodes (69): bar(), ping(), alarm(), avatar(), base(), birds(), btn(), btn_ic() (+61 more)
 
 ### Community 8 - "turn.ts"
 Cohesion: 0.05
@@ -403,16 +404,16 @@ Cohesion: 0.14
 Nodes (13): DOWN, letGo(), PORTS, Relay, socksTarget(), startRelay(), Stream, TAKEN_BACK (+5 more)
 
 ### Community 48 - "room/settings.rs"
-Cohesion: 0.10
-Nodes (9): alive(), asked(), gave(), Invite, invite(), left(), Page, url() (+1 more)
+Cohesion: 0.09
+Nodes (13): sorted(), Value, stamp(), alive(), asked(), gave(), Invite, invite() (+5 more)
 
 ### Community 49 - "mail.ts"
 Cohesion: 0.05
 Nodes (53): better-auth, typescript, name, private, type, asDesign(), Design, DESIGNS (+45 more)
 
 ### Community 50 - "shell.rs"
-Cohesion: 0.11
-Nodes (31): after(), Ask, busy(), call(), close(), door(), drawer(), feature() (+23 more)
+Cohesion: 0.10
+Nodes (34): after(), Ask, busy(), call(), close(), door(), drawer(), feature() (+26 more)
 
 ### Community 51 - "Call"
 Cohesion: 0.08
@@ -431,8 +432,8 @@ Cohesion: 0.06
 Nodes (17): end_other(), keep_room(), kept(), kept_room(), light_taskbar(), NAME, picture(), quit_name() (+9 more)
 
 ### Community 55 - "Billing"
-Cohesion: 0.09
-Nodes (19): percent(), turkish(), At, Home, Pay, Plans, Billing, feature() (+11 more)
+Cohesion: 0.08
+Nodes (28): hours(), percent(), turkish(), meter(), At, Home, Pay, Plans (+20 more)
 
 ### Community 56 - "rooms.ts"
 Cohesion: 0.06
@@ -479,16 +480,16 @@ Cohesion: 0.40
 Nodes (4): exclude, extends, include, astro/tsconfigs/strict
 
 ### Community 69 - "tt"
-Cohesion: 0.07
-Nodes (28): rows(), rows_as(), said(), setting(), setting_as(), ago(), AT, code_list() (+20 more)
+Cohesion: 0.06
+Nodes (32): back(), group(), head(), mark(), rows(), rows_as(), said(), setting() (+24 more)
 
 ### Community 70 - "tt"
 Cohesion: 0.04
 Nodes (65): AdminLayout(), LegalPage(), SitePage(), StoragePage(), quiet, useRail(), T, Admin() (+57 more)
 
 ### Community 71 - "Shell"
-Cohesion: 0.24
-Nodes (7): in_window(), lender(), Settings, Shell, t_open(), t_quit(), t_stop()
+Cohesion: 0.26
+Nodes (6): lender(), Settings, Shell, t_open(), t_quit(), t_stop()
 
 ### Community 72 - "camera.rs"
 Cohesion: 0.04
@@ -571,8 +572,8 @@ Cohesion: 0.10
 Nodes (55): after(), agent(), api_code(), ask(), ask_api(), backup(), can_ask(), can_remote() (+47 more)
 
 ### Community 99 - "friends.rs"
-Cohesion: 0.14
-Nodes (22): hours(), activity(), add(), added(), Adder, adder(), call(), Card (+14 more)
+Cohesion: 0.10
+Nodes (24): activity(), add(), added(), Adder, adder(), call(), Card, card() (+16 more)
 
 ### Community 100 - "Lost"
 Cohesion: 0.67
@@ -610,6 +611,10 @@ Nodes (10): Cmd, Lend, Stop, Event, Lend, Traffic, lend(), Lent (+2 more)
 Cohesion: 0.13
 Nodes (13): draw(), every_sound_is_heard(), name(), play(), RATE, Sheet, SOUNDS, TAU (+5 more)
 
+### Community 111 - "kit.rs"
+Cohesion: 0.04
+Nodes (44): AMBER, area(), Assets, BG, box_of(), BRAND, BRIGHT, Choice (+36 more)
+
 ### Community 112 - "locales.ts"
 Cohesion: 0.21
 Nodes (12): API(), inLanguage(), ask(), BUILT_IN, Known, Language, locales(), pick() (+4 more)
@@ -646,6 +651,10 @@ Nodes (3): eslintConfig, eslint, eslint-config-next
 Cohesion: 0.22
 Nodes (5): balanced(), columns(), Home, LendCard, touch()
 
+### Community 122 - ".face"
+Cohesion: 0.21
+Nodes (3): CallSet, Room, spring()
+
 ### Community 123 - "prefs.rs"
 Cohesion: 0.27
 Nodes (7): ALL, file(), folder(), get(), num(), on(), set()
@@ -655,8 +664,8 @@ Cohesion: 0.18
 Nodes (11): 1. Trafik nereden geçer, 2. Sunucu işletmecisi neyi görebilir, 3. Ne saklanır, ne saklanmaz, 4. Ağ korumaları, 5. İzolasyon sınırları, 6. İşletmeci kontrol listesi, 7. Güvenlik açığı bildirimi, Geçici (Redis, bellekte) (+3 more)
 
 ### Community 126 - "room/bar.rs"
-Cohesion: 0.07
-Nodes (15): emoji(), b2(), DEEP, Full, go(), Line, mark(), More (+7 more)
+Cohesion: 0.11
+Nodes (10): b2(), Full, go(), Line, More, Reactions, Resize, Room (+2 more)
 
 ### Community 127 - "util.rs"
 Cohesion: 0.14
@@ -670,13 +679,13 @@ Nodes (6): Tone, Bad, Brand, Good, Plain, Warn
 Cohesion: 0.38
 Nodes (5): Ask, Quit, Show, Stop, hear_quit()
 
-### Community 131 - "Stateful<Div>"
-Cohesion: 0.24
-Nodes (3): Dis, Stateful<Div>, Tips
+### Community 131 - ".render"
+Cohesion: 0.21
+Nodes (3): Create, Regions, tone()
 
 ### Community 132 - "Route"
 Cohesion: 0.12
-Nodes (19): go(), Look, Bare, Menu, Room, Select, open_link(), Route (+11 more)
+Nodes (17): Look, Bare, Menu, Room, Select, open_link(), Route, Discover (+9 more)
 
 ### Community 133 - "voice.rs"
 Cohesion: 0.08
@@ -758,19 +767,23 @@ Nodes (8): close(), launch(), message(), restart(), send(), sumFb(), toPy(), tur
 Cohesion: 0.53
 Nodes (5): field(), pack(), [src, root, out], u32(), varint()
 
+### Community 167 - ".render"
+Cohesion: 0.24
+Nodes (4): Plan, plan(), quick(), Ticket
+
 ### Community 169 - "profile.sh"
 Cohesion: 0.50
 Nodes (3): DISPLAY, HOME, profile.sh script
 
 ## Knowledge Gaps
 - **177 isolated node(s):** `openparty-desktop`, `Lend`, `Stop`, `Lend`, `Traffic` (+172 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1613 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **37 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1612 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **35 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Value` connect `Value` to `cards.rs`, `voice.rs`, `cards.rs`, `c`, `rtc.rs`, `Do`, `update.rs`, `.render`, `room/settings.rs`, `shell.rs`, `Call`, `Billing`, `mic.rs`, `tt`, `Shell`, `client.rs`, `net.rs`, `Room`, `friends.rs`, `time.rs`, `room/mod.rs`, `tell.rs`, `picker.rs`, `src/billing.rs`, `.card`, `prefs.rs`, `room/bar.rs`?**
+- **Why does `Value` connect `room/settings.rs` to `Value`, `cards.rs`, `.render`, `voice.rs`, `c`, `rtc.rs`, `Do`, `update.rs`, `.render`, `.render`, `shell.rs`, `Call`, `Billing`, `mic.rs`, `tt`, `Shell`, `client.rs`, `net.rs`, `Room`, `friends.rs`, `time.rs`, `room/mod.rs`, `tell.rs`, `picker.rs`, `src/billing.rs`, `.card`, `.face`, `prefs.rs`, `room/bar.rs`?**
   _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Are the 201 inferred relationships involving `tt()` (e.g. with `name_of()` and `fps()`) actually correct?**
   _`tt()` has 201 INFERRED edges - model-reasoned connections that need verification._
@@ -778,9 +791,9 @@ _Questions this graph is uniquely positioned to answer:_
   _177 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `worker/agent.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.08961593172119488 - nodes in this community are weakly interconnected._
-- **Why does `tt()` connect `Value` to `cards.rs`, `cards.rs`, `c`, `update.rs`, `stage.rs`, `.render`, `room/settings.rs`, `Billing`, `lend.rs`, `tt`, `Shell`, `net.rs`, `Room`, `friends.rs`, `time.rs`, `tell.rs`, `Room`, `sounds.rs`, `picker.rs`, `Setup`, `src/billing.rs`, `.card`, `.face`, `room/bar.rs`?**
+- **Why does `tt()` connect `Value` to `cards.rs`, `.render`, `Room`, `c`, `update.rs`, `stage.rs`, `.render`, `.render`, `room/settings.rs`, `Billing`, `lend.rs`, `tt`, `Shell`, `net.rs`, `Room`, `friends.rs`, `time.rs`, `tell.rs`, `Room`, `sounds.rs`, `picker.rs`, `Setup`, `src/billing.rs`, `.card`, `.face`, `room/bar.rs`?**
   _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **Should `Value` be split into smaller, more focused modules?**
-  _Cohesion score 0.050243719535058115 - nodes in this community are weakly interconnected._
-- **Why does `tf()` connect `friends.rs` to `Value`, `cards.rs`, `cards.rs`, `c`, `update.rs`, `.render`, `room/settings.rs`, `Billing`, `lend.rs`, `tt`, `setup.rs`, `net.rs`, `Room`, `time.rs`, `room/mod.rs`, `tell.rs`, `picker.rs`, `src/billing.rs`, `.card`, `.face`, `room/bar.rs`?**
+  _Cohesion score 0.056890012642225034 - nodes in this community are weakly interconnected._
+- **Why does `tf()` connect `friends.rs` to `Value`, `cards.rs`, `.render`, `Room`, `c`, `update.rs`, `.render`, `.render`, `room/settings.rs`, `Billing`, `lend.rs`, `tt`, `setup.rs`, `net.rs`, `Room`, `time.rs`, `room/mod.rs`, `tell.rs`, `picker.rs`, `src/billing.rs`, `.card`, `.face`, `room/bar.rs`?**
   _High betweenness centrality (0.018) - this node is a cross-community bridge._

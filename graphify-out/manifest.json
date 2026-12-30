@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/routes.ts": {
-    "mtime": 1798642143.1232376,
-    "seen": 1798642562.4883847,
-    "ast_hash": "b427174e53048e311da27b028b52cfb7",
+    "mtime": 1798642636.3908677,
+    "seen": 1798644335.2076437,
+    "ast_hash": "1c25255054820563bfae8c0d8f51efbc",
     "semantic_hash": ""
   },
   "apps/server/src/sessions.ts": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "apps/desktop/Cargo.toml": {
-    "mtime": 1798487344.7622244,
-    "seen": 1798487807.544576,
-    "ast_hash": "8a74aca79527d6e5a428699c528662fd",
+    "mtime": 1798643986.8262992,
+    "seen": 1798644335.1764605,
+    "ast_hash": "c561d23181c0858acdbeb84764fb1aa2",
     "semantic_hash": ""
   },
   "apps/desktop/src/engine.rs": {
@@ -3936,9 +3936,9 @@
     "semantic_hash": ""
   },
   "apps/desktop/src/net.rs": {
-    "mtime": 1798642278.1295795,
-    "seen": 1798642562.4798377,
-    "ast_hash": "3b4802f6f3f362b6a771c6287d6f32d0",
+    "mtime": 1798644223.3138175,
+    "seen": 1798644335.1848972,
+    "ast_hash": "10cf47842151445fd478922585f22562",
     "semantic_hash": ""
   },
   "apps/desktop/src/panes.rs": {
@@ -4020,9 +4020,9 @@
     "semantic_hash": ""
   },
   "apps/desktop/src/shell.rs": {
-    "mtime": 1798642278.1285715,
-    "seen": 1798642562.4813514,
-    "ast_hash": "e618cbaeac417890ed022f0b46593be5",
+    "mtime": 1798644223.3168101,
+    "seen": 1798644335.1897025,
+    "ast_hash": "97cccb3b624685a91bcd351674fae27c",
     "semantic_hash": ""
   },
   "apps/desktop/src/tell.rs": {
@@ -4062,9 +4062,9 @@
     "semantic_hash": ""
   },
   "apps/desktop/src/views/home.rs": {
-    "mtime": 1798355077.9433415,
-    "seen": 1798355526.331773,
-    "ast_hash": "a1fc1e978cf7e77666bc05e2c23f2b8c",
+    "mtime": 1798644223.319341,
+    "seen": 1798644335.1917572,
+    "ast_hash": "b673f7b23955f69883f3f10175af1aee",
     "semantic_hash": ""
   },
   "apps/desktop/src/views/invite.rs": {

@@ -18,7 +18,7 @@ impl Home {
         let mut s = Self { link, search, filter: "all", public: vec![], err: String::new(), pins: HashMap::new(), tickets: HashMap::new() }; s.load(cx); cx.every(15_000, |s, cx| { s.load(cx); true }); s
     }
     fn load(&mut self, cx: &mut Context<Self>) {
-        cx.later(net::get("/rooms"), |s, r, cx| match r { Ok(Value::Array(mut a)) => { s.err.clear(); for x in &mut a { if let Some(p) = s.pins.get(x.s("id")) { x["pinnedAt"] = p.1.clone() } } cx.global_mut::<shell::Data>().rooms = Some(a) } Err(e) => { if e.status == 403 && data(cx).rooms.is_none() { shell::go(Route::Terms, cx) } s.err = e.msg } _ => {} });
+        cx.later(net::get("/rooms"), |s, r, cx| match r { Ok(Value::Array(mut a)) => { s.err.clear(); for x in &mut a { if let Some(p) = s.pins.get(x.s("id")) { x["pinnedAt"] = p.1.clone() } } cx.global_mut::<shell::Data>().rooms = Some(a) } Err(e) => { if e.status == 403 && !e.verify() && data(cx).rooms.is_none() { shell::go(Route::Terms, cx) } s.err = e.msg } _ => {} });
         if shell::feature(cx, "public") { cx.later(net::get("/rooms/public"), |s, r, _| if let Ok(Value::Array(mut a)) = r { a.truncate(6); s.public = a }); }
     }
     fn join(&mut self, cx: &mut Context<Self>) { let l = self.link.read(cx).text().to_string(); if !shell::open_link(&l, cx) { shell::toast(Say::Bad, tt("common.that_doesnt_look_like_an"), cx) } }

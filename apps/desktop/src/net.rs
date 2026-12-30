@@ -31,7 +31,7 @@ pub type Got<T = Value> = std::result::Result<T, Bad>;
 
 #[derive(Default)]
 struct Keys { jar: BTreeMap<String, String>, token: Option<String> }
-pub struct Net { pub rt: tokio::runtime::Handle, http: reqwest::Client, keys: RwLock<Keys>, out: RwLock<Option<mpsc::UnboundedSender<()>>> }
+pub struct Net { pub rt: tokio::runtime::Handle, http: reqwest::Client, keys: RwLock<Keys>, out: RwLock<Option<mpsc::UnboundedSender<bool>>> }
 static NET: LazyLock<Net> = LazyLock::new(|| {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("network threads");
     let handle = rt.handle().clone(); std::mem::forget(rt);
@@ -72,7 +72,8 @@ impl Net {
     #[cfg(windows)]
     pub fn forget_all(&self) { if let Ok(e) = entry() { let _ = e.delete_credential(); } }
     /// Told once when the server no longer knows this session.
-    pub fn on_signed_out(&self, tx: mpsc::UnboundedSender<()>) { *self.out.write().unwrap() = Some(tx); }
+    /// Told by any call: false when the sign-in may have ended, true when the address has to be confirmed first.
+    pub fn on_refused(&self, tx: mpsc::UnboundedSender<bool>) { *self.out.write().unwrap() = Some(tx); }
 
     fn learn(&self, r: &reqwest::Response) {
         let new: Vec<(String, Option<String>)> = r.headers().get_all(SET_COOKIE).iter().filter_map(|h| {
@@ -95,9 +96,10 @@ impl Net {
         let r = r.send().await.map_err(|_| off())?; let status = r.status().as_u16(); self.learn(&r);
         let body: Value = r.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         if (200..300).contains(&status) { return Ok(body) }
-        if status == 401 && had && !auth && let Some(tx) = &*self.out.read().unwrap() { let _ = tx.send(()); }
+        if status == 401 && had && !auth && let Some(tx) = &*self.out.read().unwrap() { let _ = tx.send(false); }
         let said = [&body["error"], &body["message"]].into_iter().find_map(Value::as_str).unwrap_or(""); 
-        Err(Bad { status, msg: if said.is_empty() { tf("common.error", &[&status]) } else { say(said) }, code: body["code"].as_str().unwrap_or("").into(), body })
+        let bad = Bad { status, msg: if said.is_empty() { tf("common.error", &[&status]) } else { say(said) }, code: body["code"].as_str().unwrap_or("").into(), body };
+        if bad.verify() && let Some(tx) = &*self.out.read().unwrap() { let _ = tx.send(true); } Err(bad)
     }
 }
 fn off() -> Bad { Bad { status: 0, msg: tt("auth.couldnt_reach_the_server_try"), ..Bad::default() } }

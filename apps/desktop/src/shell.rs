@@ -138,7 +138,7 @@ pub fn ask_as(title: impl Into<SharedString>, more: Option<String>, yes: impl In
 }
 
 pub struct Shell {
-    pub route: Route, view: Option<AnyView>, pub room: Option<Entity<Room>>, next: Option<Route>, dialogs: Vec<Dialog>, pop: Option<Pop>, tip: Option<Tip>, tipped: Instant, slide: i8, toasts: Vec<Toast>, count: usize, focus: FocusHandle, scroll: gpui::ScrollHandle, polls: usize,
+    pub route: Route, view: Option<AnyView>, pub room: Option<Entity<Room>>, next: Option<Route>, dialogs: Vec<Dialog>, pop: Option<Pop>, tip: Option<Tip>, tipped: Instant, slide: i8, toasts: Vec<Toast>, count: usize, focus: FocusHandle, scroll: gpui::ScrollHandle, polls: usize, held: bool,
     #[cfg(windows)] tray: Option<crate::tray::Tray>, #[cfg(windows)] resume: Option<String>,
 }
 impl Shell {
@@ -149,12 +149,13 @@ impl Shell {
         crate::update::start(cx); cx.observe(&crate::update::here(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&lend, |s, _, cx| { s.tell_tray(cx); cx.notify() }).detach();
         // A sign-in that ended elsewhere (the site, a new password) is noticed by whichever call comes next.
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel(); net().on_signed_out(tx);
-        cx.spawn(async move |this, cx| while rx.recv().await.is_some() { while rx.try_recv().is_ok() {} let r = net::get("/auth/get-session").await; if matches!(r, Ok(ref v) if v["user"].is_null()) && this.update(cx, |s: &mut Self, cx| if !data(cx).me.is_null() { s.gone(cx); toast(Say::Warn, tt("desktop.you_were_signed_out"), cx) }).is_err() { break } }).detach();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel(); net().on_refused(tx);
+        cx.spawn(async move |this, cx| while let Some(mut verify) = rx.recv().await { while let Ok(v) = rx.try_recv() { verify |= v }
+            if verify { if this.update(cx, |s: &mut Self, cx| s.unverified(cx)).is_err() { break } continue } let r = net::get("/auth/get-session").await; if matches!(r, Ok(ref v) if v["user"].is_null()) && this.update(cx, |s: &mut Self, cx| if !data(cx).me.is_null() { s.gone(cx); toast(Say::Warn, tt("desktop.you_were_signed_out"), cx) }).is_err() { break } }).detach();
         window.on_window_should_close(cx, { let me = cx.weak_entity(); move |window, cx| me.update(cx, |s, cx| s.closing(window, cx)).unwrap_or(true) });
         // A field that goes away with the keyboard hands it back here, so Escape and Tab go on working.
         cx.on_focus_lost(window, |s, w, _| w.focus(&s.focus)).detach();
-        let mut s = Self { route: Route::Opening, view: None, room: None, next: None, dialogs: vec![], pop: None, tip: None, tipped: Instant::now(), slide: 0, toasts: vec![], count: 0, focus: cx.focus_handle(), scroll: Default::default(), polls: 0, #[cfg(windows)] tray, #[cfg(windows)] resume: if hidden { crate::tray::kept_room() } else { None } };
+        let mut s = Self { route: Route::Opening, view: None, room: None, next: None, dialogs: vec![], pop: None, tip: None, tipped: Instant::now(), slide: 0, toasts: vec![], count: 0, focus: cx.focus_handle(), scroll: Default::default(), polls: 0, held: false, #[cfg(windows)] tray, #[cfg(windows)] resume: if hidden { crate::tray::kept_room() } else { None } };
         s.start(cx); s
     }
     /// Who is signed in, asked with the kept session.
@@ -179,13 +180,13 @@ impl Shell {
     }
     fn known(&mut self, user: Value, cx: &mut Context<Self>) {
         cx.global_mut::<Data>().me = user;
-        cx.later(net::get("/me/terms"), |s, r, cx| if matches!(r, Ok(ref v) if v["verify"] == true) { s.go(Route::Verify, cx) } else if matches!(r, Ok(ref v) if v["accepted"] == false) { s.go(Route::Terms, cx) } else { s.inside(cx) });
+        cx.later(net::get("/me/terms"), |s, r, cx| if matches!(r, Ok(ref v) if v["verify"] == true) { s.held = true; s.go(Route::Verify, cx) } else if matches!(r, Ok(ref v) if v["accepted"] == false) { s.go(Route::Terms, cx) } else { s.inside(cx) });
     }
     /// Signed in and the terms accepted: open what was asked for, and keep the lists fresh.
     fn inside(&mut self, cx: &mut Context<Self>) {
         // So this computer shows among the account's devices and can be signed out from the site.
         net().rt.spawn(async { net::tunnel_token(false).await }); self.tell_language(cx);
-        let next = self.next.take().unwrap_or(Route::Home); self.go(next, cx); self.polls += 1; let mine = self.polls; let mut n = 0;
+        self.held = false; let next = self.next.take().unwrap_or(Route::Home); self.go(next, cx); self.polls += 1; let mine = self.polls; let mut n = 0;
         let mut look = move |s: &mut Self, cx: &mut Context<Self>| {
             if s.polls != mine || data(cx).me.is_null() { return false }
             if n % 4 == 0 { friends::refresh(cx) } if n % 3 == 0 { s.load_rooms(cx) } if n % 24 == 0 { refresh_billing(cx) }
@@ -194,9 +195,12 @@ impl Shell {
         };
         look(self, cx); cx.every(5000, look);
     }
-    fn load_rooms(&mut self, cx: &mut Context<Self>) { cx.later(net::get("/rooms"), |s, r, cx| if let Ok(Value::Array(a)) = r { let old = cx.global_mut::<Data>().rooms.replace(a); cx.defer(move |cx| crate::tell::look(old, cx)); s.resume(cx); s.tell_tray(cx); cx.refresh_windows() } else if matches!(r, Err(ref e) if e.verify()) { s.unverified(cx) }); }
+    fn load_rooms(&mut self, cx: &mut Context<Self>) { cx.later(net::get("/rooms"), |s, r, cx| if let Ok(Value::Array(a)) = r { let old = cx.global_mut::<Data>().rooms.replace(a); cx.defer(move |cx| crate::tell::look(old, cx)); s.resume(cx); s.tell_tray(cx); cx.refresh_windows() }); }
     /// A confirmed address is required from now on, and this account has none: out of the room, to the page that says so.
-    fn unverified(&mut self, cx: &mut Context<Self>) { if matches!(self.route, Route::Verify | Route::Settings(_)) { return } self.polls += 1; self.leave(cx); self.go(Route::Verify, cx) }
+    fn unverified(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.route, Route::Verify) || data(cx).me.is_null() { return } self.polls += 1; self.held = false; self.leave(cx); self.held = true;
+        if !matches!(self.route, Route::Settings(_)) { self.go(Route::Verify, cx) }  // the account's own pages stay open
+    }
     #[cfg(not(windows))] fn resume(&mut self, _: &mut Context<Self>) {}
     /// Started with the computer: the room that was using this connection goes on using it.
     #[cfg(windows)]
@@ -204,10 +208,12 @@ impl Shell {
     /// Nobody is signed in any more.
     fn gone(&mut self, cx: &mut Context<Self>) {
         crate::tell::forget(cx); self.leave(cx); lender(cx).update(cx, |l, cx| l.stop(cx)); net().forget(); let cfg = std::mem::take(&mut cx.global_mut::<Data>().cfg); cx.set_global(Data { cfg, ..Data::default() });
-        self.dialogs.clear(); self.pop = None; self.polls += 1; self.go(Route::Login, cx);
+        self.dialogs.clear(); self.pop = None; self.polls += 1; self.held = false; self.go(Route::Login, cx);
     }
     pub fn leave(&mut self, cx: &mut Context<Self>) { if let Some(r) = self.room.take() { r.update(cx, |r, cx| r.leave(cx)); if matches!(self.route, Route::Room(_)) { self.go(Route::Home, cx) } } }
     pub fn go(&mut self, r: Route, cx: &mut Context<Self>) {
+        // Held at the door: leaving the account pages asks there again first.
+        if self.held && matches!(r, Route::Home | Route::Discover | Route::Room(_) | Route::Invite(_)) { self.next = Some(r); let me = data(cx).me.clone(); return self.known(me, cx) }
         // A page comes in from the side of its place in the menu.
         let place = |r: &Route| match r { Route::Home => 0, Route::Discover => 1, Route::Settings(_) => 2, _ => -1 }; let (a, b) = (place(&r), place(&self.route)); self.slide = if a < 0 || b < 0 || a == b { 0 } else if a > b { 1 } else { -1 };
         self.pop = None; self.tip = None; let same = std::mem::discriminant(&r) == std::mem::discriminant(&self.route) && !matches!(r, Route::Invite(_));
