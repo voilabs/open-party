@@ -159,6 +159,7 @@ impl Room {
             "room" => { if let (Some(a), Some(b)) = (self.room.as_object_mut(), m["room"].as_object()) { for (k, v) in b { a.insert(k.clone(), v.clone()); } } if !self.has("voice") { self.voice.tell(voice::Do::Leave) } self.share(cx) }
             "you" => { self.you["canControl"] = m["canControl"].clone(); for k in ["isMod", "isOwner"] { if m[k].is_boolean() { self.you[k] = m[k].clone() } } self.asked = None; if !self.can() { self.lift(); self.unlock(cx) } self.share(cx) }
             "clipboard" => { cx.write_to_clipboard(gpui::ClipboardItem::new_string(m.s("text").into())); shell::toast(Say::Good, tt("room.remote_clipboard_copied"), cx) }
+            "verify" => shell::unverified(cx),
             "kicked" => { shell::toast(Say::Bad, tt("room.you_were_removed_from_the"), cx); self.exit(cx) }
             "error" => shell::toast(Say::Bad, say(m.s("error")), cx),
             "stream-error" => shell::toast_as("stream-recover", Say::Busy, tt("room.reconnecting_the_stream"), Some(tt("room.the_browser_and_your_session").into()), 8., None, cx),

@@ -19,6 +19,7 @@ import { allow, bucket } from './ratelimit';
 import { nightOf } from './nights';
 import { iceServers } from './turn';
 import { hasAccepted } from './legal';
+import { mustVerify } from './mail';
 import { logAdmin, reviewable } from './admin';
 import { WHERE, WHERE_TTL } from './friends';
 import { homeOf } from './desktop';
@@ -52,6 +53,7 @@ export async function upgrade(req: Request, srv: Server<SockData>, roomId: strin
   if (!user) return new Response('unauthorized', { status: 401 });
   const origin = req.headers.get('origin'); const pub = env.publicUrl;
   if (origin && origin !== pub) return new Response('bad origin', { status: 403 });  // cross-site WebSocket hijacking
+  if (await mustVerify(user)) return new Response('verify', { status: 403 });
   if (!(await hasAccepted(user.id))) return new Response('terms', { status: 403 });
   if (!(await allow(`ws:${user.id}`, 30, 60))) return new Response('slow down', { status: 429 });
   if (user.role !== 'admin' && !(await hasRole(user.id))) return new Response('no role', { status: 403 });
@@ -361,7 +363,7 @@ export const websocket = {
       case 'keepalive': if (s && (await allow(`ka:${roomId}`, 2, 30))) { await touch(roomId, true); await redis.del(`ow:warned:${roomId}`); publish(roomId, { t: 'expiry', kind: null, only: 'idle' }); } return;
       case 'ping-point': {
         // "Look here": a ring at a point of the page, for everyone. Ephemeral, no control needed.
-        const x = Number(m.x), y = Number(m.y); if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1) || !ws.data.cursor()) return;
+        const x = Number(m.x), y = Number(m.y); if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1) || !ws.data.cursor() || !acc.room.pointer) return;
         if (!(await allow(`ping:${user.id}`, 5, 5))) return;
         publish(roomId, { t: 'ping-point', id: user.id, name: user.name, color: ws.data.color, x, y });
         return;
@@ -592,7 +594,10 @@ setInterval(async () => {
 }, 2000);
 
 // Settings changed in the admin panel: every open room gets the new rules at once.
-sub.subscribe('ow:settings', 'ow:plan');
+sub.subscribe('ow:settings', 'ow:plan', 'ow:verify');
+// A confirmed address is required from now on: whoever has none leaves the rooms (the app shows them what to do).
+sub.on('message', (ch) => { if (ch !== 'ow:verify') return;
+  (async () => { const { forgetMail } = await import('./mail'); forgetMail(); for (const w of [...byId.values()]) if (await mustVerify(w.data.user)) { send(w, { t: 'verify' }); w.close(4006, 'verify'); } })().catch((e) => console.warn('[hub] verify', (e as Error).message)); });
 sub.on('message', (ch, uid) => { if (ch === 'ow:plan') forgetPlan(uid); });  // the replica that changed it publishes the new room view itself
 sub.on('message', (ch) => {
   if (ch !== 'ow:settings') return; forgetSettings();
@@ -609,6 +614,7 @@ sub.on('pmessage', (_p, ch, raw) => {
   // The last open report was resolved: every review socket of this room closes. Members never see this event.
   if (m.t === 'review-end') { for (const w of [...socks]) if (w.data.review) { send(w, { t: 'session', state: 'ended', reason: 'review closed' }); w.close(4005, 'review closed'); } return; }
   if (m.t === 'kick') redis.eval(DROP, 1, `ow:hold:${room}`, m.userId).then((hit) => hit && publish(room, { t: 'holder', id: null, prev: m.userId })).catch(() => {});
+  if (m.t === 'room' && typeof m.room?.pointer === 'boolean') for (const w of socks) w.data.acc.room.pointer = m.room.pointer;
   // Made private: an admin's extra rights end with the public room. Reconnecting gives them what any member has, or nothing.
   if (m.t === 'room' && m.room?.visibility === 'private') for (const w of [...socks]) if (w.data.acc.isAdmin) w.close(w.data.review ? 4005 : 1012, 'access changed');
   if (m.t === 'kick') { for (const w of socks) if (w.data.user.id === m.userId && !w.data.review) { send(w, { t: 'kicked' }); w.close(4003, 'kicked'); } return; }

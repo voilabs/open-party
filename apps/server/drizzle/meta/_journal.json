@@ -176,6 +176,13 @@
       "when": 1798450005000,
       "tag": "0024_browser",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798460005000,
+      "tag": "0025_pointer",
+      "breakpoints": true
     }
   ]
 }

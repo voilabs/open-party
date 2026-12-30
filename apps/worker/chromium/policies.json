@@ -5,7 +5,7 @@
   "QuicAllowed": false,
   "WebRtcIPHandling": "disable_non_proxied_udp",
   "CommandLineFlagSecurityWarningsEnabled": false,
-  "BackgroundModeEnabled": false,
+  "BackgroundModeEnabled": true,
   "ComponentUpdatesEnabled": false,
   "MetricsReportingEnabled": false,
   "UrlKeyedAnonymizedDataCollectionEnabled": false,

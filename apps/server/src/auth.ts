@@ -33,7 +33,7 @@ export const auth = betterAuth({
   },
   // Ways an admin could become somebody else, and so walk into their private rooms. The admin page uses none of them.
   disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating', '/admin/list-user-sessions', '/admin/set-user-password', '/admin/update-user', '/admin/create-user'],
-  rateLimit: { enabled: true, storage: 'secondary-storage', window: 60, max: 100, customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 3600, max: 5 }, '/request-password-reset': { window: 3600, max: 3 } } },
+  rateLimit: { enabled: true, storage: 'secondary-storage', window: 60, max: 100, customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 3600, max: 5 }, '/request-password-reset': { window: 3600, max: 3 }, '/send-verification-email': { window: 600, max: 5 } } },
   advanced: {
     useSecureCookies: env.publicUrl.startsWith('https://'),
     ...(env.cookieDomain ? { crossSubDomainCookies: { enabled: true, domain: env.cookieDomain } } : {}),

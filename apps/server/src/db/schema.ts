@@ -83,6 +83,7 @@ export const rooms = pgTable('rooms', {
   viewW: integer('view_w').notNull().default(1920),
   viewH: integer('view_h').notNull().default(1080),
   defaultCanControl: boolean('default_can_control').notNull().default(false),
+  pointer: boolean('pointer').notNull().default(true),  // people may point at a spot of the page ("look here")
   endedAt: timestamp('ended_at'),
   region: text('region'),  // the region its browser should start in (accounts that may choose one); null = any
   createdAt: timestamp('created_at').notNull().defaultNow(),

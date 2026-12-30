@@ -41,6 +41,8 @@ RUN v=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/uBlockOri
 COPY --from=torbrowser /tb /opt/ow/tor-browser
 COPY tor/policies.json /opt/ow/tor-browser/Browser/distribution/policies.json
 COPY tor/user.js /opt/ow/tor-user.js
+COPY autoconfig.js /opt/ow/tor-browser/Browser/defaults/pref/autoconfig.js
+COPY mozilla.cfg /opt/ow/tor-browser/Browser/mozilla.cfg
 # Where downloads would go: nobody but root can write there, so they always fail.
 RUN mkdir -m 755 /opt/ow/no-downloads && mkdir -m 1777 -p /tmp/.X11-unix && useradd -u 1000 -m -d /home/ow ow 2>/dev/null || true
 WORKDIR /srv

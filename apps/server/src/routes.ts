@@ -10,8 +10,7 @@ import { getUser, auth } from './auth';
 import { roomAccess, addMember, memberCount } from './access';
 import { DEFAULTS, featuresOf, getSettings, has, lockedKeys, locksOf, operatorOf, setSettings, specView } from './settings';
 import { listRooms, listUsers, logAdmin, overview, readLog, reviewable, roomReview, userDetail } from './admin';
-import { localeOf, MailError, mailAdmin, render, setMail, setTemplate, templatesAdmin, testMail } from './mail';
-const sample: Record<string, string> = { name: 'Alex', url: 'https://openparty.me/…', code: '482913', title: "Server w2 isn't responding", text: "w2 (Europe) hasn't answered health checks for 3 minutes." };
+import { DESIGNS, localeOf, mailCfg, MailError, mailAdmin, mustVerify, render, SAMPLE, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
 import { askUpdates, UpdateError, updatesAdmin } from './updates';
 import { dropNext, exitAdmin, ExitError, exitMode, setExit } from './exit';
@@ -41,6 +40,7 @@ import { FriendError, activityOf, answered, befriend, cancelKnock, friendsOf, kn
 
 /** A streaming server: plain http on a private network, or https through a tunnel such as Cloudflare's. */
 const WorkerUrl = t.String({ pattern: '^(http://[a-z0-9.-]+:\\d+|https://[a-z0-9.-]+(:\\d+)?)$' });
+const MailStr = t.String({ maxLength: 300 });
 const ServerBrowser = t.Union([t.Literal('firefox'), t.Literal('chromium'), t.Literal('tor')]);
 const roomBody = t.Object({
   name: t.Optional(t.String({ minLength: 1, maxLength: 60 })),
@@ -55,6 +55,7 @@ const roomBody = t.Object({
   viewW: t.Optional(t.Integer({ minimum: 800, maximum: 1920 })),
   viewH: t.Optional(t.Integer({ minimum: 600, maximum: 1080 })),
   defaultCanControl: t.Optional(t.Boolean()),
+  pointer: t.Optional(t.Boolean()),
 });
 const publicRoom = (r: typeof schema.rooms.$inferSelect) => {
   const { passwordHash, ...rest } = r; return { ...rest, hasPassword: !!passwordHash };
@@ -107,6 +108,9 @@ export const routes = new Elysia({ prefix: '/api' })
   })
   .derive(async ({ request }) => ({ user: await getUser(request.headers) }))
   .onBeforeHandle(({ user, path }) => { if (!user && !path.startsWith('/api/invites/') && path !== '/api/ping' && path !== '/api/turn/sync' && !path.startsWith('/api/desktop/')) return fail(401, 'server.you_need_to_log_in'); })
+  // While a confirmed address is required, an account without one gets nothing but itself: its settings, its data, signing out. The
+  // admin panel stays open to those who may use it (with permissions of its own), or a broken mail server could lock everyone out.
+  .onBeforeHandle(async ({ user, path, request }) => { if (user && request.method !== 'DELETE' && (!/^\/api\/(me|admin|desktop|invites|ping|turn)(\/|$)/.test(path) || (path.startsWith('/api/invites/') && request.method !== 'GET')) && (await mustVerify(user))) return fail(403, 'server.verify_your_email_first'); })
   // Rooms need the current terms accepted. Deleting your own things and everything under /me never does.
   .onBeforeHandle(async ({ user, path, request }) => { if (user && request.method !== 'DELETE' && (path.startsWith('/api/rooms') || (path.startsWith('/api/invites/') && request.method === 'POST')) && !(await hasAccepted(user.id))) return fail(403, 'server.you_need_to_accept_the'); })
 
@@ -195,7 +199,7 @@ export const routes = new Elysia({ prefix: '/api' })
   .get('/ping', ({ set }) => { set.headers['cache-control'] = 'no-store'; set.headers['access-control-allow-origin'] = '*'; return 'ok'; })
   // the regions a room can be started in; `allowed` says whether this account may choose one
   .get('/regions', async ({ user }) => { const lim = await ownerLimits(user!.id); return { allowed: lim.s.regionChoice, regions: await regions(lim.roleIds) }; })
-  .get('/me/terms', async ({ user }) => ({ accepted: await hasAccepted(user!.id), version: TERMS }))
+  .get('/me/terms', async ({ user }) => ({ accepted: await hasAccepted(user!.id), version: TERMS, verify: await mustVerify(user!) }))
   .post('/me/terms', async ({ user }) => { await accept(user!.id); return { accepted: true }; }, { body: t.Object({ terms: t.Literal(true) }) })
   .get('/me/export', async ({ user, set }) => {
     if (!(await allow(`export:${user!.id}`, 5, 3600))) fail(429, 'server.youve_downloaded_too_often_try');
@@ -278,7 +282,7 @@ export const routes = new Elysia({ prefix: '/api' })
       ownerId: user!.id, name: body.name ?? `${user!.name} odası`, visibility: body.visibility ?? 'private', passwordHash: body.password ? await Bun.password.hash(body.password) : null,
       // Asked for more than the owner's plan gives (1080p / 60 FPS on free): the room gets the plan's limit instead.
       maxMembers: Math.min(body.maxMembers ?? lim.maxMembers, lim.maxMembers), quality: snapQ(body.quality ?? lim.maxQuality, lim.maxQuality), fps: Math.min(body.fps ?? lim.maxFps, lim.maxFps),
-      codec: body.codec ?? 'h264', viewport: body.viewport ?? 'desktop', viewW: body.viewW ?? 1920, viewH: body.viewH ?? 1080, defaultCanControl: body.defaultCanControl ?? false,
+      codec: body.codec ?? 'h264', viewport: body.viewport ?? 'desktop', viewW: body.viewW ?? 1920, viewH: body.viewH ?? 1080, defaultCanControl: body.defaultCanControl ?? false, pointer: body.pointer ?? true,
     }).returning();
     await addMember(room, user!.id);
     return publicRoom(room);
@@ -772,13 +776,19 @@ export const routes = new Elysia({ prefix: '/api' })
     .get('/mail', () => mailAdmin())
     .put('/mail', async ({ body, user }) => { const fields = Object.keys(body ?? {}); await logAdmin(user!.id, 'mail.config', null, { fields });
       try { await setMail(body as any, user!.id); } catch (e) { if (e instanceof MailError) return fail(e.status, e.message); throw e; } return mailAdmin(); })
-    .post('/mail/test', async ({ user, request }) => { if (!(await allow(`testmail:${user!.id}`, 10, 3600))) fail(429, 'server.too_many_attempts'); return testMail(user!.email, await localeOf(request)); })
+    .post('/mail/test', async ({ user, request, body }) => { if (!(await allow(`testmail:${user!.id}`, 30, 3600))) fail(429, 'server.too_many_attempts');
+      const o = body ?? {}, to = o.to?.trim() || user!.email; if (!/^[^\s@<>,;]{1,64}@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(to)) fail(400, 'admin.settings.enter_a_valid_email_address');
+      await logAdmin(user!.id, 'mail.test', null, { template: o.template ?? 'test' });
+      try { return await testMail(to, o.locale ?? await localeOf(request), o); } catch (e) { if (e instanceof MailError) return fail(e.status, e.message); throw e; } },
+      { body: t.Optional(t.Object({ to: t.Optional(t.String({ maxLength: 254 })), template: t.Optional(t.String({ maxLength: 40 })), locale: t.Optional(t.String({ maxLength: 10 })), cfg: t.Optional(t.Partial(t.Object({ host: MailStr, port: MailStr, secure: MailStr, user: MailStr, pass: MailStr, from: MailStr }))),
+        draft: t.Optional(t.Object({ subject: t.String({ minLength: 1, maxLength: 2000 }), body: t.String({ minLength: 1, maxLength: 60000 }), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])) })) })) })
+    .get('/mail/sent', () => sentMail())
     .get('/mail/templates', () => templatesAdmin())
     .put('/mail/templates/:id', async ({ params, body, user }) => { await logAdmin(user!.id, 'mail.template', null, { id: params.id, reset: !body.subject });
       try { await setTemplate(params.id, body.subject ? { subject: body.subject, body: body.body ?? '', format: body.format } : null, user!.id); } catch (e) { if (e instanceof MailError) return fail(e.status, e.message); throw e; } return templatesAdmin(); },
       { body: t.Object({ subject: t.Optional(t.String({ maxLength: 2000 })), body: t.Optional(t.String({ maxLength: 60000 })), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])) }) })
-    .post('/mail/preview', ({ body }) => render({ subject: body.subject, body: body.body, format: body.format }, body.locale, Object.fromEntries(body.vars.filter((v) => v !== 'site').map((v) => [v, sample[v] ?? `{${v}}`]))),
-      { body: t.Object({ subject: t.String({ maxLength: 2000 }), body: t.String({ maxLength: 60000 }), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])), locale: t.String({ maxLength: 10 }), vars: t.Array(t.String({ maxLength: 20 }), { maxItems: 10 }) }) })
+    .post('/mail/preview', async ({ body }) => render({ subject: body.subject, body: body.body, format: body.format }, body.locale, Object.fromEntries(body.vars.filter((v) => v !== 'site').map((v) => [v, SAMPLE[v] ?? `{${v}}`])), body.design ?? (await mailCfg()).design),
+      { body: t.Object({ subject: t.String({ maxLength: 2000 }), body: t.String({ maxLength: 60000 }), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])), design: t.Optional(t.Union(DESIGNS.map((d) => t.Literal(d)))), locale: t.String({ maxLength: 10 }), vars: t.Array(t.String({ maxLength: 20 }), { maxItems: 10 }) }) })
   );
 
 

@@ -50,7 +50,7 @@ export default function Profile() {
             return <motion.button key={n} role="radio" aria-checked={on} aria-label={tt('settings.profile.avatar', n)} whileHover={{ y: -2 }} whileTap={{ scale: 0.92 }} transition={{ type: 'spring', stiffness: 500, damping: 28 }}
               onClick={async () => { if (on) return; try { await api('/me/avatar/default', { method: 'PUT', json: { n } }); refetch(); } catch (e) { toast.error((e as Error).message); } }}
               className={cn('relative size-12 rounded-full transition-opacity', on ? 'opacity-100' : 'opacity-70 hover:opacity-100')}>
-              <img src={`/avatars/${n}.svg`} alt="" className="size-full" />
+              <Avatar src={`/avatars/${n}.svg`} name="" size={48} />
               {on && <motion.span layoutId="avatar-ring" transition={{ type: 'spring', bounce: 0.25, duration: 0.45 }} className="absolute -inset-1 rounded-full ring-2 ring-brand" />}</motion.button>; })}
         </div>
       </div>

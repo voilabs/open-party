@@ -185,7 +185,8 @@ Ready images are for x86-64. On other processors, or with `--build`, it builds t
 ### Settings
 
 They live in `.env` in the install folder, and [`.env.example`](.env.example) explains each one. Accounts listed in `ADMIN_EMAILS`
-become admins when they sign up. If you set `SMTP_URL`, new accounts must confirm their e-mail.
+become admins when they sign up. Set up the mail
+server in the panel (Settings → Email); there you can also require every account to confirm its e-mail.
 
 | Setting | What it does |
 |---|---|

@@ -4,11 +4,12 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { tt } from "@/i18n";
 import { useSession } from "@/lib/auth";
-import { useTerms } from "@/lib/legal";
+import { useDoor } from "@/lib/legal";
 import { tellLanguage } from "@/lib/push";
 import { Navigate } from "@/lib/router";
 import { Splash } from "@/components/Splash";
 import { useRoomLook } from "@/room/theme";
+import { VerifyDoor } from "@/views/Auth";
 import { Agree } from "@/views/Legal";
 import RoomHost from "@/room/Host";
 
@@ -28,7 +29,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   useRoomLook();
   const path = usePathname();
   const free = path === "/settings" || path.startsWith("/settings/");
-  const agreed = useTerms();
+  const door = useDoor();
   const { data, isPending, error, refetch } = useSession();
   // A failed session check (server restarting, network blip) is not "signed out": keep the page and retry.
   useEffect(() => { if (!error || data) return; const t = setInterval(() => refetch(), 3000); return () => clearInterval(t); }, [error, data, refetch]);
@@ -45,7 +46,9 @@ function Gate({ children }: { children: React.ReactNode }) {
     </div></div>
   );
   if (!data) return <Navigate to={`/login?next=${encodeURIComponent(path)}`} replace />;
-  if (!free && agreed === undefined) return <Splash label={tt('common.loading')} />;
-  if (!free && !agreed) return <Agree />;
+  if (!free && door === undefined) return <Splash label={tt('common.loading')} />;
+  // The admin panel stays reachable without a confirmed address: that is where a broken mail server is put right.
+  if (!free && door === 'verify' && !/^\/admin(\/|$)/.test(path)) return <VerifyDoor email={data.user.email} next={path} staff={(data.user as any).role === 'admin'} />;
+  if (!free && door === 'terms') return <Agree />;
   return <>{children}</>;
 }

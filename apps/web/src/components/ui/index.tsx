@@ -3,6 +3,7 @@ import * as React from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { SquareLock02Icon } from '@hugeicons/core-free-icons';
 import { cn } from '@/lib/utils';
+import { absApi } from '@/lib/runtime';
 import { OpenParty } from '@/components/Birds';
 import { Button as UiButton } from './button';
 import { Input as UiInput } from './input';
@@ -42,8 +43,8 @@ export function Select({ value, onChange, options, className, disabled, 'aria-la
 export const PremiumBadge = ({ className }: { className?: string }) => <span className={cn('ml-auto inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300', className)}><HugeiconsIcon icon={SquareLock02Icon} size={11} strokeWidth={2} />Premium</span>;
 export const Checkbox = ({ checked, onCheckedChange, required, className }: { checked: boolean; onCheckedChange: (v: boolean) => void; required?: boolean; className?: string }) =>
   <UiCheckbox checked={checked} required={required} onCheckedChange={(v) => onCheckedChange(v === true)} className={cn('size-5 rounded-[6px] border-2 border-current/50 data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=checked]:text-white', className)} />;
-export const Switch = ({ checked, onCheckedChange, disabled }: { checked: boolean; onCheckedChange: (v: boolean) => void; disabled?: boolean }) =>
-  <UiSwitch checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />;
+export const Switch = ({ checked, onCheckedChange, disabled, 'aria-label': label }: { checked: boolean; onCheckedChange: (v: boolean) => void; disabled?: boolean; 'aria-label'?: string }) =>
+  <UiSwitch checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} aria-label={label} />;
 export const useMedia = (q: string) => {
   const [n, setN] = React.useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
   React.useEffect(() => { const m = matchMedia(q); const f = () => setN(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
@@ -71,7 +72,7 @@ export function Dialog({ open, onOpenChange, title, description, children, trigg
   </UiDialog>;
 }
 export const Avatar = ({ src, name, size = 32, color }: { src?: string | null; name: string; size?: number; color?: string }) =>
-  <UiAvatar className="shrink-0" style={{ width: size, height: size }}>{src && <AvatarImage src={src} alt="" className="object-cover" />}
+  <UiAvatar style={{ width: size, height: size }}>{src && <AvatarImage src={absApi(src)} alt="" draggable={false} />}
     <AvatarFallback className="text-xs font-semibold text-white" style={{ background: color || '#4F97C8', fontSize: Math.max(11, size * 0.4) }}>{name.slice(0, 1).toUpperCase()}</AvatarFallback></UiAvatar>;
 export const Icon = ({ icon, size = 18, className }: { icon: any; size?: number; className?: string }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.7} className={className} />;
 export const Logo = ({ className }: { className?: string }) => <OpenParty className={cn('h-7', className)} />;

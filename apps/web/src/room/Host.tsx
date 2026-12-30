@@ -5,18 +5,18 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowExpand01Icon, Cancel01Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
 import { Avatar, Icon } from '@/components/ui';
 import { useSession } from '@/lib/auth';
-import { useTerms } from '@/lib/legal';
+import { useDoor } from '@/lib/legal';
 import { cn } from '@/lib/utils';
 import Room from './Room';
 import { enterRoom, leaveRoom, useLive } from './live';
 
 /** Keeps the room you entered alive while you look at other pages: full page on /r/…, a mini player everywhere else. */
 export default function RoomHost() {
-  const at = /^\/r\/([^/]+)/.exec(usePathname())?.[1]; const { data } = useSession(); const agreed = useTerms(); const live = useLive();
+  const at = /^\/r\/([^/]+)/.exec(usePathname())?.[1]; const { data } = useSession(); const door = useDoor(); const live = useLive();
   useLayoutEffect(() => { if (at) enterRoom(at); }, [at]);  // before the room's own effects, which write into it
   const uid = data?.user.id; const was = useRef(uid);
   useEffect(() => { if (was.current && was.current !== uid) leaveRoom(); was.current = uid; }, [uid]);  // signed out or switched account
-  const id = at ?? live?.id; const on = !!uid && agreed === true && !!id;
+  const id = at ?? live?.id; const on = !!uid && door === 'open' && !!id;
   // Keyed by room: jumping straight from one room to another gives each its own connection.
   return <>{on && <div className={at ? 'h-full' : 'hidden'}><Room key={id} id={id} mini={!at} /></div>}
     <AnimatePresence>{on && !at && <Mini key={id} />}</AnimatePresence></>;

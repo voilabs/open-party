@@ -171,6 +171,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
         case 'circuit': toast(tt('room.refreshed_the_connection', m.name), { description: tt('room.sites_now_open_from_a') }); break;
         case 'transfer-closed': toast.dismiss('xfer'); if (m.declined) toast(tt('room.transfer_offer_declined')); break;
         case 'owner': setRoom((r: any) => r && { ...r, ownerId: m.ownerId }); toast(m.ownerId === meRef.current ? tt('room.you_own_this_room_now') : tt('room.now_owns_the_room', m.name)); announce(tt('room.now_owns_the_room', m.name)); break;
+        case 'verify': window.dispatchEvent(new Event('op:verify')); break;  // a confirmed address is required from now on
         case 'ping-point': { const k = Math.random().toString(36).slice(2); setPings((a) => [...a.slice(-12), { k, x: m.x, y: m.y, name: m.name, color: m.color }]); setTimeout(() => setPings((a) => a.filter((p) => p.k !== k)), 2200); break; }
         case 'q-played': toast(tt('room.opened_one_from_the_queue', m.name), { description: m.url }); break;
         case 'usage': { const left = hours(m.left); if (m.level >= 4) break;  // the browser closes and says why
@@ -1199,6 +1200,8 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
                 <Button size="sm" type="submit" disabled={!pwDraft || busy('pw')}>{tt('common.save')}</Button></>}
                 {room.hasPassword && <Button size="sm" type="button" variant="ghost" disabled={busy('pw')} onClick={async () => { if (await run('pw', { password: null })) { setPwDraft(''); toast(tt('room.password_removed')); } }}>{tt('common.remove')}</Button>}</Row></form>}
           </Card>
+          {(room.features?.pointer !== false || room.pointer === false) && <Card title={tt('room.in_the_room_people_can')}>
+            <Row t={tt('room.look_here_pointer')} d={tt('room.look_here_pointer_desc')}><Switch checked={room.pointer !== false} disabled={busy('pointer')} onCheckedChange={(v) => run('pointer', { pointer: v })} aria-label={tt('room.look_here_pointer')} /></Row></Card>}
           <Card title={tt('room.danger_zone')} danger><Row t={tt('room.close_browser')} d={tt('room.this_cant_be_undone_the')}>
             <Button variant="outline" className="border-red-500/40 text-red-400 hover:bg-red-500/10" disabled={busy('close')} onClick={async () => { if (await guard('close', closeBrowser)) setOpen?.(false); }}><Icon icon={PowerIcon} size={16} />{tt('common.close')}</Button></Row></Card>
         </> : <p className="px-1 text-[14px] text-[var(--muted)]">{tt('room.the_room_owner_and_moderators_2')}</p>}

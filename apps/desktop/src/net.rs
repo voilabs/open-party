@@ -25,6 +25,8 @@ pub fn api_url() -> String {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Bad { pub status: u16, pub msg: String, pub code: String, pub body: Value }
 impl std::fmt::Display for Bad { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.msg) } }
+impl Bad { /// The account has to confirm its email address first.
+    pub fn verify(&self) -> bool { self.status == 403 && self.body["error"] == "server.verify_your_email_first" } }
 pub type Got<T = Value> = std::result::Result<T, Bad>;
 
 #[derive(Default)]

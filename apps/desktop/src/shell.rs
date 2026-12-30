@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::{friends, i18n::{self, loc, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, lend::Lend, net::{self, J as _, net}, room::Room, views};
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum Route { Opening, Offline, Login, Register, Terms, Home, Discover, Settings(String), Invite(String), Room(String) }
+pub enum Route { Opening, Offline, Login, Register, Terms, Verify, Home, Discover, Settings(String), Invite(String), Room(String) }
 /// What several pages show: who is signed in, what the admin allows, the plan, the rooms and the friends.
 #[derive(Default)]
 pub struct Data { pub me: Value, pub cfg: Value, pub billing: Value, pub rooms: Option<Vec<Value>>, pub friends: Option<Value> }
@@ -179,7 +179,7 @@ impl Shell {
     }
     fn known(&mut self, user: Value, cx: &mut Context<Self>) {
         cx.global_mut::<Data>().me = user;
-        cx.later(net::get("/me/terms"), |s, r, cx| if matches!(r, Ok(ref v) if v["accepted"] == false) { s.go(Route::Terms, cx) } else { s.inside(cx) });
+        cx.later(net::get("/me/terms"), |s, r, cx| if matches!(r, Ok(ref v) if v["verify"] == true) { s.go(Route::Verify, cx) } else if matches!(r, Ok(ref v) if v["accepted"] == false) { s.go(Route::Terms, cx) } else { s.inside(cx) });
     }
     /// Signed in and the terms accepted: open what was asked for, and keep the lists fresh.
     fn inside(&mut self, cx: &mut Context<Self>) {
@@ -194,7 +194,9 @@ impl Shell {
         };
         look(self, cx); cx.every(5000, look);
     }
-    fn load_rooms(&mut self, cx: &mut Context<Self>) { cx.later(net::get("/rooms"), |s, r, cx| if let Ok(Value::Array(a)) = r { let old = cx.global_mut::<Data>().rooms.replace(a); cx.defer(move |cx| crate::tell::look(old, cx)); s.resume(cx); s.tell_tray(cx); cx.refresh_windows() }); }
+    fn load_rooms(&mut self, cx: &mut Context<Self>) { cx.later(net::get("/rooms"), |s, r, cx| if let Ok(Value::Array(a)) = r { let old = cx.global_mut::<Data>().rooms.replace(a); cx.defer(move |cx| crate::tell::look(old, cx)); s.resume(cx); s.tell_tray(cx); cx.refresh_windows() } else if matches!(r, Err(ref e) if e.verify()) { s.unverified(cx) }); }
+    /// A confirmed address is required from now on, and this account has none: out of the room, to the page that says so.
+    fn unverified(&mut self, cx: &mut Context<Self>) { if matches!(self.route, Route::Verify | Route::Settings(_)) { return } self.polls += 1; self.leave(cx); self.go(Route::Verify, cx) }
     #[cfg(not(windows))] fn resume(&mut self, _: &mut Context<Self>) {}
     /// Started with the computer: the room that was using this connection goes on using it.
     #[cfg(windows)]
@@ -215,7 +217,7 @@ impl Shell {
             Route::Opening | Route::Offline => self.view = None,
             Route::Login | Route::Register if same && self.view.is_some() => {}
             Route::Login => self.view = Some(cx.new(|cx| views::auth::Auth::new(views::auth::Mode::Login, cx)).into()), Route::Register => self.view = Some(cx.new(|cx| views::auth::Auth::new(views::auth::Mode::Register, cx)).into()),
-            Route::Terms => self.view = Some(cx.new(views::auth::Terms::new).into()), Route::Home => self.view = Some(cx.new(views::home::Home::new).into()), Route::Discover => self.view = Some(cx.new(views::discover::Discover::new).into()),
+            Route::Verify => self.view = Some(cx.new(views::auth::Verify::new).into()), Route::Terms => self.view = Some(cx.new(views::auth::Terms::new).into()), Route::Home => self.view = Some(cx.new(views::home::Home::new).into()), Route::Discover => self.view = Some(cx.new(views::discover::Discover::new).into()),
             Route::Settings(p) => self.view = Some(cx.new(|cx| views::settings::Settings::new(p.clone(), cx)).into()), Route::Invite(c) => self.view = Some(cx.new(|cx| views::invite::Invite::new(c.clone(), cx)).into()),
         }
         self.route = r; let inside = matches!(self.route, Route::Room(_)); if let Some(r) = &self.room { r.update(cx, |r, cx| r.shown(inside, cx)) }
@@ -383,7 +385,7 @@ impl Render for Shell {
             (Route::Opening, _) => splash(),
             (Route::Offline, _) => col(0.).size_full().items_center().justify_center().child(div().font_weight(FontWeight::MEDIUM).child(tt("common.cant_reach_the_server"))).child(dim(tt("common.trying_again_every_few_seconds"), 14.).mt(px(4.))).child(btn("retry", tt("common.try_now"), V::Outline).mt(px(16.)).h(px(36.)).rounded(px(12.)).bg(wh(0.)).on_click(cx.listener(|s, _, _, cx| s.start(cx)))).into_any_element(),
             (Route::Room(_), _) => { let full = window.is_fullscreen() || self.room.as_ref().is_some_and(|r| r.read(cx).theatre || r.read(cx).set_open.is_some()); div().size_full().flex().when(!full, |d| d.child(self.dock(bar, cx))).children(self.room.clone().map(|r| div().flex_1().min_w_0().h_full().child(r))).into_any_element() }
-            (Route::Login | Route::Register | Route::Terms | Route::Invite(_), Some(v)) => div().size_full().child(v.clone()).into_any_element(),
+            (Route::Login | Route::Register | Route::Terms | Route::Verify | Route::Invite(_), Some(v)) => div().size_full().child(v.clone()).into_any_element(),
             (_, Some(v)) => { let pad = 32.; let slide = self.slide; let mini = self.room.is_some();
                 div().size_full().flex().child(self.dock(bar, cx))
                     .child(div().flex_1().min_w_0().h_full().pt(px(bar)).child(div().id("page").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(div().w_full().max_w(px(1200.)).mx_auto().px(px(pad)).pt(px(if bar > 0. { 24. } else { 48. })).pb(px(if mini { 320. } else { 48. })).children(self.notice(cx))
@@ -414,6 +416,9 @@ pub fn splash() -> AnyElement {
 
 // ---- what pages ask for ----
 /// A finished sign-in: find out who it is and go inside.
+/// The door is asked again: is the address confirmed, are the terms accepted?
+pub fn door(cx: &mut App) { with(cx, |s, cx| { let me = data(cx).me.clone(); s.known(me, cx) }) }
+pub fn unverified(cx: &mut App) { with(cx, |s, cx| s.unverified(cx)) }
 pub fn signed_in(cx: &mut App) { with(cx, |s, cx| s.start(cx)) }
 pub fn inside(cx: &mut App) { with(cx, |s, cx| s.inside(cx)) }
 /// Another language: everything on screen is made again in it.

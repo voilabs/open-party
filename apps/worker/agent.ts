@@ -94,6 +94,8 @@ async function start(room: string, fresh = false, saved?: string, size?: { w: nu
     // so it stays where openbox put it (maximized, full screen).
     mkdirSync(`${dir}/profile/chrome`, { recursive: true });
     writeFileSync(`${dir}/profile/chrome/userChrome.css`, '* { -moz-window-dragging: no-drag !important; }\n' +
+      // One tab left: it has no close button.
+      '.tabbrowser-tab:only-of-type .tab-close-button { display: none !important; }\n' +
       // Downloads and history are off: their buttons and menu entries go too.
       '.urlbarView, #extension-new-tab-notification, #extension-new-tab-notification-container, #extension-homepage-notification { display: none !important; }\n' + // App menu: only New Tab, Bookmarks, Find and Zoom are left; windows, private mode, passwords, add-ons, print, save,
       // settings, more tools, help and quit are gone (the matching policies block them too).

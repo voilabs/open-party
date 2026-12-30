@@ -11,6 +11,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const { json, ...rest } = init;
   const r = await fetch(RT.apiUrl + '/api' + path, { credentials: 'include', ...rest, headers: { ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...(rest.headers || {}) }, body: json !== undefined ? JSON.stringify(json) : rest.body });
   const d = await r.json().catch(() => ({}));
+  if (r.status === 403 && d.error === 'server.verify_your_email_first') window.dispatchEvent(new Event('op:verify'));  // the door (shell/app.tsx) asks again
   if (!r.ok) throw Object.assign(new Error(say(d.error || d.message) || tt('common.error', r.status)), { status: r.status });
   return d as T;
 }

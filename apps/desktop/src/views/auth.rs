@@ -205,3 +205,32 @@ impl Render for Terms {
             .child(sentence("desktop.dont_want_to_accept", vec![data, out]).w(px(414.)).mt(px(20.)).text_size(px(14.)).line_height(px(22.75)).text_color(c(MUTED))))
     }
 }
+
+/// Signed in, but the address isn't confirmed and has to be. The first look sends the link; then it waits for the click, which
+/// may happen on another device, and lets the person in by itself.
+pub struct Verify { busy: bool, err: String, at: Option<Instant> }
+/// When the link was last sent, and to whom: coming back to this page sends no second one.
+static SENT: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
+impl Verify {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let to = data(cx).me.s("email").to_string(); let at = SENT.lock().unwrap().as_ref().filter(|x| x.0 == to && x.1.elapsed() < Duration::from_secs(600)).map(|x| x.1);
+        let mut s = Self { busy: false, err: String::new(), at }; if at.is_none() { s.send(false, cx) }
+        let mut n = 0; cx.every(1000, move |_, cx| { n += 1; if n % 5 == 0 { cx.later(net::get("/me/terms"), |_, r, cx| if matches!(r, Ok(ref v) if v["verify"] == false) { shell::refresh_me(cx); shell::door(cx) }) } cx.notify(); true }); s
+    }
+    fn send(&mut self, again: bool, cx: &mut Context<Self>) {
+        if self.busy { return } self.busy = true; self.err.clear(); let to = data(cx).me.s("email").to_string();
+        cx.later(net::post("/auth/send-verification-email", json!({ "email": to.clone(), "callbackURL": app_url() })), move |s, r, cx| { s.busy = false; match r {
+            Ok(_) => { let now = Instant::now(); s.at = Some(now); *SENT.lock().unwrap() = Some((to, now)); if again { shell::toast(Say::Good, tt("auth.sent_again"), cx) } }
+            Err(e) => s.err = tt(if e.status == 429 { "auth.too_many_attempts_wait_a" } else { "auth.couldnt_send_the_link" }) } });
+    }
+}
+impl Render for Verify {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let to = data(cx).me.s("email").to_string(); let wait = self.at.map_or(0, |t| 60u64.saturating_sub(t.elapsed().as_secs())); let off = self.busy || wait > 0;
+        let word = if self.busy { tt("auth.one_moment") } else if wait > 0 { tf("auth.send_again_in", &[&wait]) } else { tt("auth.send_the_link_again") };
+        let sub = if self.at.is_some() { tf("auth.we_sent_a_link_to", &[&to, &""]) } else { tf("auth.confirm_this_address_to_go_on", &[&to]) };
+        frame("verify", tt("auth.verify_your_email"), Some(sub), col(0.).child(div().mb(px(20.)).text_size(px(14.)).line_height(px(19.)).text_color(c(MUTED)).child(tt("auth.press_the_link_and_you_are_in"))).children(oops(&self.err))
+            .child(wide("resend", V::Soft, word, off).on_click(cx.listener(move |s, _, _, cx| if !off { s.send(true, cx) })))
+            .child(line(24.).mt(px(24.)).text_size(px(14.)).child(link("out", tt("common.sign_out")).on_click(|_, _, cx| shell::sign_out(cx))).child(link("account", tt("common.my_account")).on_click(|_, _, cx| shell::go(Route::Settings("profile".into()), cx)))))
+    }
+}

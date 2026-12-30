@@ -11,6 +11,7 @@ import { allow } from './ratelimit';
 import { roomAccess } from './access';
 import { roomHas } from './plans';
 import { hasAccepted } from './legal';
+import { mustVerify } from './mail';
 import { getSession, publish } from './sessions';
 import { getWorker } from './workers';
 
@@ -115,6 +116,7 @@ export async function upgradeTunnel(req: Request, srv: { upgrade(r: Request, o: 
   if (req.headers.get('origin')) return new Response('bad origin', { status: 403 });  // the app sends none: no web page may open this
   const device = await deviceOf(req.headers); if (!device) return new Response('unauthorized', { status: 401 });
   if (!(await allow(`tunnel:${device.user.id}`, 30, 60))) return new Response('slow down', { status: 429 });
+  if (await mustVerify(device.user)) return new Response('verify', { status: 403 });
   if (!(await hasAccepted(device.user.id))) return new Response('terms', { status: 403 });
   const room = new URL(req.url).searchParams.get('room') ?? '';
   const no = await refusal(room, device.user.id); if (no) return new Response(no, { status: 403 });

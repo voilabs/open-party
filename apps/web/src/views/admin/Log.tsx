@@ -26,6 +26,7 @@ function what(e: E): React.ReactNode {
     case 'worker.edit': return typeof e.detail?.enabled === 'boolean' ? (e.detail.enabled ? tt('admin.log.server_started_taking_new_sessions', e.target) : tt('admin.log.server_stopped_taking_new_sessions', e.target)) : tt('admin.log.most_sessions_on_server_set', e.target, e.detail?.maxSessions);
     case 'worker.code': return e.detail?.kind === 'turn' ? tt('admin.log.turn_code_made') : tt('admin.log.server_code_made');
     case 'machine.update': return tt('admin.log.machines_updated', ((e.detail?.ids ?? []) as string[]).map((x) => (x === 'main' ? tt('admin.updates.main_server') : x)).join(', '));
+    case 'mail.config': return tt('admin.log.mail_settings_changed'); case 'mail.template': return tt('admin.log.mail_template_changed'); case 'mail.test': return tt('admin.log.mail_tested');
     case 'turn.config': return tt('admin.log.turn_changed');
     case 'exit.config': return tt('admin.log.exit_changed', ({ tor: tt('admin.exit.tor'), direct: tt('admin.exit.direct'), proxy: tt('admin.exit.proxy'), turn: tt('admin.exit.turn') } as Record<string, string>)[e.detail?.mode] ?? '');
     case 'worker.remove': return tt('admin.log.server_was_removed', e.target);

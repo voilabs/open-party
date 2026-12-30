@@ -44,7 +44,7 @@ function effective(room: typeof schema.rooms.$inferSelect, _st: Settings, lim: L
 /** The room's stream settings and what it may do, as clients see them. `plan` says what the owner's plan allows. */
 export function roomView(room: typeof schema.rooms.$inferSelect, st: Settings, lim: Limits) {
   const e = effective(room, st, lim); st = lim.s;
-  return { quality: e.quality, fps: e.fps, codec: e.codec, viewport: e.viewport, viewW: e.viewW, viewH: e.viewH, locked: lockedKeys(st), features: featuresOf(st, lim.blocked),
+  return { quality: e.quality, fps: e.fps, codec: e.codec, viewport: e.viewport, viewW: e.viewW, viewH: e.viewH, locked: lockedKeys(st), pointer: room.pointer, features: room.pointer ? featuresOf(st, lim.blocked) : { ...featuresOf(st, lim.blocked), pointer: false },
     maxMembers: Math.min(room.maxMembers, lim.maxMembers), plan: { name: lim.plan, maxQuality: lim.maxQuality, maxFps: lim.maxFps, maxMembers: lim.maxMembers, role: lim.roles[0] ?? null } };
 }
 export function streamCfg(room: typeof schema.rooms.$inferSelect, display: number, st: Settings, lim: Limits) {
