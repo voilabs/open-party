@@ -42,7 +42,10 @@ Tek sunucuda tüm servisler. Yatay: ek `worker`+`streamer` çiftleri `WORKER_ID`
 
 ## Panelden güncelleme
 Hiçbir konteynere Docker erişimi verilmez. Panel (yalnızca Super Admin) `ops/ask/update` adında boş bir dosya bırakır; makinenin kendi systemd servisi (`openparty agent`, install.sh kurar) bunu görüp normal `openparty update` komutunu çalıştırır ve durumu `ops/state/state.json` dosyasına yazar. Konteynerler bu dosyayı yalnızca okuyabilir. Paneli ele geçiren biri en fazla en yeni sürümün kurulmasını isteyebilir. Uzak yayın sunucularına aynı istek streamer ajanı üzerinden gider (`/machine`, `/machine/update`).
-Çalışan ve en yeni sürüm, CI'ın imajlara koyduğu etiketlerden okunur (`updates.ts`). Dokploy kurulumları, systemd'siz makineler ve yalnızca TURN çalıştıran makineler panelden güncellenemez.
+Çalışan ve en yeni sürüm, CI'ın imajlara koyduğu etiketlerden okunur (`updates.ts`). Dokploy kurulumları ve systemd'siz makineler panelden güncellenemez.
+Yalnızca TURN çalıştıran makineye dışarıdan ulaşılmaz: "güncelle" isteğini, şifrelerini sorduğu `POST /api/turn/sync` cevabında alır (`update <istek>`, her istek bir kez), ne durumda olduğunu da aynı istekle bildirir (`x-state`). Sürümü, indirdiği dosyaların commit'idir (`ops/version`).
+
+Yeni TURN sunucusu: Süper Admin panelde kod üretince iki saat içinde ilk kez görünen makine "eklenen" sayılır. Backend 3478'den röle alabildiği anda adresini kullanıma koyar (`join`, `turn.ts`); port kapalıysa her eşitlemede yeniden dener.
 
 ## TURN şifresi
 coturn şifreleri komut satırından değil bellekteki küçük bir veritabanından okur (`infra/turn/start.sh`), bu yüzden yeniden başlamadan değişir. TURN makinesindeki servis 15 saniyede bir `POST /api/turn/sync` ile hangi şifreleri tutması gerektiğini sorar ve elindekilerin özetini bildirir; anahtarı sunucu kodundan gelir. Yeni şifre, dinleyen bütün TURN makineleri onu alana kadar kullanılmaz; eskisi, onunla verilmiş 6 saatlik kimlikler bitene kadar geçerli kalır. API her adrese gerçekten bağlanıp (`turncheck.ts`) "cevap yok" ile "şifre yanlış" durumunu ayırır.

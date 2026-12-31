@@ -1,9 +1,11 @@
 // Updating the machines from the admin panel. Nothing here touches Docker: each machine has a small service of its own (install.sh,
 // "updates from the admin panel") that runs `openparty update` when a file appears in ops/ask, and reports in ops/state. This
-// machine's are mounted here; a streaming server's are reached through its agent. Installs without the service (Dokploy, a
+// machine's are mounted here; a streaming server's are reached through its agent; a TURN machine reports, and is asked, when it
+// comes for its secrets (turn.ts). Installs without the service (Dokploy, a
 // plain compose file) have no /ops, and the page says so.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { redis } from './redis';
+import { askTurnUpdate, turnUpdates } from './turn';
 import { health, listWorkers, workerApi } from './workers';
 
 export class UpdateError extends Error { constructor(public status: number, msg: string) { super(msg); } }
@@ -49,7 +51,7 @@ async function latest(fresh: boolean): Promise<Version | null> {
 const asked = (id: string) => `ow:update:asked:${id}`;   // a machine that is restarting cannot answer: remember that we asked
 export async function updatesAdmin(check = false) {
   const me = own(), list = (await listWorkers()).filter((w) => w.enabled);
-  const [newest, far] = await Promise.all([latest(check), Promise.all(list.map(async (w) => {
+  const [newest, relays, far] = await Promise.all([latest(check), turnUpdates(), Promise.all(list.map(async (w) => {
     // A server from before this feature answers "not found": it is there, but has to be updated by hand once.
     const [m, h, was] = await Promise.all([workerApi.machine(w).then((x: Machine | null) => ({ up: true, m: x }), (e) => ({ up: (e as Error).message === 'not found', m: null })), health(w.id), redis.get(asked(w.id))]);
     return { id: w.id, up: m.up, m: m.m, live: h?.live ?? 0, asked: !!was };
@@ -59,14 +61,18 @@ export async function updatesAdmin(check = false) {
   const row = (id: string, m: Machine | null, up: boolean, live: number, was: boolean, names: string[] = []) => ({
     id, names, live, up, asked: was, supported: !!m, alive: !!m?.alive, pending: !!m?.pending, phase: m?.state?.phase ?? 'idle', step: m?.state?.step ?? '', error: m?.state?.error ?? '', built: !!m?.state?.built,
     version: m?.state?.revision ? { revision: m.state.revision, created: m.state.created } : null });
-  return { latest: newest, machines: [row('main', me, true, here.reduce((a, x) => a + x.live, 0), false, here.map((x) => x.id)), ...far.filter((x) => !here.includes(x)).map((x) => row(x.id, x.m, x.up, x.live, x.asked))] };
+  // A TURN server on one of those machines is updated together with it, too.
+  const known = new Set([me?.state?.id, ...far.map((f) => f.m?.state?.id)]), turn = relays.filter((m) => !known.has(m.id)).map((m) => ({ id: `turn:${m.id}`, name: m.name, turn: true, names: [] as string[], live: 0, up: m.alive, asked: false, supported: !!m.up, alive: m.alive && !!m.up, pending: m.pending,
+    phase: m.up?.phase ?? 'idle', step: m.up?.step ?? '', error: m.up?.error ?? '', built: false, version: m.up?.revision ? { revision: m.up.revision, created: m.up.created } : null }));
+  return { latest: newest, machines: [row('main', me, true, here.reduce((a, x) => a + x.live, 0), false, here.map((x) => x.id)), ...far.filter((x) => !here.includes(x)).map((x) => row(x.id, x.m, x.up, x.live, x.asked)), ...turn] };
 }
 /** The streaming servers first: asking them takes this API, and it goes away for a moment when its own turn comes. */
 export async function askUpdates(ids: string[]) {
-  const list = await listWorkers(), far = [...new Set(ids)].filter((i) => i !== 'main').map((i) => list.find((w) => w.id === i));
+  const list = await listWorkers(), relays = [...new Set(ids)].filter((i) => i.startsWith('turn:')), far = [...new Set(ids)].filter((i) => i !== 'main' && !i.startsWith('turn:')).map((i) => list.find((w) => w.id === i));
   if (far.some((w) => !w)) throw new UpdateError(404, 'server.not_found');
   const main = ids.includes('main'); if (main && !own()?.alive) throw new UpdateError(409, 'server.update_not_possible');
+  const told = await Promise.all(relays.map((i) => askTurnUpdate(i.slice(5))));
   const got = await Promise.allSettled(far.map(async (w) => { await workerApi.updateMachine(w!); await redis.set(asked(w!.id), '1', 'EX', 900); }));
   if (main) try { writeFileSync('/ops/ask/update', ''); } catch { throw new UpdateError(409, 'server.update_not_possible'); }
-  if (got.some((r) => r.status === 'rejected')) throw new UpdateError(409, 'server.update_not_possible');
+  if (told.includes(false) || got.some((r) => r.status === 'rejected')) throw new UpdateError(409, 'server.update_not_possible');
 }

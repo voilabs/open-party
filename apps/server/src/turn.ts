@@ -44,7 +44,9 @@ export async function iceServers(userId: string) {
 }
 /** For a streaming server: the secret in force, so the two can't drift apart, and the addresses only when the panel sets them. Its own may differ on purpose. */
 export async function streamerTurn() {
-  const p = await panel(), urls = p.streamerUrls.length ? p.streamerUrls : p.urls, secret = p.secret || env.turnSecret;
+  const p = await panel(), secret = p.secret || env.turnSecret;
+  // Servers that were only added to .env's leave the streaming servers on their own addresses, which can be private ones.
+  const urls = p.streamerUrls.length ? p.streamerUrls : env.turnUrls.length && env.turnUrls.every((u) => p.urls.includes(u)) ? [] : p.urls;
   return { ...(urls.length ? { urls } : {}), ...(secret ? { secret } : {}) };
 }
 
@@ -56,7 +58,16 @@ const SEEN = 'ow:turn:machines', ALIVE = 60_000;
 /** How busy the machine is, as it says itself. rx/tx: bytes since it started; `rate`: bits a second, both ways, since it last spoke. */
 type Load = { cpus: number; load: number; mem: number; free: number; rx: number; tx: number; up: number; rate?: number };
 /** `exit`: which key for the rooms' way out it has ('off': none); missing, like `load`, on machines from before that. */
-type Machine = { id: string; name: string; at: number; have: string[]; exit?: string; ip?: string; load?: Load };
+type Machine = { id: string; name: string; at: number; have: string[]; exit?: string; ip?: string; load?: Load; up?: Up; join?: Join };
+/** How far the machine's own updates are (updates.ts); missing on machines that can't be updated from the panel yet. `asked`: the last request it took. */
+type Up = { phase: 'idle' | 'working' | 'done' | 'failed'; step: string; revision: string; created: string; built: boolean; error: string; asked: string };
+/** A machine that was just added: its address goes into use as soon as it answers from here. known: that is done, and what happens to it now is up to the Süper Admin. */
+type Join = 'new' | 'closed' | 'full' | 'known';
+function readUp(v: string): Up | undefined {
+  const m = new Map(v.slice(0, 900).split(';').map((x) => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)] as [string, string]; })), g = (k: string, re: RegExp) => { const x = m.get(k) ?? ''; return re.test(x) ? x : ''; };
+  const phase = g('phase', /^(idle|working|done|failed)$/) as Up['phase'] | ''; if (!phase) return undefined;
+  return { phase, step: g('step', /^[a-z]{1,20}$/), revision: g('rev', /^[a-f0-9]{7,40}$/), created: g('made', /^[0-9TZ:.+-]{10,40}$/), built: m.get('built') === '1', asked: g('asked', /^[a-f0-9]{16}$/), error: Buffer.from(g('err', /^[A-Za-z0-9+/=]{1,600}$/), 'base64').toString('utf8').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300) };
+}
 function readLoad(v: string): Load | undefined {
   const m = new Map(v.slice(0, 300).split(';').map((x) => x.split('=') as [string, string])), n = (k: string) => { const x = Number(m.get(k) || NaN); return x >= 0 && x < 1e18 ? x : NaN; };
   const r = { cpus: n('cpus'), load: n('load'), mem: n('mem'), free: n('free'), rx: n('rx'), tx: n('tx'), up: n('up') }; return r.cpus > 0 && r.mem > 0 && Object.values(r).every((x) => !Number.isNaN(x)) ? r : undefined;
@@ -67,6 +78,44 @@ async function machines(): Promise<Machine[]> {
 }
 const alive = (m: Machine) => Date.now() - m.at < ALIVE;
 export const exitMachines = async () => (await machines()).map((m) => ({ ...m, alive: alive(m) }));
+
+// ---------- updating them ----------
+// Nothing reaches a TURN machine from here: it is told to update in the answer when it asks for its secrets, and which request that was.
+const ASK = (id: string) => `ow:turn:update:${id}`;
+export const turnUpdates = async () => Promise.all((await machines()).map(async (m) => { const ask = await redis.get(ASK(m.id)); return { ...m, alive: alive(m), pending: !!ask && ask !== m.up?.asked }; }));
+/** false: there is no such machine, or it can't be updated from here. */
+export async function askTurnUpdate(id: string) { const m = (await machines()).find((x) => x.id === id); if (!m?.up || !alive(m)) return false; await redis.set(ASK(id), randomBytes(8).toString('hex'), 'EX', 1800); return true; }
+
+// ---------- adding and taking out ----------
+const JOIN = 'ow:turn:join', hostOf = (url: string) => url.replace(/^turns?:/i, '').replace(/\?.*$/, '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+const ipsOf = async (host: string) => isIP(host) ? [host] : Promise.race([lookup(host, { all: true }).then((l) => l.map((x) => x.address), () => [] as string[]), Bun.sleep(1500).then(() => [] as string[])]);
+/** The next TURN machine that is new here belongs to the Süper Admin who just made a code: its address goes into use by itself. */
+export async function expectTurn(by: string) { if (!(await turnCfg()).secret) await setTurn({ secret: randomBytes(32).toString('hex') }, by); await redis.set(JOIN, by, 'EX', 2 * 3600); }
+/** Puts a machine's address into use, if it gives relays from here. */
+async function take(m: Machine, by: string | null): Promise<Join | 'ok'> {
+  const c = await turnCfg(); if (!m.ip || (await Promise.all(c.urls.map(hostOf).map(ipsOf))).flat().includes(m.ip)) return m.ip ? 'ok' : 'closed';
+  const at = isIP(m.ip) === 6 ? `[${m.ip}]` : m.ip, all = ['udp', 'tcp'].map((t) => `turn:${at}:3478?transport=${t}`), { iceServers: [s] } = await credentials(c.secret);
+  const state = await Promise.all(all.map((u) => checkTurn(u, s.username, s.credential))), good = all.filter((_, i) => state[i] === 'ok'); if (!good.length) return 'closed';
+  const now = (await turnCfg()).urls; if (now.length + good.length > 8) return 'full';
+  await setTurn({ urls: [...now, ...good].join(',') }, by); return 'ok';
+}
+const credentials = async (secret: string) => { const username = `${Math.floor(Date.now() / 1000) + 600}:checking`; return { iceServers: [{ username, credential: createHmac('sha1', secret).update(username).digest('base64') }] }; };
+/** true when it went into use just now. */
+async function join(id: string): Promise<boolean> {
+  if (!(await redis.set(`${JOIN}:${id}`, '1', 'EX', 12, 'NX'))) return false;
+  const m = (await machines()).find((x) => x.id === id); if (!m?.join || m.join === 'known') return false; const r = await take(m, null);
+  const cur = JSON.parse((await redis.hget(SEEN, id)) ?? 'null') as Machine | null; if (cur) { cur.join = r === 'ok' ? 'known' : r; await redis.hset(SEEN, id, JSON.stringify(cur)); } return r === 'ok';
+}
+/** By hand: for a machine whose address is not in use. */
+export async function useMachine(id: string, by: string) {
+  const m = (await machines()).find((x) => x.id === id && alive(x)); if (!m) throw new TurnError(404, 'server.not_found');
+  const r = await take(m, by); if (r === 'full') throw new TurnError(409, 'server.turn_too_many'); if (r !== 'ok') throw new TurnError(409, 'server.turn_closed');
+}
+/** Stops using a server's addresses. The last one stays: without any there is no picture. */
+export async function dropServer(host: string, by: string) {
+  const { urls } = await turnCfg(), left = urls.filter((u) => hostOf(u) !== hostOf(host)); if (left.length === urls.length) throw new TurnError(404, 'server.not_found'); if (!left.length) throw new TurnError(409, 'server.turn_last');
+  await setTurn({ urls: left.join(',') }, by);
+}
 async function turnKey() {
   const p = await panel(); if (p.key) return p.key;
   await db.insert(S).values({ key: MORE.key, value: seal(randomBytes(32).toString('hex')) }).onConflictDoNothing(); cache = null; return (await panel()).key;
@@ -86,16 +135,18 @@ export async function useNext(by: string | null = null) {
   if (done) await saved(); return done;
 }
 /** A TURN machine asks for the secrets it should take and says which it has. null: not one of ours. */
-export async function turnSync(key: string, m: { id: string; name: string; have: string; exit: string; ip: string; load: string }) {
+export async function turnSync(key: string, m: { id: string; name: string; have: string; exit: string; ip: string; load: string; state: string }) {
   const p = await panel(), a = Buffer.from(key), b = Buffer.from(p.key); if (!p.key || a.length !== b.length || !timingSafeEqual(a, b)) return null;
   const id = m.id.replace(/[^a-z0-9]/gi, '').slice(0, 32) || 'turn', have = m.have.split(',').filter((x) => /^[0-9a-f]{12}$/.test(x)).slice(0, 10);
-  const load = readLoad(m.load), last = load && JSON.parse((await redis.hget(SEEN, id)) ?? 'null') as Machine | null;
+  const load = readLoad(m.load), up = readUp(m.state), last = JSON.parse((await redis.hget(SEEN, id)) ?? 'null') as Machine | null;
+  const joining = last ? last.join : (await redis.getdel(JOIN)) ? 'new' as const : undefined;
   if (load && last?.load) { const sec = (Date.now() - last.at) / 1000, more = load.rx + load.tx - last.load.rx - last.load.tx;   // a restart counts from zero again
     if (sec >= 5 && sec < ALIVE / 1000 && more >= 0) load.rate = Math.round(more * 8 / sec); else if (sec < 5 && more >= 0) Object.assign(load, { rx: last.load.rx, tx: last.load.tx, rate: last.load.rate }); }
-  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have, ...(/^(off|[0-9a-f]{12})$/.test(m.exit) ? { exit: m.exit } : {}), ...(isIP(m.ip) ? { ip: m.ip } : {}), ...(load ? { load } : {}) }));
+  await redis.hset(SEEN, id, JSON.stringify({ name: m.name.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 60) || id, at: Date.now(), have, ...(/^(off|[0-9a-f]{12})$/.test(m.exit) ? { exit: m.exit } : {}), ...(isIP(m.ip) ? { ip: m.ip } : {}), ...(load ? { load } : {}), ...(up ? { up } : {}), ...(joining ? { join: joining } : {}) }));
   const changed = !!p.next && (await machines()).filter(alive).every((x) => x.have.includes(print(p.next))) && (await useNext());
   const cur = p.secret || env.turnSecret, list = [...new Set([cur, p.next, ...p.old.filter((o) => o.until > Date.now()).map((o) => o.secret)])].filter(Boolean);
-  return { changed, text: list.map((s) => `secret ${s}\n`).join('') + (await exitLine()) };
+  const ask = up && await redis.get(ASK(id));
+  return { changed, joined: joining && have.includes(print(cur)) ? join(id) : Promise.resolve(false), text: list.map((s) => `secret ${s}\n`).join('') + (ask && ask !== up.asked ? `update ${ask}\n` : '') + (await exitLine()) };
 }
 /** Whether each address takes our credentials, asked from here. Kept for half a minute. */
 async function check(): Promise<{ url: string; state: TurnState }[]> {
@@ -110,11 +161,13 @@ async function check(): Promise<{ url: string; state: TurnState }[]> {
 async function servers(checked: { url: string; state: TurnState }[], seen: Machine[], urls: string[], want: string) {
   const by = new Map<string, { url: string; state: TurnState | null }[]>();
   for (const url of urls) { const host = url.replace(/^turns?:/i, '').replace(/\?.*$/, '').replace(/:\d+$/, '').toLowerCase(); by.set(host, [...(by.get(host) ?? []), { url, state: checked.find((x) => x.url === url)?.state ?? null }]); }
-  const left = [...seen], tell = (m: Machine) => ({ id: m.id, name: m.name, at: m.at, alive: alive(m), running: m.have.length > 0, has: m.have.includes(want), load: m.load ?? null });
+  const left = [...seen], tell = (m: Machine) => ({ id: m.id, name: m.name, at: m.at, alive: alive(m), running: m.have.length > 0, has: m.have.includes(want), load: m.load ?? null, join: m.join ?? null });
   const out = await Promise.all([...by].map(async ([host, addresses]) => ({ host, addresses, ips: isIP(host.replace(/^\[|\]$/g, '')) ? [host.replace(/^\[|\]$/g, '')] : await Promise.race([lookup(host, { all: true }).then((l) => l.map((x) => x.address), () => [] as string[]), Bun.sleep(1500).then(() => [] as string[])]) })));
   const list = out.map(({ host, addresses, ips }) => { const i = left.findIndex((m) => m.ip && ips.includes(m.ip)), m = i >= 0 ? left.splice(i, 1)[0] : null; return { host, addresses, machine: m && tell(m) }; });
-  // One server and one machine: they are the same, also where the machine's address looks different from here (its own network, a proxy).
-  if (list.length === 1 && !list[0].machine && left.length === 1) list[0].machine = tell(left.pop()!);
+  // One server and one machine are the same where the addresses can't tell: the name leads to a private one from here, or nowhere.
+  // Not a machine that was added as another one, nor one with a different public address: that is a server of its own.
+  const inside = (ip: string) => /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd])/i.test(ip);
+  if (list.length === 1 && !list[0].machine && left.length === 1 && !left[0].join && (!left[0].ip || inside(left[0].ip) || !out[0].ips.length || out[0].ips.some(inside))) list[0].machine = tell(left.pop()!);
   return [...list, ...left.map((m) => ({ host: '', addresses: [] as { url: string; state: TurnState | null }[], machine: tell(m) }))];
 }
 
@@ -129,7 +182,7 @@ const URL_RE = /^turns?:([a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|\[[0-9a-f:.]+\])(:
 // The secret travels in the server code between | signs and in coturn's command line: plain characters only.
 const SECRET_RE = /^[A-Za-z0-9_\-+/=.~]{16,200}$/;
 /** null or empty puts a value back to .env's. While TURN machines are listening, a new secret waits until they have it. Open rooms learn the new values at once; their picture does not stop. */
-export async function setTurn(p: Partial<Record<Field, string | null>>, by: string) {
+export async function setTurn(p: Partial<Record<Field, string | null>>, by: string | null) {
   const todo: [Field, string][] = [];
   for (const k of Object.keys(K) as Field[]) { if (!(k in p)) continue; const v = (p[k] ?? '').trim();
     if (k === 'secret') { if (v && !SECRET_RE.test(v)) throw new TurnError(400, 'server.turn_bad_secret'); todo.push([k, v && seal(v)]); continue; }

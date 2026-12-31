@@ -21,6 +21,9 @@ export function Copyable({ label, text, only }: { label: string; text: string; o
     {only && <button type="button" onClick={() => copy(only)} className="mt-1.5 text-[12.5px] font-[500] text-[var(--muted)] underline-offset-4 transition-colors hover:text-[var(--fg)] hover:underline">{tt('admin.workers.code_only')}</button>}</div>;
 }
 
+/** The command that sets up a new machine of this kind. */
+export const setupCommand = (kind: Kind, code: string) => `curl -fsSL https://openparty.me/install.sh | sudo sh -s -- --mode ${kind} --join ${code}`;
+
 export function ServerCode({ open, onOpenChange, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; onAdd: () => void }) {
   const [kind, setKind] = useState<Kind>('node'); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (!open) { setCode(''); setKind('node'); } }, [open]);
@@ -33,7 +36,7 @@ export function ServerCode({ open, onOpenChange, onAdd }: { open: boolean; onOpe
           <Icon icon={ic} size={18} className={on ? undefined : 'text-[var(--muted)]'} /><span className="mt-2 block text-[13.5px] font-[600]">{name}</span><span className={cn('mt-0.5 block text-[12px] leading-snug text-[var(--muted)]')}>{desc}</span></button>; })}</div>
       {!code ? <Button className="w-full" disabled={busy} onClick={make}>{busy ? tt('admin.workers.code_making') : tt('admin.workers.code_make')}</Button>
         : <motion.div key={kind} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25, ease: [0.22, 1, 0.36, 1] }} className="space-y-4">
-          <Copyable label={tt('admin.workers.code_command')} text={`curl -fsSL https://openparty.me/install.sh | sudo sh -s -- --mode ${kind} --join ${code}`} only={code} />
+          <Copyable label={tt('admin.workers.code_command')} text={setupCommand(kind, code)} only={code} />
           <p className="flex gap-2.5 rounded-[12px] bg-amber-500/10 p-3 text-[12.5px] leading-relaxed"><Icon icon={SquareLock02Icon} size={16} className="mt-0.5 shrink-0 text-amber-500" />{tt('admin.workers.code_warning')}</p>
           {kind === 'node' ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-52 text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.workers.code_then_add')}</p><Button size="sm" variant="soft" onClick={() => { onOpenChange(false); onAdd(); }}>{tt('admin.workers.add_server')}</Button></div>
             : <p className="text-[12.5px] leading-relaxed text-[var(--muted)]">{tt('admin.workers.code_then_turn')}</p>}

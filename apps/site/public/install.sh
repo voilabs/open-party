@@ -188,6 +188,8 @@ fetch() {  # the source ends up in $SRC
   else
     work; say "$(t 'Downloading the files...' 'Dosyalar indiriliyor...')"
     dl "https://codeload.github.com/$REPO/tar.gz/$REF" "$TMP/src.tgz" || die "$(t "Could not download $REPO ($REF)." "$REPO ($REF) indirilemedi.")"
+    # Which version this is: GitHub writes the commit at the head of the file, and gives the files its time.
+    GOT=$(gzip -dc "$TMP/src.tgz" 2>/dev/null | head -c 2048 | tr -c 'a-z0-9=' '\n' | sed -n 's/^comment=\([0-9a-f]\{40\}\)$/\1/p' | head -n 1) || GOT=''
     mkdir -p "$TMP/src"; tar xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1; SRC=$TMP/src
   fi
   [ -f "$SRC/deploy/compose.yml" ] || die "$(t "No Open Party source in $SRC" "$SRC içinde Open Party kaynağı yok")"
@@ -196,7 +198,8 @@ place() {  # copies what this install needs from $SRC to $DIR; .env is never tou
   set -- deploy infra apps/worker/seccomp.json apps/streamer/exit.ts install.sh .env.example
   [ "$BUILD" != 1 ] || set -- deploy infra apps/web apps/site apps/server apps/worker apps/streamer apps/warp install.sh .env.example
   tar cf - -C "$SRC" --exclude=node_modules --exclude=.next --exclude=dist --exclude=.astro --exclude='.env' "$@" | tar xf - -C "$DIR"
-  ops_dirs; mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
+  ops_dirs; if [ -n "${GOT:-}" ]; then echo "$GOT|$(date -u -r "$SRC/install.sh" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)" > "$DIR/ops/version"; else rm -f "$DIR/ops/version"; fi
+  mv "$DIR/install.sh" "$DIR/openparty"; chmod +x "$DIR/openparty"; chmod go-w "$DIR/openparty"; chmod -R a+rX,go-w "$DIR/deploy" "$DIR/infra" "$DIR/apps"
 }
 
 # ---------- the questions ----------
@@ -372,7 +375,7 @@ node_name() { hostname 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' | cut -c1
 # ---------- updates from the admin panel ----------
 # No container gets to use Docker. The API and the streamer can only leave an empty file in ops/ask, and this machine's own
 # service then runs the same `openparty update` you would. The file says nothing: whoever breaks into the panel can ask for the
-# newest version, and for nothing else (and change the TURN secret, see below). What the service tells them back is in ops/state, which they can only read.
+# newest version, and for nothing else (and change the TURN secret, see below). A TURN machine hears it when it asks for its secrets. What the service tells them back is in ops/state, which they can only read.
 unit() { _u=$(get OP_PROJECT); echo "${_u:-openparty}-updates"; }
 can_remote() { [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
 ops_dirs() { mkdir -p "$DIR/ops/ask" "$DIR/ops/state" "$DIR/ops/turn"; chmod 755 "$DIR/ops" "$DIR/ops/state" "$DIR/ops/turn"; [ -s "$DIR/ops/id" ] || random | cut -c1-16 > "$DIR/ops/id"; chown 1000:1000 "$DIR/ops/ask" 2>/dev/null || true; }   # 1000: who the containers run as
@@ -406,6 +409,8 @@ running() {  # which build runs here, from the labels CI puts on the images
     _l=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "org.opencontainers.image.created"}}' "$_c" 2>/dev/null) || continue
     case "$_l" in *no\ value*) _l='|';; esac
     REV=$(printf '%s' "${_l%%|*}" | tr -cd 'a-f0-9'); MADE=$(printf '%s' "${_l#*|}" | tr -cd '0-9TZ:.+-'); break; done
+  # A machine with only TURN runs none of our images: the files it downloaded last.
+  if [ -z "$REV" ] && ! has api && ! has node && [ -s "$DIR/ops/version" ]; then _l=$(cat "$DIR/ops/version"); REV=$(printf '%s' "${_l%%|*}" | tr -cd 'a-f0-9'); MADE=$(printf '%s' "${_l#*|}" | tr -cd '0-9TZ:.+-'); fi
 }
 tell() {
   _st=''; [ "$PHASE" != working ] || _st=$(tr -cd 'a-z' < "$DIR/ops/step" 2>/dev/null) || _st=''
@@ -421,7 +426,7 @@ agent() {
     if [ -e "$_ask" ] || [ -L "$_ask" ]; then
       PHASE=working ERR=''; echo backup > "$DIR/ops/step"; rm -f "$DIR/ops/result"; tell; rm -rf "$_ask"
       ( if OP_AGENT=1 sh "$DIR/openparty" update --yes > "$DIR/ops/update.log" 2>&1; then _r=ok; else _r=no; fi; echo $_r > "$DIR/ops/result.new"; mv "$DIR/ops/result.new" "$DIR/ops/result" ) &
-      _p=$!; while [ ! -f "$DIR/ops/result" ] && kill -0 "$_p" 2>/dev/null; do tell; sleep 2; done
+      _p=$!; _i=0; while [ ! -f "$DIR/ops/result" ] && kill -0 "$_p" 2>/dev/null; do tell; [ $((_i % 3)) != 0 ] || report; _i=$((_i + 1)); sleep 2; done
       wait "$_p" 2>/dev/null || true
       # From here on with the new file.
       if [ "$(cat "$DIR/ops/result" 2>/dev/null)" = ok ]; then OP_PHASE='done'; export OP_PHASE; exec /bin/sh "$DIR/openparty" agent; fi
@@ -432,7 +437,7 @@ agent() {
 
 # ---------- the TURN secret from the admin panel ----------
 # The machine with TURN asks the API which secrets to take, so nobody has to sign in here to change it and no port is opened for
-# it. In the same way it gets the key for letting rooms out through this machine. ops/turn.key is what it proves itself with (from the server code), ops/turn.from where the API is.
+# it. In the same way it gets the key for letting rooms out through this machine, and hears that it should update. ops/turn.key is what it proves itself with (from the server code), ops/turn.from where the API is.
 turn_name() { case ",$(get COMPOSE_PROFILES)," in *,turn,*) echo turn;; *,localturn,*) echo coturn;; esac; }
 turn_admin() { _r=openparty.me; [ "$_t" = turn ] || _r=openparty.local; dc exec -T "$_t" turnadmin "$@" -r "$_r" -b /run/turn/db 2>/dev/null; }
 turn_has() { turn_admin -S | sed -n 's/\[openparty\.[a-z]*\][[:space:]]*$//p'; }
@@ -453,9 +458,13 @@ machine_load() {
   _cpu=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null) || _cpu=1
   awk -v c="$_cpu" -v l="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)" -v u="$(cut -d. -f1 /proc/uptime 2>/dev/null)" -v n="${_net:-rx=0;tx=0}" '$1=="MemTotal:"{t=$2}$1=="MemAvailable:"{f=$2}END{if(t)printf "cpus=%s;load=%s;mem=%.0f;free=%.0f;up=%s;%s",c,l,t*1024,f*1024,u,n}' /proc/meminfo 2>/dev/null || true
 }
-ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines and an "exit ..." one
+# How far an update is, for the panel. Only the service knows: PHASE and the rest are its own.
+machine_state() { [ -n "${PHASE:-}" ] || return 0; _st=''; [ "$PHASE" != working ] || _st=$(tr -cd 'a-z' < "$DIR/ops/step" 2>/dev/null) || _st=''
+  printf 'phase=%s;step=%s;rev=%s;made=%s;asked=%s;err=%s' "$PHASE" "$_st" "$REV" "$MADE" "$(cat "$DIR/ops/turn.asked" 2>/dev/null || true)" "$(printf '%s' "$ERR" | base64 | tr -d '\n')"; }
+report() { if [ -n "$(turn_name)" ] && ! has api && [ -s "$DIR/ops/turn.key" ]; then ask_api "${_now:-}" >/dev/null || true; fi; }
+ask_api() {  # ask_api SECRETS-IT-HAS : prints "secret ..." lines, an "exit ..." one, and "update ..." when the panel asks for that
   _have=$(for _s in $1; do printf '%s' "$_s" | sha256sum | cut -c1-12; done | tr '\n' ',')
-  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have" "x-exit: $(exit_has)" "x-ip: $(get TURN_PUBLIC_IP)" "x-load: $(machine_load)"
+  set -- "authorization: Bearer $(cat "$DIR/ops/turn.key")" "x-machine: $(cat "$DIR/ops/id")" "x-name: $(node_name)" "x-have: $_have" "x-exit: $(exit_has)" "x-ip: $(get TURN_PUBLIC_IP)" "x-load: $(machine_load)" "x-state: $(machine_state)"
   _url=$(cat "$DIR/ops/turn.from" 2>/dev/null || true)
   if has api; then _url=http://127.0.0.1:$(get HTTP_PORT); set -- "$@" "host: $(get API_URL | sed 's#^https*://##')"; fi
   # curl takes the headers from stdin, so the key is not in the list of processes.
@@ -472,6 +481,8 @@ sync_turn() {
   _now=$(turn_has) || _now=''
   _new=''; _said=$(ask_api "$_now") || _said=''
   exit_take "$(printf '%s\n' "$_said" | sed -n 's/^exit //p' | grep -E '^[A-Za-z0-9+/=]+$')"
+  _up=$(printf '%s\n' "$_said" | sed -n 's/^update //p' | grep -E '^[a-f0-9]{16}$' | head -n 1) || _up=''
+  if [ -n "$_up" ] && [ -n "${PHASE:-}" ] && ! has api && [ "$_up" != "$(cat "$DIR/ops/turn.asked" 2>/dev/null)" ]; then echo "$_up" > "$DIR/ops/turn.asked"; : > "$DIR/ops/ask/update"; fi
   _want=$(printf '%s\n' "$_said" | sed -n 's/^secret //p' | grep -E '^[A-Za-z0-9_+/=.~-]{16,200}$') || _want=''
   [ -n "$_want" ] || return 0   # no answer: what is here stays
   if [ "$_want" != "$(cat "$DIR/ops/turn/secrets" 2>/dev/null)" ]; then

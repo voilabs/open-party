@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { AnimatePresence, motion } from 'motion/react';
-import { Alert02Icon, CheckmarkCircle02Icon, CloudDownloadIcon, Copy01Icon, RefreshIcon, ServerStack01Icon } from '@hugeicons/core-free-icons';
+import { Alert02Icon, CheckmarkCircle02Icon, CloudDownloadIcon, Copy01Icon, RefreshIcon, Route01Icon, ServerStack01Icon } from '@hugeicons/core-free-icons';
 import { say, tt } from '@/i18n';
 import { Button, Icon } from '@/components/ui';
 import { confirmAsk } from '@/components/ask';
@@ -12,14 +12,15 @@ import { api, cn } from '@/lib/utils';
 import { Card, Failed, Line, Loading, Page, Tag, usePoll, when } from './kit';
 
 type Version = { revision: string; created: string };
-type Machine = { id: string; names: string[]; live: number; up: boolean; asked: boolean; supported: boolean; alive: boolean; pending: boolean; phase: 'idle' | 'working' | 'done' | 'failed'; step: string; error: string; built: boolean; version: Version | null };
+type Machine = { id: string; name?: string; turn?: boolean; names: string[]; live: number; up: boolean; asked: boolean; supported: boolean; alive: boolean; pending: boolean; phase: 'idle' | 'working' | 'done' | 'failed'; step: string; error: string; built: boolean; version: Version | null };
 type Data = { latest: Version | null; machines: Machine[] };
 const STEPS = ['backup', 'download', 'start'] as const;
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const busy = (m: Machine) => m.pending || (m.alive && m.phase === 'working') || (!m.up && m.asked);
-const old = (m: Machine, l: Version | null) => !!l && !!m.version && m.version.revision !== l.revision;
-const nameOf = (m: Machine) => m.id === 'main' ? tt('admin.updates.main_server') : m.id;
+/** A TURN server has only our files, not an image: right after a change they are newer than the images still being built. */
+const old = (m: Machine, l: Version | null) => !!l && !!m.version && m.version.revision !== l.revision && !(m.turn && Date.parse(m.version.created) > Date.parse(l.created));
+const nameOf = (m: Machine) => m.id === 'main' ? tt('admin.updates.main_server') : m.name ?? m.id;
 const versionOf = (v: Version) => tt('admin.updates.version', when(v.created), v.revision.slice(0, 7));
 
 /** Backup, download, restart: three bars, the current one breathing. */
@@ -51,9 +52,9 @@ export function Updates() {
 
   const check = async () => { setChecking(true); try { const r = await api<Data>('/admin/updates?check=1'); await load(); if (!r.latest) toast.error(tt('admin.updates.cant_check')); else if (!r.machines.some((m) => old(m, r.latest))) toast.success(tt('admin.updates.nothing_new')); } catch (e) { toast.error(say((e as Error).message)); } finally { setChecking(false); } };
   const update = async (list: Machine[]) => {
-    const live = list.reduce((a, m) => a + m.live, 0), main = list.some((m) => m.id === 'main');
+    const live = list.reduce((a, m) => a + m.live, 0), main = list.some((m) => m.id === 'main'), turn = list.some((m) => m.turn), node = list.some((m) => m.id !== 'main' && !m.turn);
     if (!(await confirmAsk({ title: list.length > 1 ? tt('admin.updates.ask_many', list.length) : tt('admin.updates.ask_one', nameOf(list[0])),
-      description: [live ? tt('admin.updates.ask_rooms', live) : '', main ? tt('admin.updates.ask_main') : tt('admin.updates.ask_node')].filter(Boolean).join(' '), confirm: tt('admin.updates.update'), danger: live > 0 }))) return;
+      description: [live ? tt('admin.updates.ask_rooms', live) : '', main ? tt('admin.updates.ask_main') : node ? tt('admin.updates.ask_node') : '', turn ? tt('admin.updates.ask_turn') : ''].filter(Boolean).join(' '), confirm: tt('admin.updates.update'), danger: live > 0 }))) return;
     setSending(true); try { await api('/admin/updates', { method: 'POST', json: { ids: list.map((m) => m.id) } }); toast.success(tt('admin.updates.asked')); } catch (e) { toast.error(say((e as Error).message)); } finally { setSending(false); await load(); }
   };
 
@@ -73,8 +74,8 @@ export function Updates() {
     </section>
     <Card flush title={tt('admin.updates.machines')}>{machines.map((m, i) => { const on = busy(m), late = old(m, latest);
       return <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.28, ease: EASE }}><Line>
-        <Icon icon={ServerStack01Icon} size={18} className="text-[var(--muted)]" />
-        <div className="min-w-0 flex-1 basis-52"><p className="text-[13.5px] font-[550]">{nameOf(m)}{m.names.length > 0 && <span className="ml-1.5 font-normal text-[var(--muted)]">{tt('admin.updates.with', m.names.join(', '))}</span>}</p>
+        <Icon icon={m.turn ? Route01Icon : ServerStack01Icon} size={18} className="text-[var(--muted)]" />
+        <div className="min-w-0 flex-1 basis-52"><p className="text-[13.5px] font-[550]">{nameOf(m)}{m.turn && <span className="ml-1.5 font-normal text-[var(--muted)]">{tt('admin.workers.code_turn')}</span>}{m.names.length > 0 && <span className="ml-1.5 font-normal text-[var(--muted)]">{tt('admin.updates.with', m.names.join(', '))}</span>}</p>
           <p className="mt-0.5 text-[12.5px] text-[var(--muted)]">{m.version ? versionOf(m.version) : m.built ? tt('admin.updates.built_here') : tt('admin.updates.version_unknown')}</p></div>
         {on ? <Tag tone="brand">{tt('admin.updates.updating')}</Tag> : !m.up ? <Tag tone="bad">{tt('common.no_response')}</Tag> : m.phase === 'failed' && m.alive ? <Tag tone="bad">{tt('admin.updates.failed')}</Tag>
           : late ? <Tag tone="warn">{tt('admin.updates.old')}</Tag> : m.version && latest ? <Tag tone="ok">{tt('admin.updates.current')}</Tag> : null}

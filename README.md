@@ -155,7 +155,9 @@ as in `/dokploy/example.com/app-api`. With a template you fill in the settings y
    No private network? Give `127.0.0.1` as the address, run a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
    on that machine with one name for `http://localhost:9400` and one for `http://localhost:9500`, and add the server in the admin panel with those `https://` names.
 3. Back on the API machine, run `openparty add-node NAME ADDRESS`. Repeat for as many streaming servers as you like.
-4. For TURN, use `openparty code turn` and `--mode turn`. That code leaves out the streaming secret.
+4. For TURN, press *Add TURN server* on the admin panel's *Servers* page and run the command it shows on the new machine. Once 3478
+   (TCP and UDP) and 49160-65535 (UDP) are open there, it goes into use by itself, and you update it from *Updates* like the others.
+   `openparty code turn` with `--mode turn` does it by hand. The code leaves out the streaming secret.
    From then on you change the TURN secret on the admin panel, under Servers > TURN settings: the machine fetches it over https within seconds,
    and running streams go on. A TURN machine from before this needs `openparty update` and `openparty connect CODE` once.
 5. Rooms go out through Tor unless you choose something else on the admin panel's *Room internet* page: the TURN machine

@@ -39,9 +39,9 @@ export function Workers() {
   const live = data?.reduce((a, w) => a + (w.health?.live ?? 0), 0) ?? 0, cap = data?.filter((w) => w.enabled).reduce((a, w) => a + w.maxSessions, 0) ?? 0;
   return <Page title={tt('common.servers')} desc={data?.length ? tt('admin.workers.servers_sessions_open_new_sessions', data.length, live, cap) : tt('admin.workers.machines_that_run_the_shared')} actions={<div className="flex flex-wrap gap-2">{me.super && <Button variant="soft" onClick={() => setCode(true)}><Icon icon={Key01Icon} />{tt('admin.workers.server_code')}</Button>}<Button onClick={() => setAdd(true)}><Icon icon={Add01Icon} />{tt('admin.workers.add_server')}</Button></div>}>
     {me.super && <h2 className="text-[15px] font-[600]">{tt('admin.workers.streaming_servers')}</h2>}
-    {!data ? err ? <Card flush><Failed why={err} retry={load} /></Card> : <div className="grid gap-4 lg:grid-cols-2">{[0, 1].map((i) => <div key={i} className="a-card h-48 animate-pulse" />)}</div>
+    {!data ? err ? <Card flush><Failed why={err} retry={load} /></Card> : <div className="grid gap-4 xl:grid-cols-2">{[0, 1].map((i) => <div key={i} className="a-card h-48 animate-pulse" />)}</div>
       : !data.length ? <Card flush><Empty>{tt('admin.workers.no_servers_registered_so_no')}</Empty></Card>
-      : <div className="grid gap-4 lg:grid-cols-2">{data.map((w, i) => { const h = w.health, [label, tone] = state(w);
+      : <div className="grid gap-4 xl:grid-cols-2">{data.map((w, i) => { const h = w.health, [label, tone] = state(w);
         return <motion.div key={w.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
           <Link href={`/admin/servers/${w.id}`} className="a-card group flex h-full flex-col p-6 transition-colors hover:bg-[var(--soft)]">
             <div className="flex items-center gap-3"><span className={cn('size-2.5 shrink-0 rounded-full', tone === 'ok' ? 'bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.15)]' : tone === 'bad' ? 'bg-[var(--red)]' : 'bg-[var(--subtle)]')} />
