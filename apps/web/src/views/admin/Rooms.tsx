@@ -16,7 +16,7 @@ export function Rooms() {
   const is = (r: Room, s: Show) => s === 'all' || (s === 'live' ? r.live : r.visibility === s); const k = q.trim().toLocaleLowerCase();
   const rows = all.filter((r) => is(r, show) && (!k || `${r.name ?? ''} ${r.owner ?? ''} ${r.id}`.toLocaleLowerCase().includes(k)));
   const end = async (r: Room) => { if (!(await confirmAsk({ title: r.name ? tt('common.end', r.name) : tt('admin.rooms.end_this_private_room'), description: tt('common.the_browser_closes_and_the'), confirm: tt('common.end_2'), danger: true }))) return; try { await api(`/admin/rooms/${r.id}`, { method: 'DELETE' }); toast.success(tt('common.this_room_has_ended')); } catch (e) { toast.error((e as Error).message); } load(); };
-  return <Page title={tt('common.rooms')} desc={tt('admin.rooms.for_private_rooms_you_only')}>
+  return <Page title={tt('common.rooms')} desc={tt('admin.rooms.of_a_private_room_you')}>
     <DataList label={tt('common.rooms')} rows={data ? rows : null} err={err} retry={load}
       tabs={<Pills<Show> label={tt('admin.rooms.filter_rooms')} value={show} onChange={setShow} options={([['all', tt('common.all')], ['live', tt('common.live')], ['public', tt('common.public')], ['private', tt('common.private')]] as [Show, string][]).map(([v, l]) => [v, l, all.filter((r) => is(r, v)).length])} />}
       bar={<SearchBox value={q} onChange={setQ} label={tt('admin.rooms.search_by_room_owner_or')} />}
@@ -24,8 +24,8 @@ export function Rooms() {
       head={[[tt('common.room')], [tt('common.owner'), 'max-md:hidden'], [tt('common.members_2'), 'max-lg:hidden'], [tt('common.stream'), 'max-lg:hidden'], [tt('common.status')], ['', 'text-right']]}
       row={(r) => { const pub = r.visibility === 'public'; return <Tr key={r.id}>
       <Td><span className="flex min-w-0 items-center gap-3"><span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', r.live ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'bg-[var(--fg)]/[.06] text-[var(--muted)]')}><Icon icon={pub ? Globe02Icon : LockIcon} size={18} /></span>
-        <span className="min-w-0"><span className={cn('block max-w-[28ch] truncate font-medium', !pub && 'text-[var(--muted)]')}>{pub ? r.name : tt('common.private_room')}</span><span className="block text-[12.5px] text-[var(--muted)]">{pub ? ago(r.createdAt) : <><span className="font-mono">{r.id.slice(0, 8)}</span> · {ago(r.createdAt)}</>}</span></span></span></Td>
-      <Td className="max-md:hidden">{pub ? <Link href={`/admin/users/${r.ownerId}`} className="hover:underline">{r.owner}</Link> : <span className="text-[var(--muted)]">–</span>}</Td>
+        <span className="min-w-0"><span className={cn('block max-w-[28ch] truncate font-medium', !pub && 'text-[var(--muted)]')}>{pub ? r.name : tt('common.private_room')}</span><span className="block text-[12.5px] text-[var(--muted)]">{pub ? ago(r.createdAt) : <><span className="font-mono">{r.id.slice(0, 8)}</span> · {ago(r.createdAt)}</>}</span><Link href={`/admin/users/${r.ownerId}`} className="block truncate text-[12.5px] text-[var(--muted)] hover:underline md:hidden">{r.owner}</Link></span></span></Td>
+      <Td className="max-md:hidden"><Link href={`/admin/users/${r.ownerId}`} className="hover:underline">{r.owner}</Link></Td>
       <Td className="whitespace-nowrap tabular-nums max-lg:hidden">{pub ? seats(r.members ?? 0, r.maxMembers ?? 0) : '–'}</Td>
       <Td className="whitespace-nowrap text-[13px] text-[var(--muted)] max-lg:hidden">{pub ? `${r.quality}p · ${r.fps} FPS${r.hasPassword ? ` · ${tt('common.has_a_password')}` : ''}` : '–'}</Td>
       <Td><span className="flex flex-wrap gap-1.5"><Tag tone={r.live ? 'ok' : 'off'}>{r.live ? pub ? tt('common.live_watching', r.viewers) : tt('common.live') : tt('common.asleep')}</Tag>{!!r.reports && <Link href={`/admin/rooms/${r.id}`} title={tt('admin.rooms.review_the_reported_room')}><Tag tone="bad">{tt('common.reports_2', r.reports)}</Tag></Link>}</span></Td>

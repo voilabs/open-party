@@ -5,10 +5,14 @@ use std::sync::{LazyLock, atomic::{AtomicBool, AtomicI64, Ordering::Relaxed}};
 use std::time::Instant;
 
 pub const KEY: &str = "ow:smooth";
+static ALLOWED: AtomicBool = AtomicBool::new(true);
 static ON: LazyLock<AtomicBool> = LazyLock::new(|| AtomicBool::new(crate::prefs::on(KEY, false)));
 static BORN: LazyLock<Instant> = LazyLock::new(Instant::now);
 static STEERED: AtomicI64 = AtomicI64::new(-1_000_000);
 pub fn on() -> bool { ON.load(Relaxed) }
+/// The room's owner has it or not (the panel's Stream page): without it the switch is hidden and nothing is drawn in between.
+pub fn allow(yes: bool) { ALLOWED.store(yes, Relaxed) }
+pub fn active() -> bool { on() && ALLOWED.load(Relaxed) }
 pub fn set(yes: bool) { ON.store(yes, Relaxed); crate::prefs::set(KEY, yes) }
 /// A click or a key went out: for a moment nothing is held back, so the picture answers at once.
 pub fn steered() { STEERED.store(BORN.elapsed().as_millis() as i64, Relaxed) }

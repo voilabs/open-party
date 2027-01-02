@@ -12,7 +12,9 @@ const nextConfig: NextConfig = {
       { source: "/kesfet", destination: "/discover", permanent: true },
       { source: "/r/:id/ayarlar", destination: "/r/:id/settings", permanent: true },
       { source: "/admin/plans", destination: "/admin/roles", permanent: true },
-      { source: "/admin/:page(features|stream|limits|access)", destination: "/admin/roles/base#settings", permanent: true },
+      { source: "/admin/:page(features|limits|access)", destination: "/admin/roles/base#settings", permanent: true },
+      // Not /admin/stream itself: browsers remember that it once led to the role page for good.
+      { source: "/admin/stream", destination: "/admin/streaming", permanent: false },
     ];
   },
   turbopack: {

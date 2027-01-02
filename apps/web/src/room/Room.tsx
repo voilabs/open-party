@@ -680,7 +680,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
               <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden>{pings.map((p) => <span key={p.k} className="ping-pt absolute" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, ['--c' as any]: p.color }}><i /><i /><b>{p.name}</b></span>)}</div>
               <video ref={video} playsInline autoPlay onPlaying={() => client.markLive()} className={cn('pointer-events-none h-full w-full object-contain', mode === 'ws' && 'hidden')} />
               <canvas ref={canvas} className={cn('pointer-events-none h-full w-full object-contain', mode !== 'ws' && 'hidden')} />
-              {smooth && !mini && stats.state === 'live' && <SmoothPicture key={mode} client={client} video={video} />}
+              {smooth && feat('smooth') && !mini && stats.state === 'live' && <SmoothPicture key={mode} client={client} video={video} />}
             </div>
             <div style={overBox} className={cn('pointer-events-none absolute z-20 overflow-hidden', overRound)} aria-hidden>
               {floats.map((f) => <span key={f.k} className="reaction absolute bottom-6 flex flex-col items-center" style={{ left: `${8 + f.x * 84}%` }}>
@@ -745,7 +745,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
             <Shortcuts cls={iconBtn} open={keysOpen} setOpen={setKeysOpen} hideTrigger onTour={() => { setKeysOpen(false); setTour(true); }} />
             <More cls={iconBtn} items={[
               { label: tt('room.ambient_light'), icon: SparklesIcon, sw: amb, on: toggleAmb },
-              ...(canSmooth() ? [{ label: tt('room.smooth_motion'), icon: Film01Icon, sw: smooth, on: () => setSmooth(!smooth) }] : []),
+              ...(feat('smooth') && canSmooth() ? [{ label: tt('room.smooth_motion'), icon: Film01Icon, sw: smooth, on: () => setSmooth(!smooth) }] : []),
               ...(phone && fs && isTouch && canControl ? [{ label: tt('room.touchpad'), icon: TouchInteraction01Icon, sw: padOn, on: togglePad }] : []),
               ...(compact && !stack ? [{ label: tt('room.theatre_mode'), icon: ClapperboardIcon, sw: theatre, on: toggleTheatre }] : []),
               ...(compact && canLock ? [{ label: tt('room.lock_the_mouse'), icon: CursorInWindowIcon, on: () => void toggleLock(), off: !canControl || stats.state !== 'live' }] : []),
@@ -1191,7 +1191,7 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
         </Card>
         <Card title={tt('room.my_connection')}><Row t={tt('room.stream_connection')} d={tt('room.only_affects_how_you_watch')}>
           <Select value={mode} onChange={(v) => setMode(v as any)} options={[['webrtc', 'WebRTC'], ['ws', 'WebSocket (TCP)']]} /></Row>
-          {canSmooth() && <Row t={tt('room.smooth_motion')} d={tt('room.smooth_motion_desc')}><Switch checked={smooth} onCheckedChange={setSmooth} aria-label={tt('room.smooth_motion')} /></Row>}</Card>
+          {room.features?.smooth !== false && canSmooth() && <Row t={tt('room.smooth_motion')} d={tt('room.smooth_motion_desc')}><Switch checked={smooth} onCheckedChange={setSmooth} aria-label={tt('room.smooth_motion')} /></Row>}</Card>
         {own ? <>
           <Card title={tt('common.access')}>
             <Row t={tt('room.visibility')} d={tt('room.public_rooms_are_listed_on')}><Select disabled={busy('vis')} value={room.visibility} onChange={(v) => run('vis', { visibility: v })} options={[['private', tt('common.private')], ...(room.features?.public === false && room.visibility !== 'public' ? [] : [['public', tt('common.public')] as [string, string]])]} /></Row>

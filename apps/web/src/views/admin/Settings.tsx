@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight01Icon, ArrowUpRight01Icon, Megaphone01Icon, Undo02Icon } from '@hugeicons/core-free-icons';
-import { tt , loc } from '@/i18n';
+import { tt, loc, say } from '@/i18n';
 import { Button, Icon, Input, Select, Switch } from '@/components/ui';
 import { api, cn } from '@/lib/utils';
 import { ago, SaveTop, Card, Failed, Line, Loading, Page, Pills, RoleTag } from './kit';
@@ -25,8 +25,10 @@ const TOGETHER = [sw('feat_queue', tt('common.queue'), tt('admin.settings.the_li
 const BROWSER = [sw('feat_clipboard', tt('common.clipboard'), tt('admin.settings.copy_and_paste_between_your')), sw('feat_route', tt('common.new_connection'), tt('admin.settings.moderators_asking_for_a_new')), sw('feat_homenet', tt('admin.settings.the_owners_own_internet'), tt('admin.settings.room_owners_lending_their'))];
 const ROOM = [sw('feat_passwords', tt('common.room_password'), tt('admin.settings.when_off_no_new_passwords')), sw('feat_transfer', tt('common.handing_over_ownership'), tt('admin.settings.a_room_owner_handing_the')), sw('publicRoomsEnabled', tt('common.public_rooms_2'), tt('admin.settings.when_off_discover_stays_empty'))];
 const free = tt('admin.settings.room_owner_decides');
-const CAPS = [pick('maxQuality', tt('admin.settings.highest_quality'), tt('admin.settings.the_room_owner_cannot_pick'), [[480, '480p'], [720, '720p'], [1080, '1080p']]), pick('maxFps', tt('admin.settings.highest_smoothness'), tt('admin.settings.a_higher_value_works_the'), [[24, '24 FPS'], [30, '30 FPS'], [48, '48 FPS'], [60, '60 FPS']])];
-const LOCKS = [pick('lockQuality', tt('common.quality'), tt('admin.settings.cannot_go_above_the_highest'), [[0, free], [480, '480p'], [720, '720p'], [1080, '1080p']]), pick('lockFps', tt('common.smoothness'), tt('admin.settings.cannot_go_above_the_highest'), [[0, free], [24, '24 FPS'], [30, '30 FPS'], [48, '48 FPS'], [60, '60 FPS']]), pick('lockCodec', tt('common.video_format'), tt('admin.settings.h_264_is_faster_with'), [['', free], ['h264', 'H.264'], ['vp8', 'VP8']]),
+/** Smooth motion: whether the people in a room may turn it on for themselves. */
+export const SMOOTH = [sw('feat_smooth', tt('admin.stream.frame_generation'), tt('admin.stream.people_in_a_room_can'))];
+export const CAPS = [pick('maxQuality', tt('admin.settings.highest_quality'), tt('admin.settings.the_room_owner_cannot_pick'), [[480, '480p'], [720, '720p'], [1080, '1080p']]), pick('maxFps', tt('admin.settings.highest_smoothness'), tt('admin.settings.a_higher_value_works_the'), [[24, '24 FPS'], [30, '30 FPS'], [48, '48 FPS'], [60, '60 FPS']])];
+export const LOCKS = [pick('lockQuality', tt('common.quality'), tt('admin.settings.cannot_go_above_the_highest'), [[0, free], [480, '480p'], [720, '720p'], [1080, '1080p']]), pick('lockFps', tt('common.smoothness'), tt('admin.settings.cannot_go_above_the_highest'), [[0, free], [24, '24 FPS'], [30, '30 FPS'], [48, '48 FPS'], [60, '60 FPS']]), pick('lockCodec', tt('common.video_format'), tt('admin.settings.h_264_is_faster_with'), [['', free], ['h264', 'H.264'], ['vp8', 'VP8']]),
   pick('lockViewport', tt('common.screen'), tt('admin.settings.whether_sites_open_in_their'), [['', free], ['desktop', tt('common.desktop')], ['mobile', tt('common.mobile')]]), pick('lockResolution', tt('admin.settings.browser_size'), tt('admin.settings.the_screen_size_of_the'), [['', free], ['1280x720', '1280 × 720'], ['1600x900', '1600 × 900'], ['1920x1080', '1920 × 1080']])];
 const PER_USER = [n('maxRoomsPerUser', tt('admin.settings.rooms_per_person'), tt('admin.settings.rooms_one_person_can_own'), 1, 100, tt('admin.settings.rooms'), true), n('maxSessionsPerUser', tt('admin.settings.open_browsers_per_person'), tt('admin.settings.browsers_running_at_the_same'), 1, 50, tt('admin.settings.browsers'), true),
   n('roomMaxMembers', tt('admin.settings.people_per_room'), tt('admin.settings.the_most_people_the_room'), 2, 50, tt('admin.settings.people'), true),
@@ -36,11 +38,10 @@ const PAY = [n('pastDueGraceDays', tt('admin.settings.grace_period'), tt('admin.
 const ACCESS = [sw('registrationOpen', tt('admin.settings.new_sign_ups'), tt('admin.settings.when_off_only_existing_accounts')), sw('regionChoice', tt('admin.settings.region_choice'), tt('admin.settings.when_on_they_can_pick')), sw('roomCreationEnabled', tt('admin.settings.opening_rooms'), tt('admin.settings.when_off_only_admins_can')), sw('browsersEnabled', tt('admin.settings.starting_new_browsers'), tt('admin.settings.turn_off_before_maintenance_running')), sw('chatUploads', tt('admin.settings.images_in_chat'), tt('admin.settings.when_off_images_and_screenshots')), sw('avatarUploads', tt('admin.settings.uploading_profile_photos'), tt('admin.settings.when_off_no_new_photos'))];
 const NOTICE = [text('announcement', tt('admin.settings.announcement'), tt('admin.settings.shown_to_everyone_above_the'), 300, { area: true, langs: true, ph: tt('admin.settings.maintenance_tonight_between_02_00') })];
 const LEGAL = [text('legalName', tt('admin.settings.name_or_company_name'), tt('admin.settings.your_full_name_or_the'), 200), text('legalAddress', tt('common.address'), tt('admin.settings.full_postal_address'), 500, { area: true }), text('legalEmail', tt('admin.settings.contact_email'), tt('admin.settings.privacy_questions_and_requests_arrive'), 320, { mail: true }), text('legalKep', tt('admin.settings.kep_address'), tt('admin.settings.for_companies_in_turkey_otherwise'), 200), text('legalRegistry', tt('admin.settings.registry_or_tax_number'), tt('admin.settings.for_companies_otherwise_leave_it'), 200)];
-const ALL = [...CHAT, ...TOGETHER, ...BROWSER, ...ROOM, ...CAPS, ...LOCKS, ...PER_USER, ...TIME, ...PAY, ...ACCESS, ...NOTICE, ...LEGAL]; const BY = new Map(ALL.map((r) => [r.k, r]));
-/** Every setting by page and card, for the role editor: the same names and controls as the settings pages. */
+const ALL = [...CHAT, ...TOGETHER, ...BROWSER, ...ROOM, ...CAPS, ...SMOOTH, ...LOCKS, ...PER_USER, ...TIME, ...PAY, ...ACCESS, ...NOTICE, ...LEGAL]; const BY = new Map(ALL.map((r) => [r.k, r]));
+/** The settings of the role editor by page and card, with the same names and controls. The picture's are on the Stream page, for every role at once. */
 export const SECTIONS: [string, [string, Row[]][]][] = [
   [tt('admin.settings.room_features'), [[tt('admin.settings.chat_and_reactions'), CHAT], [tt('admin.settings.watching_together'), TOGETHER], [tt('common.the_shared_browser'), BROWSER], [tt('common.room_settings'), ROOM]]],
-  [tt('common.stream'), [[tt('admin.settings.highest_values'), CAPS], [tt('admin.settings.fixed_values'), LOCKS]]],
   [tt('admin.settings.limits'), [[tt('admin.settings.per_person'), PER_USER], [tt('admin.settings.times'), TIME]]],
   [tt('common.access'), [[tt('admin.settings.doors'), ACCESS]]], [tt('common.site'), [[tt('admin.settings.announcement'), NOTICE]]]];
 export type { Row };
@@ -60,21 +61,35 @@ type Store = { values: Vals; defaults: Vals; saved: Record<string, { at: string;
 /** Admin and Süper Admin: only a Süper Admin gives or takes them. */
 export const superOnly = (r: { system?: string }) => r.system === 'admin' || r.system === 'superadmin';
 export type RoleRow = { id: string; name: string; color: string; sort: number; base?: boolean; badge?: string; system?: '' | 'superadmin' | 'admin'; products: string[]; overrides: Vals; perms: string[]; manual: number; subscribers: number };
-const Ctx = createContext<{ store: Store | null; roles: RoleRow[]; err: string; load: () => void; draft: Vals; set: (k: string, v: V) => void; drop: () => void; save: () => void; busy: boolean; bad: boolean }>(null!);
+/** Changes to roles made outside their own page, by role: a value, or null for everyone's. */
+type RoleDraft = Record<string, Record<string, V | null>>;
+const Ctx = createContext<{ store: Store | null; roles: RoleRow[] | null; rolesErr: string; err: string; load: () => void; draft: Vals; set: (k: string, v: V) => void; roleDraft: RoleDraft; setRole: (id: string, k: string, v: V | null) => void; drop: () => void; save: () => void; busy: boolean; bad: boolean }>(null!);
 export const useSettingsStore = () => useContext(Ctx);
 /** One draft for all settings pages: moving between them keeps what you changed until you save or drop it. */
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const [store, setStore] = useState<Store | null>(null); const [roles, setRoles] = useState<RoleRow[]>([]); const [err, setErr] = useState(''); const [draft, setDraft] = useState<Vals>({}); const [busy, setBusy] = useState(false);
-  const load = () => { setErr(''); api<Store>('/admin/settings').then(setStore).catch((e) => setErr(e.message)); api<RoleRow[]>('/admin/roles').then(setRoles).catch(() => {}); }; useEffect(load, []); const dirty = Object.keys(draft).length > 0;
+  const [store, setStore] = useState<Store | null>(null); const [roles, setRoles] = useState<RoleRow[] | null>(null); const [rolesErr, setRolesErr] = useState(''); const [roleDraft, setRoleDraft] = useState<RoleDraft>({}); const [err, setErr] = useState(''); const [draft, setDraft] = useState<Vals>({}); const [busy, setBusy] = useState(false);
+  const load = () => { setErr(''); setRolesErr(''); api<Store>('/admin/settings').then(setStore).catch((e) => setErr(e.message)); api<RoleRow[]>('/admin/roles').then(setRoles).catch((e) => setRolesErr(e.message)); }; useEffect(load, []); const dirty = Object.keys(draft).length > 0 || Object.keys(roleDraft).length > 0;
   useEffect(() => { if (!dirty) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [dirty]);
   const set = (k: string, v: V) => setDraft((d) => { const o = { ...d }; if (store && store.values[k] === v) delete o[k]; else o[k] = v; return o; });
+  const setRole = (id: string, k: string, v: V | null) => setRoleDraft((d) => { const mine = { ...d[id] }; if ((roles?.find((r) => r.id === id)?.overrides[k] ?? null) === v) delete mine[k]; else mine[k] = v;
+    const o = { ...d, [id]: mine }; if (!Object.keys(mine).length) delete o[id]; return o; });
   const bad = Object.entries(draft).some(([k, v]) => problem(BY.get(k)!, v));
   // Going back to the default is stored as "no value of my own", so a later .env change applies again.
-  const save = async () => { if (!store || bad) return; setBusy(true); try { await api('/admin/settings', { method: 'PUT', json: Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v === store.defaults[k] ? null : v])) }); setDraft({}); setStore(await api<Store>('/admin/settings')); toast.success(tt('common.saved')); } catch (e) { toast.error((e as Error).message); } setBusy(false); };
-  return <Ctx.Provider value={{ store, roles, err, load, draft, set, drop: () => setDraft({}), save, busy, bad }}>{children}</Ctx.Provider>;
+  const save = async () => { if (!store || bad) return; setBusy(true);
+    try {
+      if (Object.keys(draft).length) { await api('/admin/settings', { method: 'PUT', json: Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v === store.defaults[k] ? null : v])) }); setDraft({}); setStore(await api<Store>('/admin/settings')); }
+      if (Object.keys(roleDraft).length) {
+        // On top of each role as it is now: what somebody changed on its own page meanwhile stays.
+        let now = await api<RoleRow[]>('/admin/roles');
+        for (const [id, d] of Object.entries(roleDraft)) { const r = now.find((x) => x.id === id);
+          if (r) now = await api<RoleRow[]>(`/admin/roles/${id}`, { method: 'PATCH', json: { overrides: Object.fromEntries(Object.entries({ ...r.overrides, ...d }).filter(([, v]) => v !== null)) } });
+          setRoleDraft((all) => { const o = { ...all }; delete o[id]; return o; }); }
+        setRoles(now); }
+      toast.success(tt('common.saved')); } catch (e) { toast.error(say((e as Error).message)); } setBusy(false); };
+  return <Ctx.Provider value={{ store, roles, rolesErr, err, load, draft, set, roleDraft, setRole, drop: () => { setDraft({}); setRoleDraft({}); }, save, busy, bad }}>{children}</Ctx.Provider>;
 }
 export function SaveBar({ rail }: { rail: boolean }) {
-  const { draft, drop, save, busy, bad } = useContext(Ctx); const keys = Object.keys(draft);
+  const { draft, roleDraft, drop, save, busy, bad } = useContext(Ctx); const keys = [...Object.keys(draft), ...Object.values(roleDraft).flatMap((d) => Object.keys(d))];
   return <SaveTop open={keys.length > 0} busy={busy} bad={bad} onDrop={drop} onSave={save} title={keys.map(settingName).join(', ')} text={bad ? tt('common.a_field_needs_fixing') : keys.length === 1 ? tt('admin.settings.changed', settingName(keys[0])) : tt('admin.settings.settings_changed', keys.length)} />;
 
 }
@@ -94,9 +109,10 @@ export function Control({ r, v, set, id }: { r: Row; v: V; set: (v: V) => void; 
 /** Roles that give this setting another value: shown under it, each a link to the role. */
 const Others = ({ k, roles }: { k: string; roles: RoleRow[] }) => { const o = roles.filter((r) => k in r.overrides); if (!o.length) return null;
   return <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--muted)]">{tt('admin.settings.in_roles')}{o.map((r) => <Link key={r.id} href={`/admin/roles/${r.id}#${k}`} className="inline-flex items-center gap-1.5 hover:opacity-80"><RoleTag name={`${r.name}: ${settingValue(k, r.overrides[k])}`} badge={r.badge} /></Link>)}</p>; };
-/** A card of settings. Switches and pickers sit on the right of their row; text fields get the full width under their label. */
-export function Rows({ title, desc, rows, side }: { title: string; desc?: string; rows: Row[]; side?: React.ReactNode }) {
-  const { store, roles, err, load, draft, set } = useContext(Ctx);
+/** A card of settings. Switches and pickers sit on the right of their row; text fields get the full width under their label.
+ *  bare: without the roles that have another value, where the page shows the roles itself. */
+export function Rows({ title, desc, rows, side, bare }: { title: string; desc?: string; rows: Row[]; side?: React.ReactNode; bare?: boolean }) {
+  const { store, roles: every, err, load, draft, set } = useContext(Ctx); const roles = bare ? [] : every ?? [];
   return <Card title={title} desc={desc} side={side} flush>{!store ? err ? <Failed why={err} retry={load} /> : <Loading n={rows.length} /> : <div className="divide-y divide-[var(--line)]">{rows.map((r) => { const v = r.k in draft ? draft[r.k] : store.values[r.k], def = store.defaults[r.k], own = store.saved[r.k], bad = problem(r, v), wide = r.f.type === 'text', dirty = r.k in draft;
     const meta = bad ? <p role="alert" className="mt-1.5 text-[12.5px] text-[var(--red)]">{bad}</p> : (v !== def || own) && <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--subtle)]">{own && <span>{own.by ? tt('admin.settings.changed_by', own.by, ago(own.at)) : tt('admin.settings.changed_2', ago(own.at))}</span>}{v !== def && <button type="button" className="inline-flex items-center gap-1 text-[var(--muted)] transition-colors hover:text-[var(--fg)]" onClick={() => set(r.k, def)}><Icon icon={Undo02Icon} size={12} />{def === '' ? tt('common.clear') : tt('admin.settings.back_to_default', settingValue(r.k, def))}</button>}</p>;
     const head = <><p id={`s-${r.k}`} className="flex items-center gap-2 text-[13.5px] font-[550]">{r.t}<AnimatePresence>{dirty && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="size-1.5 rounded-full bg-[var(--accent)]" title={tt('admin.settings.not_saved')} />}</AnimatePresence></p><p className="mt-0.5 max-w-[60ch] text-[12.5px] leading-relaxed text-[var(--muted)]">{r.d}</p></>;
@@ -111,12 +127,11 @@ function AllOf({ rows }: { rows: Row[] }) {
 
 export const Features = () => { const { store, draft } = useContext(Ctx); const rows = [...CHAT, ...TOGETHER, ...BROWSER, ...ROOM]; const on = store ? rows.filter((r) => (r.k in draft ? draft[r.k] : store.values[r.k])).length : 0;
   return <Page title={tt('admin.settings.room_features')} desc={`${tt('admin.settings.a_feature_you_turn_off')}${store ? ` ${tt('admin.settings.of_features_are_on', rows.length, on)}` : ''}`}><Rows title={tt('admin.settings.chat_and_reactions')} rows={CHAT} side={<AllOf rows={CHAT} />} /><Rows title={tt('admin.settings.watching_together')} rows={TOGETHER} side={<AllOf rows={TOGETHER} />} /><Rows title={tt('common.the_shared_browser')} rows={BROWSER} side={<AllOf rows={BROWSER} />} /><Rows title={tt('common.room_settings')} desc={tt('admin.settings.quality_smoothness_and_view_are')} rows={ROOM} side={<AllOf rows={ROOM} />} /></Page>; };
-export const Stream = () => <Page title={tt('common.stream')} desc={tt('admin.settings.everyones_values_a_role_can')}><Rows title={tt('admin.settings.highest_values')} rows={CAPS} /><Rows title={tt('admin.settings.fixed_values')} desc={tt('admin.settings.pick_a_value_and_every')} rows={LOCKS} /></Page>;
 export const Limits = () => <Page title={tt('admin.settings.limits')} desc={tt('admin.settings.everyones_limits_on_people_and')}><Rows title={tt('admin.settings.per_person')} rows={PER_USER} /><Rows title={tt('admin.settings.times')} rows={TIME} /><Rows title={tt('admin.settings.payment')} rows={PAY} /></Page>;
 export const Access = () => <Page title={tt('common.access')} desc={tt('admin.settings.who_can_sign_up_and')}><Rows title={tt('admin.settings.doors')} rows={ACCESS} /></Page>;
 /** Genel: what everyone sees on top of the app, whether new people can join, and where everyone's room values live. */
 export function General() {
-  const { store, draft, roles } = useContext(Ctx); const text = String((store ? ('announcement' in draft ? draft.announcement : store.values.announcement) : '') ?? '').trim(); const shown = loc(text); const base = roles.find((r) => r.base);
+  const { store, draft, roles } = useContext(Ctx); const text = String((store ? ('announcement' in draft ? draft.announcement : store.values.announcement) : '') ?? '').trim(); const shown = loc(text); const base = roles?.find((r) => r.base);
   return <Page title={tt('common.general')} desc={tt('admin.settings.the_announcement_the_app_shows')}>
     <div className="space-y-4">
       <Rows title={tt('admin.settings.announcement_to_everyone')} rows={NOTICE} />
@@ -126,7 +141,7 @@ export function General() {
           : <motion.p key="off" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="py-3 text-center text-[13px] text-[var(--muted)]">{tt('admin.settings.the_announcement_is_empty_nothing')}</motion.p>}</AnimatePresence></div></Card>
       <Rows title={tt('admin.settings.joined')} rows={ACCESS.filter((r) => r.k === 'registrationOpen')} />
       {base && <Link href={`/admin/roles/${base.id}#settings`} className="a-card group flex items-center gap-4 p-5 transition-colors hover:bg-[var(--soft)]">
-        <span className="min-w-0 flex-1"><span className="block text-[14px] font-[600]">{tt('admin.settings.everyones_values')}</span><span className="mt-0.5 block text-[12.5px] text-[var(--muted)]">{tt('admin.settings.room_features_stream_quality_limits', base.name)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block text-[14px] font-[600]">{tt('admin.settings.everyones_values')}</span><span className="mt-0.5 block text-[12.5px] text-[var(--muted)]">{tt('admin.settings.room_features_limits_and_region', base.name)}</span></span>
         <Icon icon={ArrowRight01Icon} size={18} className="shrink-0 text-[var(--muted)] transition-transform group-hover:translate-x-0.5" /></Link>}
     </div></Page>;
 }

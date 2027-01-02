@@ -53,7 +53,7 @@ impl Video {
                 match show_it {
                     Some((p, _)) => { let p = if square { p.square() } else { p }; c.shown.fetch_add(1, Relaxed); let (size, at, began) = ((p.w, p.h), p.at, Instant::now());
                         // A computer that can't make one before the next arrives would only fall behind: then it stops trying.
-                        let want = !square && smooth::on() && slow < 60 && smooth::resting(); if !smooth::on() { slow = 0 }
+                        let want = !square && smooth::active() && slow < 60 && smooth::resting(); if !smooth::on() { slow = 0 }
                         let grey = if want { smooth::Grey::of(&p.bgra, p.w, p.h) } else { vec![] }; let Some(img) = image(p.w, p.h, p.bgra) else { continue };
                         if !want { before = None; let _ = dtx.send((img, size, began)); continue }
                         // 24 or 30 a second: halfway there comes first, the picture itself half a step later.

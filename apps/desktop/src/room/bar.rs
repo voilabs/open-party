@@ -138,7 +138,8 @@ impl Room {
         let me = cx.entity(); let v = cx.new(|cx| { cx.observe(&me, |_, _, cx| cx.notify()).detach(); More { room: me, page: None, custom: cx.new(|cx| Input::new("", cx).digits().center().most(3)), back: false } }); shell::pop_as(spot(&self.spots, "more"), Side::AboveEnd, 288., Look::Bare, v.into(), cx)
     }
     fn more_items(&self, compact: bool, cx: &App) -> Vec<Line> {
-        let (live, can, md) = (self.live(), self.can(), self.is_mod()); let mut v = vec![Line::new("room.ambient_light", "sparkles", |s, _, cx| s.toggle_light(cx)).sw(self.light.on), Line::new("room.smooth_motion", "film-01", |_, _, cx| { smooth::set(!smooth::on()); cx.notify() }).sw(smooth::on())];
+        let (live, can, md) = (self.live(), self.can(), self.is_mod()); let mut v = vec![Line::new("room.ambient_light", "sparkles", |s, _, cx| s.toggle_light(cx)).sw(self.light.on)];
+        if self.has("smooth") { v.push(Line::new("room.smooth_motion", "film-01", |_, _, cx| { smooth::set(!smooth::on()); cx.notify() }).sw(smooth::on())) }
         if compact { v.push(Line::new("room.theatre_mode", "clapperboard", |s, w, cx| s.toggle_theatre(w, cx)).sw(self.theatre_on)); if mouse::CAN { v.push(Line::new("room.lock_the_mouse", "cursor-in-window", |s, w, cx| s.toggle_lock(w, cx)).off(!can || !live)) } }
         v.push(Line::new("room.magnifier", "zoom-in-area", |s, _, cx| s.toggle_lens(cx)).sw(self.lens.is_some()).off(!live)); v.push(Line::new("room.picture_in_picture", "picture-in-picture-on", |s, _, cx| s.toggle_pip(cx)).sw(self.pip.is_some()).off(!live));
         let left = self.sleep.map(|t| ((t - time::now()) as f64 / 60_000.).ceil().max(0.) as i64);

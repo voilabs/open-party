@@ -6,7 +6,7 @@ import { env } from './env';
 import { redis } from './redis';
 
 /** What a room can do. Off = hidden in every room and refused by the server. */
-export const FEATURES = ['chat', 'reactions', 'queue', 'polls', 'breaks', 'pointer', 'clipboard', 'previews', 'route', 'passwords', 'transfer', 'voice', 'homenet', 'nights', 'sounds'] as const;
+export const FEATURES = ['chat', 'reactions', 'queue', 'polls', 'breaks', 'pointer', 'clipboard', 'previews', 'route', 'passwords', 'transfer', 'voice', 'homenet', 'nights', 'sounds', 'smooth'] as const;
 export type Feature = (typeof FEATURES)[number];
 type Spec = { d: boolean } | { d: number; min: number; max: number; inf?: true } | { d: number; in: number[] } | { d: string; re: RegExp; langs?: number };
 /** Stored for a number that may be unlimited (the spec says inf): no limit at all. */

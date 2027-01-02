@@ -40,7 +40,7 @@ impl Room {
     }
     /// For a moment after the picture comes: how good it is, and thanks to whom.
     pub fn chip_tick(&mut self, cx: &App) {
-        self.sale = crate::billing::top(cx).is_object();
+        self.sale = crate::billing::top(cx).is_object(); crate::media::smooth::allow(self.has("smooth"));
         let (q, fps, prem, free) = self.plan(cx); let key = if self.live() && (prem || free) { format!("{q} {fps} {prem}") } else { String::new() }; if key != self.chip.0 { self.chip = (key.clone(), (!key.is_empty()).then(Instant::now)) }
     }
     /// `height` is what really comes: a browser window lower than the chosen quality gives no more lines than it has.

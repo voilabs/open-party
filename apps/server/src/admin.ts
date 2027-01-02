@@ -1,4 +1,4 @@
-// The admin panel's data. Of a private room it only ever says that it exists and how its stream is running.
+// The admin panel's data. Of a private room it only ever says that it exists, whose it is and how its stream is running.
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { allRoles, planOf } from './plans';
 import { db, schema as S } from './db';
@@ -85,7 +85,7 @@ export async function listRooms() {
     .from(R).innerJoin(S.user, eq(S.user.id, R.ownerId)).where(isNull(R.endedAt)).orderBy(desc(R.createdAt)).limit(500);
   return Promise.all(rows.map(async ({ room: r, owner, ownerId, members, reports }) => {
     const live = !!(await redis.exists(`ow:sess:${r.id}`));
-    if (r.visibility !== 'public') return { id: r.id, visibility: r.visibility, createdAt: r.createdAt, live };
+    if (r.visibility !== 'public') return { id: r.id, visibility: r.visibility, createdAt: r.createdAt, live, owner, ownerId };
     return { id: r.id, name: r.name, visibility: r.visibility, createdAt: r.createdAt, live, viewers: live ? await redis.zcard(`ow:viewers:${r.id}`) : 0, quality: r.quality, fps: r.fps, codec: r.codec, viewport: r.viewport, maxMembers: r.maxMembers, hasPassword: !!r.passwordHash, owner, ownerId, members, reports };
   }));
 }

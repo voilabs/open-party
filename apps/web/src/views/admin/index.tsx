@@ -6,7 +6,7 @@ import { T } from '@/components/ui/radix';
 import * as D from '@radix-ui/react-dialog';
 import { DM } from '@/components/ui/radix';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowsClockwise, Package, Translate, EnvelopeSimple, BellRinging, Megaphone, Scales, Buildings, ClockCounterClockwise, CloudArrowUp, CreditCard, Flag, GearSix, GlobeHemisphereWest, HardDrives, House, ListChecks, Pulse, Receipt, ShieldCheck, SquaresFour, UserCheck, Users, Wallet } from '@phosphor-icons/react';
+import { ArrowsClockwise, Package, Translate, EnvelopeSimple, BellRinging, Megaphone, Scales, Buildings, ClockCounterClockwise, CloudArrowUp, CreditCard, Flag, GearSix, GlobeHemisphereWest, HardDrives, House, ListChecks, MonitorPlay, Pulse, Receipt, ShieldCheck, SquaresFour, UserCheck, Users, Wallet } from '@phosphor-icons/react';
 import { PolarLogo } from '@/components/brand/PolarLogo';
 import { CloudServerIcon, Activity01Icon, ArrowDown01Icon, ArrowLeft02Icon, ArrowRight01Icon, Building03Icon, ChartLineData01Icon, Clock01Icon, CreditCardIcon, DashboardSpeed01Icon, DashboardSquare01Icon, Flag02Icon, Home01Icon, Invoice01Icon, Key01Icon, LicenseIcon, Link04Icon, Menu01Icon, Notification03Icon, Search01Icon, ServerStack01Icon, SidebarLeft01Icon, SlidersHorizontalIcon, UserMultiple02Icon, UserShield01Icon, UserStar01Icon, Video01Icon, Wallet01Icon, Settings02Icon } from '@hugeicons/core-free-icons';
 import { tt } from '@/i18n';
@@ -35,8 +35,8 @@ const ALL: Group[] = [
   { label: tt('common.infrastructure'), items: [
     { ...leaf('/admin/sessions', Pulse, tt('common.sessions_2'), 'sessions'), kids: [leaf('/admin/sessions', Pulse, tt('common.live_sessions'), 'sessions'), leaf('/admin/history', ClockCounterClockwise, tt('common.session_history'), 'sessions')] },
     leaf('/admin/servers', HardDrives, tt('common.servers'), 'servers'), leaf('/admin/exit', GlobeHemisphereWest, tt('admin.exit.title'), 'super'), leaf('/admin/updates', ArrowsClockwise, tt('admin.updates.title'), 'super'), leaf('/admin/log', ListChecks, tt('common.activity_log'), 'log')] },
-  // The site's own settings, last, as a group like the others. Room features, stream, limits and access are the Kullanıcı role's values: the roles page.
-  { label: tt('common.settings'), items: [leaf('/admin/site', Megaphone, tt('common.general'), 'settings'), leaf('/admin/languages', Translate, tt('common.languages_and_translations'), 'settings'), leaf('/admin/mail', EnvelopeSimple, tt('common.email'), 'settings'), leaf('/admin/notifications', BellRinging, tt('admin.notifications.title'), 'settings'), leaf('/admin/legal', Scales, tt('common.legal_details'), 'settings'), leaf('/admin/storage', CloudArrowUp, tt('common.file_storage'), 'settings')] }];
+  // The site's own settings, last, as a group like the others. Room features, limits and access are the Kullanıcı role's values: the roles page. The picture has a page of its own, with every role on it.
+  { label: tt('common.settings'), items: [leaf('/admin/site', Megaphone, tt('common.general'), 'settings'), leaf('/admin/streaming', MonitorPlay, tt('common.stream'), 'settings'), leaf('/admin/languages', Translate, tt('common.languages_and_translations'), 'settings'), leaf('/admin/mail', EnvelopeSimple, tt('common.email'), 'settings'), leaf('/admin/notifications', BellRinging, tt('admin.notifications.title'), 'settings'), leaf('/admin/legal', Scales, tt('common.legal_details'), 'settings'), leaf('/admin/storage', CloudArrowUp, tt('common.file_storage'), 'settings')] }];
 /** A menu icon: Phosphor outline at rest, filled while its page is open. */
 const NavIcon = ({ i: I, on: a, size = 16, className }: { i: any; on?: boolean; size?: number; className?: string }) => <I size={size} weight={a ? 'fill' : 'regular'} className={cn('shrink-0', className)} />;
 export type Me = { admin: boolean; perms: string[]; super?: boolean };
@@ -45,7 +45,7 @@ export const MeCtx = createContext<Me>({ admin: false, perms: [] });
 export const useMe = () => useContext(MeCtx);
 export const can = (me: Me, p: string) => (p === 'super' ? !!me.super : me.admin || me.perms.includes(p));
 // Pages whose path is not in the menu, mapped to the permission of the page they belong to.
-const EXTRA: [RegExp, string][] = [[/^\/admin\/users\/.+/, 'users.view'], [/^\/admin\/roles\/.+/, 'roles.view'], [/^\/admin\/rooms\/.+/, 'rooms'], [/^\/admin\/servers\/.+/, 'servers'], [/^\/admin\/plans$/, 'roles.manage'], [/^\/admin\/(features|stream|limits|access)$/, 'roles.view']];
+const EXTRA: [RegExp, string][] = [[/^\/admin\/users\/.+/, 'users.view'], [/^\/admin\/roles\/.+/, 'roles.view'], [/^\/admin\/rooms\/.+/, 'rooms'], [/^\/admin\/servers\/.+/, 'servers'], [/^\/admin\/plans$/, 'roles.manage'], [/^\/admin\/(features|limits|access)$/, 'roles.view']];
 type Badges = { reports: number; billing: number; revenue: boolean };
 const on = (to: string, path: string) => (to === '/admin' ? path === '/admin' : path === to || path.startsWith(`${to}/`));
 const within = (it: Item, path: string) => (it.kids ? it.kids.some((k) => on(k.to, path)) : on(it.to, path));

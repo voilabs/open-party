@@ -13,3 +13,4 @@ export { BillingEvents, Payments, Products, Subscribers } from './Billing';
 export { Finance } from './Finance';
 export { RoleDetail, Roles } from './Roles';
 export { General, Legal } from './Settings';
+export { Stream } from './Stream';

@@ -811,10 +811,10 @@ async function validInvite(code: string) {
 void inArray;
 
 /** Public rooms for Keşfet and the Dashboard: one room query, one grouped member count, one viewer-relation query, one Redis MGET. */
-/** Browser health for the admin page. For a private room it leaves out who started it (and, live, how many are watching). */
+/** Browser health for the admin page. Whose room it is always shows; for a private room it leaves out who started it (and, live, how many are watching). */
 async function adminSessions(where?: any) {
-  const rows = await db.select({ s: schema.browserSessions, v: schema.rooms.visibility }).from(schema.browserSessions).innerJoin(schema.rooms, eq(schema.rooms.id, schema.browserSessions.roomId)).where(where).orderBy(desc(schema.browserSessions.startedAt)).limit(200);
-  return rows.map(({ s, v }) => ({ ...s, private: v !== 'public', startedBy: v === 'public' ? s.startedBy : null }));
+  const rows = await db.select({ s: schema.browserSessions, v: schema.rooms.visibility, owner: schema.user.name, ownerId: schema.rooms.ownerId }).from(schema.browserSessions).innerJoin(schema.rooms, eq(schema.rooms.id, schema.browserSessions.roomId)).leftJoin(schema.user, eq(schema.user.id, schema.rooms.ownerId)).where(where).orderBy(desc(schema.browserSessions.startedAt)).limit(200);
+  return rows.map(({ s, v, owner, ownerId }) => ({ ...s, owner, ownerId, private: v !== 'public', startedBy: v === 'public' ? s.startedBy : null }));
 }
 async function listPublicRooms(uid: string, rawQ: string, live: boolean, seats: boolean) {
   const q = fold(rawQ.trim().slice(0, 80));
