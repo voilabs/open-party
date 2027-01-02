@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/mail.ts": {
-    "mtime": 1798883635.1494973,
-    "seen": 1798883777.0043023,
-    "ast_hash": "36a2aef2bb8987f94a731b91a3f01712",
+    "mtime": 1798884946.8637683,
+    "seen": 1798885035.8719683,
+    "ast_hash": "13b773fa8fa91f6a5a41b733de8b811d",
     "semantic_hash": ""
   },
   "apps/server/src/migrate.ts": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/routes.ts": {
-    "mtime": 1798883499.9122498,
-    "seen": 1798883777.0068882,
-    "ast_hash": "e7204bd9302a0131edd49e79ee42316c",
+    "mtime": 1798884946.864261,
+    "seen": 1798885035.8749466,
+    "ast_hash": "ec31b0cfd8e49ac0e2a61a36f83109fa",
     "semantic_hash": ""
   },
   "apps/server/src/sessions.ts": {

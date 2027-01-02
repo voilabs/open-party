@@ -10,7 +10,7 @@ import { getUser, auth } from './auth';
 import { roomAccess, addMember, memberCount } from './access';
 import { DEFAULTS, featuresOf, getSettings, has, lockedKeys, locksOf, operatorOf, setSettings, specView } from './settings';
 import { listRooms, listUsers, logAdmin, overview, readLog, reviewable, roomReview, userDetail } from './admin';
-import { DESIGNS, forPage, localeOf, mailCfg, MailError, mailAdmin, mailReady, mustVerify, render, sample, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
+import { DESIGNS, forPage, localeOf, mailArt, mailCfg, MailError, mailAdmin, mailReady, mustVerify, render, sample, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
 import { askUpdates, UpdateError, updatesAdmin } from './updates';
 import { dropNext, exitAdmin, ExitError, exitMode, setExit } from './exit';
@@ -99,6 +99,9 @@ export const routes = new Elysia({ prefix: '/api' })
     if ('url' in at) { set.headers['cache-control'] = 'public, max-age=3000'; set.status = 302; set.headers.location = at.url; return ''; }  // in the store: the browser fetches it from there
     set.headers['cache-control'] = 'public, max-age=604800, immutable'; set.headers['x-content-type-options'] = 'nosniff'; return at.file;
   })
+  // The pictures of our emails: asked for by mail programs, so with no sign-in.
+  .get('/mail-art/:file', ({ params, set }) => { const b = mailArt(params.file); if (!b) return fail(404, 'server.not_found');
+    return new Response(new Uint8Array(b), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' } }); })
   .get('/avatars/:file', async ({ params, set }) => {
     if (!/^[0-9a-f-]{36}\.(png|jpe?g|webp)$/.test(params.file)) return fail(404, 'server.not_found');
     const at = await locate('avatars', params.file); if (!at) return fail(404, 'server.not_found');

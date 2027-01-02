@@ -3,6 +3,7 @@
 // {name}-style words are filled in, and a line like [Button text]({url}) becomes a button,
 // a line that starts with # a heading.
 import { msg } from './langs';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { count, eq, inArray, like } from 'drizzle-orm';
@@ -106,7 +107,7 @@ export async function testMail(to: string, locale: string, o: { template?: strin
   catch (e) { const { why, hint } = bad(e); await note({ id, to: hide(to), ok: false, why, hint }); return [{ key: 'connect', ok: false, text: msg('server.mail_connect_failed', why), hint }] as Step[]; }
   try {
     const r = render(o.draft ?? (await overrides())[id] ?? T, locale, sample(id, T.vars), (await mailCfg()).design, id);
-    await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html, attachments: pictures(r.html) }); await note({ id, to: hide(to), ok: true });
+    await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, ...outgoing(r.html) }); await note({ id, to: hide(to), ok: true });
     steps.push({ key: 'send', ok: true, text: msg('server.mail_test_sent', to) }); }
   catch (e) { const { why, hint } = bad(e); await note({ id, to: hide(to), ok: false, why, hint }); steps.push({ key: 'send', ok: false, text: msg('server.mail_send_failed', why), hint }); }
   return steps;
@@ -184,14 +185,21 @@ export function render(t: Tpl, locale: string, vars: Record<string, string>, des
     return `<p style="margin:0 0 16px">${esc(b).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" style="color:#4F97C8">$1</a>').replace(/\n/g, '<br>')}</p>`; });
   return { subject, text, html: frame(fill(blocks.join(''), safe), v.site, design, id, text) };
 }
-// The pictures of the Party look (scripts/mail-art.ts). They travel inside the email, so they show where remote pictures are
-// blocked and from a server nobody can reach from outside.
+// The pictures of the Party look (scripts/mail-art.ts), written as cid: until the email leaves or is shown on a page.
 const INK = '#1b2430';
 const FIELD: Record<string, string> = { verify: '#cfe6f6', reset: '#fff1c9', changeEmail: '#d7f7e2', twoFactor: '#fde0ea', night: '#e8e0fd', alert: '#fde7d8', test: '#cfe6f6' };
 const art = new Map<string, Buffer>();
 const pic = (n: string) => { let b = art.get(n); if (!b) art.set(n, b = readFileSync(new URL(`./mail-art/${n}.png`, import.meta.url))); return b; };
 const CID = /cid:op-(\w+)@openparty/g, known = (n: string) => n === 'logo' || n in FIELD;
-const pictures = (html: string) => [...new Set([...html.matchAll(CID)].map((m) => m[1]))].filter(known).map((n) => ({ filename: `${n}.png`, content: pic(n), contentType: 'image/png', cid: `op-${n}@openparty`, contentDisposition: 'inline' as const }));
+/** Can a mail program reach the API's address? Not on a computer at home or in an office network. */
+const reachable = (() => { try { const h = new URL(env.apiUrl).hostname; return h.includes('.') && !/(^|\.)(localhost|local|lan|home|internal|intranet|test|invalid|arpa)$/.test(h) && !/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(h); } catch { return false; } })();
+/** The address of a picture; it changes with the drawing, since mail programs keep what they have once fetched. */
+const picUrl = (n: string) => `${env.apiUrl}/api/mail-art/${n}.png?v=${createHash('sha256').update(pic(n)).digest('hex').slice(0, 8)}`;
+export const mailArt = (file: string) => { const n = /^(\w+)\.png$/.exec(file)?.[1]; return n && known(n) ? pic(n) : null; };
+/** An email as it leaves. Its pictures come from our address (attached ones are listed as files in Gmail); where nobody outside can
+ *  reach that, they travel inside. */
+export const outgoing = (html: string, open = reachable) => open ? { html: html.replace(CID, (m, n) => (known(n) ? picUrl(n) : m)), attachments: [] }
+  : { html, attachments: [...new Set([...html.matchAll(CID)].map((m) => m[1]))].filter(known).map((n) => ({ filename: `${n}.png`, content: pic(n), contentType: 'image/png', cid: `op-${n}@openparty`, contentDisposition: 'inline' as const })) };
 /** The same email for a page: its pictures written into it. */
 export const forPage = (html: string) => html.replace(CID, (m, n) => (known(n) ? `data:image/png;base64,${pic(n).toString('base64')}` : m));
 
@@ -242,6 +250,6 @@ export async function sendTemplate(id: keyof typeof TEMPLATES | string, to: stri
   const t = (await overrides())[id] ?? TEMPLATES[id]; if (!t) throw new Error(`no mail template ${id}`);
   const x = await transport(); if (!x) { console.warn('[mail] no SMTP server set;', id, 'to', hide(to), 'not sent'); return; }
   const r = render(t, locale, vars, (await mailCfg()).design, id);
-  try { await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html, attachments: pictures(r.html) }); await note({ id, to: hide(to), ok: true }); }
+  try { await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, ...outgoing(r.html) }); await note({ id, to: hide(to), ok: true }); }
   catch (e) { const why = (e as Error).message.slice(0, 200); console.warn('[mail]', id, 'to', hide(to), 'failed:', why); await note({ id, to: hide(to), ok: false, why, hint: hintOf(e) }); throw e; }
 }
