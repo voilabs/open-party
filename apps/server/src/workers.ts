@@ -103,6 +103,8 @@ export const workerApi = {
   newCircuit: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}/circuit`, { method: 'POST' }, 5000),
   startBrowser: async (w: W, room: string, resume?: string | null, size?: { w: number; h: number }, fps?: number, home?: boolean, tz?: string | null) => call(`${w.browserUrl}/sessions/${room}?fresh=1`, { method: 'PUT', body: JSON.stringify({ ...(resume ? { resume } : {}), ...(size ? { size } : {}), ...(fps ? { fps } : {}), ...(home ? { home } : {}), ...(tz ? { tz } : {}), browser: w.browser, way: (await exitOrder()) ? 'exit' : 'tor' }) }, 30000) as Promise<{ display: number; gen?: string }>,
   resumeFile: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/resume`, {}, 5000) as Promise<{ data?: string }>).then((r) => r?.data ?? null).catch(() => null),
+  /** The page a room has open; null when it does not go out through us, or the server is too old to say. */
+  page: (w: W, room: string) => (call(`${w.browserUrl}/sessions/${room}/page`, {}, 1500) as Promise<{ url?: string }>).then((r) => r?.url ?? null).catch(() => null),
   stopBrowser: (w: W, room: string) => call(`${w.browserUrl}/sessions/${room}`, { method: 'DELETE' }).catch(() => null),
   startStream: async (w: W, room: string, cfg: object) => call(`${w.streamerUrl}/sessions/${room}`, { method: 'PUT', body: JSON.stringify({ ...cfg, turn: await streamerTurn() }) }),
   /** New TURN values for a running stream: the next viewers use them, nobody's picture stops. */

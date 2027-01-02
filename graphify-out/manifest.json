@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/mail.ts": {
-    "mtime": 1798642143.1432736,
-    "seen": 1798642562.4871097,
-    "ast_hash": "f02f1141e71fdfcfe22b6acc4b9045f8",
+    "mtime": 1798883635.1494973,
+    "seen": 1798883777.0043023,
+    "ast_hash": "36a2aef2bb8987f94a731b91a3f01712",
     "semantic_hash": ""
   },
   "apps/server/src/migrate.ts": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/routes.ts": {
-    "mtime": 1798881360.5731313,
-    "seen": 1798881718.1378374,
-    "ast_hash": "3278c167e71da218dad2aaa2997c8448",
+    "mtime": 1798883499.9122498,
+    "seen": 1798883777.0068882,
+    "ast_hash": "e7204bd9302a0131edd49e79ee42316c",
     "semantic_hash": ""
   },
   "apps/server/src/sessions.ts": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/workers.ts": {
-    "mtime": 1798671396.873537,
-    "seen": 1798671599.1896493,
-    "ast_hash": "edd97666fdf83cffbfb41f38b2f2ec95",
+    "mtime": 1798883284.1824515,
+    "seen": 1798883777.0091045,
+    "ast_hash": "e3b5191dadd7b3b57f69c075fd06aa2e",
     "semantic_hash": ""
   },
   "apps/server/tsconfig.json": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "apps/worker/agent.ts": {
-    "mtime": 1798875240.2796695,
-    "seen": 1798876209.5137503,
-    "ast_hash": "553a92be393227c6ad9007d5c195b072",
+    "mtime": 1798883284.1814263,
+    "seen": 1798883777.082182,
+    "ast_hash": "d8205ec5aad50fb898d3a917a65e9177",
     "semantic_hash": ""
   },
   "apps/worker/policies.json": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {
-    "mtime": 1798676644.2909172,
-    "seen": 1798676712.6661227,
-    "ast_hash": "2a5f2803021c2f32f6f4e1604951d765",
+    "mtime": 1798883309.542748,
+    "seen": 1798883777.0957518,
+    "ast_hash": "452299ea1ce5433520c795e321e87876",
     "semantic_hash": ""
   },
   "apps/server/src/avatars.ts": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/legal.ts": {
-    "mtime": 1798295273.5681076,
-    "seen": 1798295364.0794127,
-    "ast_hash": "8fd7f4d8390e301eddbb5350f48dd498",
+    "mtime": 1798883284.1847174,
+    "seen": 1798883777.0042999,
+    "ast_hash": "c479f693e34de5994038f19c00420263",
     "semantic_hash": ""
   },
   "apps/server/src/seal.ts": {
@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/admin.ts": {
-    "mtime": 1798881360.5711348,
-    "seen": 1798881718.1312196,
-    "ast_hash": "f5db2f8006a0b7ff85b72079b59fa4bf",
+    "mtime": 1798883309.542748,
+    "seen": 1798883777.0008152,
+    "ast_hash": "919c9421b7527ab010cc9c59f538727c",
     "semantic_hash": ""
   },
   "apps/server/scripts/polar-webhook-test.ts": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/i18n/en.ts": {
-    "mtime": 1798881680.9051065,
-    "seen": 1798881718.164138,
-    "ast_hash": "8d04c1095f3f6d16a8143be71b026a62",
+    "mtime": 1798883285.3058176,
+    "seen": 1798883777.058548,
+    "ast_hash": "a526d4bdd50d68e74616a66ddb66b94c",
     "semantic_hash": ""
   },
   "apps/web/src/i18n/index.ts": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/i18n/tr.ts": {
-    "mtime": 1798881680.934852,
-    "seen": 1798881718.1642444,
-    "ast_hash": "a5ee8f8fad9adce0068ea82915f3ce38",
+    "mtime": 1798883285.3159635,
+    "seen": 1798883777.058778,
+    "ast_hash": "9b242f1a6873030c7cf8cd6c510342e5",
     "semantic_hash": ""
   },
   "apps/web/src/lib/auth.ts": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/views/admin/Rooms.tsx": {
-    "mtime": 1798881360.54913,
-    "seen": 1798881718.169459,
-    "ast_hash": "ebd81b240978faede2951b539bc316aa",
+    "mtime": 1798883284.1857102,
+    "seen": 1798883777.075404,
+    "ast_hash": "2a280da281d3af91f613acc12c9abec3",
     "semantic_hash": ""
   },
   "apps/web/src/views/admin/Settings.tsx": {
@@ -1284,15 +1284,15 @@
     "semantic_hash": ""
   },
   "apps/site/src/legal/PrivacyEn.astro": {
-    "mtime": 1798881360.5739462,
-    "seen": 1798881718.1474001,
-    "ast_hash": "d342138c4eb771923627bfd5e879d6ba",
+    "mtime": 1798883284.1857102,
+    "seen": 1798883777.0159805,
+    "ast_hash": "e709f32686b7ea8bfe141f4ec9081c5c",
     "semantic_hash": ""
   },
   "apps/site/src/legal/PrivacyTr.astro": {
-    "mtime": 1798881360.5739462,
-    "seen": 1798881718.147403,
-    "ast_hash": "8ea00471a9198325d80a92dfb9eb9d3d",
+    "mtime": 1798883284.1857102,
+    "seen": 1798883777.0159836,
+    "ast_hash": "1727d2b1486607fda01bd474629c1323",
     "semantic_hash": ""
   },
   "apps/site/src/legal/TermsEn.astro": {
@@ -1524,15 +1524,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/en-GB.json": {
-    "mtime": 1798881681.7432485,
-    "seen": 1798881718.134121,
-    "ast_hash": "23980895675410a81b664af0b2053cf8",
+    "mtime": 1798883285.256515,
+    "seen": 1798883777.0036247,
+    "ast_hash": "97cd4addb1454d085c0e7c8b40032036",
     "semantic_hash": ""
   },
   "apps/server/src/i18n-seed/tr-TR.json": {
-    "mtime": 1798881681.7707846,
-    "seen": 1798881718.1341238,
-    "ast_hash": "effe3ef6bd7175d79ff0f3ff74f499a3",
+    "mtime": 1798883285.2861762,
+    "seen": 1798883777.0036275,
+    "ast_hash": "bdfd2d1c3de0096b1c4304c893b2b96c",
     "semantic_hash": ""
   },
   "apps/server/src/i18n.ts": {
@@ -1584,9 +1584,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/views/admin/Mail.tsx": {
-    "mtime": 1798642235.8533425,
-    "seen": 1798642562.5097165,
-    "ast_hash": "253d2980bfa6b3ea72bc90ec0b67d0ed",
+    "mtime": 1798883146.0071497,
+    "seen": 1798883777.0745273,
+    "ast_hash": "0c9fd961371225b4ac5dd34e4799b287",
     "semantic_hash": ""
   },
   "apps/web/src/views/admin/Notifications.tsx": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "apps/desktop/Cargo.toml": {
-    "mtime": 1798673919.355338,
-    "seen": 1798674793.5265465,
-    "ast_hash": "c308598f50a7e28c2f9b6b05600ef0ff",
+    "mtime": 1798883173.3846424,
+    "seen": 1798883776.978994,
+    "ast_hash": "09b1c9e034e39471b268e59b68fb5d61",
     "semantic_hash": ""
   },
   "apps/desktop/src/engine.rs": {
@@ -4650,9 +4650,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/exit.ts": {
-    "mtime": 1798674612.9279635,
-    "seen": 1798674793.535481,
-    "ast_hash": "dd337c86c905553adff0155d18d82cf5",
+    "mtime": 1798883284.1834304,
+    "seen": 1798883777.002725,
+    "ast_hash": "61e0f73154a43586772c7a49ccc23174",
     "semantic_hash": ""
   },
   "apps/server/src/exitkey.ts": {
@@ -4857,6 +4857,66 @@
     "mtime": 1798881680.7224686,
     "seen": 1798881718.1696415,
     "ast_hash": "2a8a66dafbb71aeb7ebfc41af6aea9cf",
+    "semantic_hash": ""
+  },
+  "apps/worker/page.ts": {
+    "mtime": 1798883283.9297802,
+    "seen": 1798883777.0870607,
+    "ast_hash": "6771887fd8325ea6803d08a86a633f91",
+    "semantic_hash": ""
+  },
+  "scripts/mail-art.ts": {
+    "mtime": 1798883062.5464253,
+    "seen": 1798883777.0904214,
+    "ast_hash": "6c8fdf43aa61c3667387824bf77176f0",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/alert.png": {
+    "mtime": 1798883068.5366964,
+    "seen": 1798883777.1855586,
+    "ast_hash": "e6eea0b13ed68366bfba5105495c1b73",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/changeEmail.png": {
+    "mtime": 1798883065.4356985,
+    "seen": 1798883777.1855617,
+    "ast_hash": "768538b0c058aa815b03297cf481e824",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/logo.png": {
+    "mtime": 1798883070.8135495,
+    "seen": 1798883777.185564,
+    "ast_hash": "e7bc62bb08651f6875172c339a52e2ca",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/night.png": {
+    "mtime": 1798883067.4758298,
+    "seen": 1798883777.185566,
+    "ast_hash": "31953af251accc61ce595e2664f41729",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/reset.png": {
+    "mtime": 1798883064.4413242,
+    "seen": 1798883777.1855679,
+    "ast_hash": "252b788134a36f0055e5001475ddf48e",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/test.png": {
+    "mtime": 1798883069.5778248,
+    "seen": 1798883777.1855695,
+    "ast_hash": "d81d81e8c874f1529ee7bec66aaadcf3",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/twoFactor.png": {
+    "mtime": 1798883066.4418736,
+    "seen": 1798883777.185571,
+    "ast_hash": "cdd677e592e0b92b1fb1f01130341f59",
+    "semantic_hash": ""
+  },
+  "apps/server/src/mail-art/verify.png": {
+    "mtime": 1798883063.179281,
+    "seen": 1798883777.1855729,
+    "ast_hash": "684a735a484f34a5f993327139cf987e",
     "semantic_hash": ""
   }
 }

@@ -1,7 +1,9 @@
 // Outgoing email. The SMTP server is set in the admin panel (the password stored sealed, seal.ts), or by SMTP_URL in .env when the
 // panel has none. Every email comes from a template the panel can edit, in each language (<tr-TR>…</tr-TR><en-GB>…</en-GB>):
-// {name}-style words are filled in, and a line like [Button text]({url}) becomes a button.
+// {name}-style words are filled in, and a line like [Button text]({url}) becomes a button,
+// a line that starts with # a heading.
 import { msg } from './langs';
+import { readFileSync } from 'node:fs';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { count, eq, inArray, like } from 'drizzle-orm';
 import { db, schema } from './db';
@@ -15,9 +17,9 @@ const K = { host: 'mail.host', port: 'mail.port', secure: 'mail.secure', user: '
 type Field = keyof typeof K;
 export type Secure = 'ssl' | 'starttls' | 'none';
 export type MailCfg = { host: string; port: number; secure: Secure; user: string; pass: string; from: string; verify: boolean; design: Design };
-/** The look every email is sent in, chosen in the panel. */
-export const DESIGNS = ['card', 'brand', 'dark', 'plain'] as const; export type Design = (typeof DESIGNS)[number];
-const asDesign = (v: unknown): Design => (DESIGNS as readonly unknown[]).includes(v) ? v as Design : 'card';
+/** The look every email is sent in, chosen in the panel; the first is what a new install has. */
+export const DESIGNS = ['party', 'card', 'brand', 'dark', 'plain'] as const; export type Design = (typeof DESIGNS)[number];
+const asDesign = (v: unknown): Design => (DESIGNS as readonly unknown[]).includes(v) ? v as Design : 'party';
 
 let cache: { at: number; v: MailCfg } | null = null, tx: { id: string; t: Transporter } | null = null;
 export const forgetMail = () => { cache = null; tx = null; };
@@ -103,8 +105,8 @@ export async function testMail(to: string, locale: string, o: { template?: strin
   try { await x.t.verify(); steps.push({ key: 'connect', ok: true, text: 'server.mail_connected' }); }
   catch (e) { const { why, hint } = bad(e); await note({ id, to: hide(to), ok: false, why, hint }); return [{ key: 'connect', ok: false, text: msg('server.mail_connect_failed', why), hint }] as Step[]; }
   try {
-    const r = render(o.draft ?? (await overrides())[id] ?? T, locale, Object.fromEntries(T.vars.filter((v) => v !== 'site').map((v) => [v, SAMPLE[v] ?? `{${v}}`])), (await mailCfg()).design);
-    await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html }); await note({ id, to: hide(to), ok: true });
+    const r = render(o.draft ?? (await overrides())[id] ?? T, locale, sample(id, T.vars), (await mailCfg()).design, id);
+    await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html, attachments: pictures(r.html) }); await note({ id, to: hide(to), ok: true });
     steps.push({ key: 'send', ok: true, text: msg('server.mail_test_sent', to) }); }
   catch (e) { const { why, hint } = bad(e); await note({ id, to: hide(to), ok: false, why, hint }); steps.push({ key: 'send', ok: false, text: msg('server.mail_send_failed', why), hint }); }
   return steps;
@@ -115,30 +117,32 @@ const both = (tr: string, en: string) => `<tr-TR>${tr}</tr-TR><en-GB>${en}</en-G
 export const TEMPLATES: Record<string, { label: string; desc: string; vars: string[]; subject: string; body: string }> = {
   verify: { label: 'server.mail_tpl_verify', desc: 'server.mail_tpl_verify_desc', vars: ['name', 'url', 'site'],
     subject: both('{site}: e-postanı doğrula', '{site}: verify your email'),
-    body: both('Merhaba {name},\n\n{site} hesabını açtığın için teşekkürler. E-posta adresinin sana ait olduğunu doğrulamak için düğmeye bas.\n\n[E-postamı doğrula]({url})\n\nBu hesabı sen açmadıysan bu e-postayı yok sayabilirsin.',
-      'Hi {name},\n\nThanks for joining {site}. Press the button to confirm this email address is yours.\n\n[Verify my email]({url})\n\nIf you didn\'t sign up, you can ignore this email.') },
+    body: both('# Hoş geldin {name}!\n\nHesabın hazır, tek bir adım kaldı: bu adresin sana ait olduğunu doğrula. Sonra odanı açıp arkadaşlarını çağırabilirsin.\n\n[E-postamı doğrula]({url})\n\nBu hesabı sen açmadıysan bu e-postayı yok sayabilirsin.',
+      '# Welcome, {name}!\n\nYour account is ready, with one step left: confirm that this address is yours. Then open a room and call your friends in.\n\n[Verify my email]({url})\n\nIf you didn\'t sign up, you can ignore this email.') },
   reset: { label: 'server.mail_tpl_reset', desc: 'server.mail_tpl_reset_desc', vars: ['name', 'url', 'site'],
     subject: both('{site}: şifre sıfırlama', '{site}: reset your password'),
-    body: both('Merhaba {name},\n\nŞifreni sıfırlamak için bir istek aldık. Yeni şifreni düğmeden belirleyebilirsin.\n\n[Yeni şifre belirle]({url})\n\nBu isteği sen yapmadıysan bu e-postayı yok say; şifren değişmez.',
-      'Hi {name},\n\nWe got a request to reset your password. Set a new one with the button below.\n\n[Set a new password]({url})\n\nIf you didn\'t ask for this, ignore this email; your password stays the same.') },
+    body: both('# Yeni bir şifre belirle\n\nMerhaba {name}, şifreni sıfırlamak için bir istek aldık. Yenisini düğmeden belirleyebilirsin.\n\n[Yeni şifre belirle]({url})\n\nBu isteği sen yapmadıysan bu e-postayı yok say; şifren değişmez.',
+      '# Set a new password\n\nHi {name}, we got a request to reset your password. Set a new one with the button below.\n\n[Set a new password]({url})\n\nIf you didn\'t ask for this, ignore this email; your password stays the same.') },
   changeEmail: { label: 'server.mail_tpl_change_email', desc: 'server.mail_tpl_change_email_desc', vars: ['name', 'url', 'site'],
     subject: both('{site}: e-posta değişikliğini onayla', '{site}: confirm your new email'),
-    body: both('Merhaba {name},\n\nHesabının e-posta adresini bu adresle değiştirmek istedin. Onaylamak için düğmeye bas.\n\n[Değişikliği onayla]({url})', 'Hi {name},\n\nYou asked to change your account\'s email to this address. Press the button to confirm.\n\n[Confirm the change]({url})') },
+    body: both('# Yeni adresini onayla\n\nMerhaba {name}, hesabının e-posta adresini bu adresle değiştirmek istedin. Onaylamak için düğmeye bas.\n\n[Değişikliği onayla]({url})\n\nBunu sen istemediysen düğmeye basma; hiçbir şey değişmez.',
+      '# Confirm your new address\n\nHi {name}, you asked to change your account\'s email to this address. Press the button to confirm.\n\n[Confirm the change]({url})\n\nIf this wasn\'t you, leave the button alone; nothing changes.') },
   twoFactor: { label: 'server.mail_tpl_two_factor', desc: 'server.mail_tpl_two_factor_desc', vars: ['name', 'code', 'site'],
     subject: both('{site}: giriş kodun {code}', '{site}: your sign-in code is {code}'),
-    body: both('Merhaba {name},\n\nGiriş kodun:\n\n**{code}**\n\nKod 5 dakika geçerli. Giriş yapmaya çalışan sen değilsen şifreni değiştir.', 'Hi {name},\n\nYour sign-in code:\n\n**{code}**\n\nThe code is valid for 5 minutes. If this wasn\'t you, change your password.') },
+    body: both('# Giriş kodun\n\nMerhaba {name}, girişi tamamlamak için bu kodu yaz:\n\n**{code}**\n\nKod 5 dakika geçerli. Giriş yapmaya çalışan sen değilsen şifreni değiştir.', '# Your sign-in code\n\nHi {name}, type this code to finish signing in:\n\n**{code}**\n\nThe code is valid for 5 minutes. If this wasn\'t you, change your password.') },
   night: { label: 'server.mail_tpl_night', desc: 'server.mail_tpl_night_desc', vars: ['name', 'title', 'room', 'url', 'site'],
     subject: both('{title} bir saat sonra', '{title} starts in an hour'),
-    body: both('Merhaba {name},\n\n**{title}** bir saat sonra "{room}" odasında başlıyor.\n\n[Odaya git]({url})\n\nBu e-posta, geleceğini söylediğin için gönderildi.',
-      'Hi {name},\n\n**{title}** starts in an hour in "{room}".\n\n[Go to the room]({url})\n\nYou got this email because you said you\'re coming.') },
+    body: both('# {title} bir saat sonra\n\nMerhaba {name}, patlamış mısırı hazırla: **{title}** bir saat sonra "{room}" odasında başlıyor.\n\n[Odaya git]({url})\n\nBu e-posta, geleceğini söylediğin için gönderildi.',
+      '# {title} starts in an hour\n\nHi {name}, get the popcorn ready: **{title}** starts in an hour in "{room}".\n\n[Go to the room]({url})\n\nYou got this email because you said you\'re coming.') },
   alert: { label: 'server.mail_tpl_alert', desc: 'server.mail_tpl_alert_desc', vars: ['title', 'text', 'url', 'site'],
     subject: both('{site}: {title}', '{site}: {title}'),
-    body: both('{text}\n\n[Yönetim panelini aç]({url})', '{text}\n\n[Open the admin panel]({url})') },
+    body: both('# {title}\n\n{text}\n\n[Yönetim panelini aç]({url})', '# {title}\n\n{text}\n\n[Open the admin panel]({url})') },
   test: { label: 'server.mail_tpl_test', desc: 'server.mail_tpl_test_desc', vars: ['site'],
-    subject: both('{site}: deneme e-postası', '{site}: test email'), body: both('E-posta gönderimi çalışıyor.', 'Email sending works.') },
+    subject: both('{site}: deneme e-postası', '{site}: test email'), body: both('# E-postalar yola çıktı\n\nBunu okuyorsan e-posta gönderimi çalışıyor. Başka bir şey yapmana gerek yok.', '# Email works\n\nIf you can read this, emails are going out. There is nothing else to do.') },
 };
 /** What stands in for the real values in previews and test emails. */
-export const SAMPLE: Record<string, string> = { name: 'Alex', url: env.publicUrl, code: '482913', room: 'Movie night', title: "Server w2 isn't responding", text: "w2 (Europe) hasn't answered health checks for 3 minutes." };
+const SAMPLE: Record<string, string> = { name: 'Alex', url: env.publicUrl, code: '482913', room: 'Movie night', title: "Server w2 isn't responding", text: "w2 (Europe) hasn't answered health checks for 3 minutes." };
+export const sample = (id: string | undefined, vars: string[]) => Object.fromEntries(vars.filter((v) => v !== 'site').map((v) => [v, id === 'night' && v === 'title' ? 'Animated shorts' : SAMPLE[v] ?? `{${v}}`]));
 const TPL = 'mail.tpl.';
 export type Format = 'text' | 'html';
 type Tpl = { subject: string; body: string; format?: Format };
@@ -160,23 +164,40 @@ export async function setTemplate(id: string, p: Tpl | null, by: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-/** A template in one language, filled in: subject, plain text and HTML. */
-export function render(t: Tpl, locale: string, vars: Record<string, string>, design: Design = 'card') {
-  const v = { site: 'open party', ...vars };
+/** A template in one language, filled in: subject, plain text and HTML. The markup is read before the values go in, so a name or a
+ *  room's title can't bring a link of its own. `id`: which email it is, for its picture. */
+export function render(t: Tpl, locale: string, vars: Record<string, string>, design: Design = 'party', id = 'test') {
+  const v: Record<string, string> = { site: 'open party', ...vars };
   const subject = fill(pickLang(t.subject, locale), v).replace(/[\r\n]+/g, ' ').trim();
-  if (t.format === 'html') return renderHtml(pickLang(t.body, locale), v, subject, design);
-  const body = fill(pickLang(t.body, locale), v);
-  const text = body.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1: $2').replace(/\*\*([^*]+)\*\*/g, '$1');
+  if (t.format === 'html') return renderHtml(pickLang(t.body, locale), v, subject, design, id);
+  const body = pickLang(t.body, locale), party = design === 'party', safe = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, esc(x).replace(/\n/g, '<br>')]));
+  const text = fill(body.replace(/^# +/gm, '').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1: $2').replace(/\*\*([^*]+)\*\*/g, '$1'), v);
   const blocks = body.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((b) => {
+    const head = /^# +(.+)$/.exec(b);
+    if (head) return `<h1 class="op-ink" style="margin:0 0 14px;font-size:${party ? 26 : 21}px;line-height:1.25;font-weight:${party ? 800 : 700};letter-spacing:-.02em${party ? `;color:${INK}` : ''}">${esc(head[1])}</h1>`;
     const btn = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(b);
-    if (btn) return `<p style="margin:28px 0"><a href="${esc(btn[2])}" style="display:inline-block;background:#4F97C8;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:12px">${esc(btn[1])}</a></p>`;
+    if (btn) return party ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0"><tr><td class="op-btn" bgcolor="${INK}" style="background:${INK};border-radius:999px"><a class="op-btn-t" href="${esc(btn[2])}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-size:15px;line-height:20px;font-weight:700;text-decoration:none">${esc(btn[1])}</a></td></tr></table>`
+      : `<p style="margin:28px 0"><a href="${esc(btn[2])}" style="display:inline-block;background:#4F97C8;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:12px">${esc(btn[1])}</a></p>`;
     const code = /^\*\*([^*]+)\*\*$/.exec(b);
-    if (code) return `<p style="margin:24px 0;font-size:30px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${esc(code[1])}</p>`;
+    if (code) return party ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0"><tr><td align="center" bgcolor="${FIELD[id] ?? FIELD.test}" style="background:${FIELD[id] ?? FIELD.test};border-radius:18px;padding:20px 12px;color:${INK};font-size:34px;line-height:40px;font-weight:800;letter-spacing:8px;font-family:ui-monospace,Menlo,Consolas,monospace">${esc(code[1])}</td></tr></table>`
+      : `<p style="margin:24px 0;font-size:30px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${esc(code[1])}</p>`;
     return `<p style="margin:0 0 16px">${esc(b).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" style="color:#4F97C8">$1</a>').replace(/\n/g, '<br>')}</p>`; });
-  return { subject, text, html: frame(blocks.join(''), v.site, design) };
+  return { subject, text, html: frame(fill(blocks.join(''), safe), v.site, design, id, text) };
 }
+// The pictures of the Party look (scripts/mail-art.ts). They travel inside the email, so they show where remote pictures are
+// blocked and from a server nobody can reach from outside.
+const INK = '#1b2430';
+const FIELD: Record<string, string> = { verify: '#cfe6f6', reset: '#fff1c9', changeEmail: '#d7f7e2', twoFactor: '#fde0ea', night: '#e8e0fd', alert: '#fde7d8', test: '#cfe6f6' };
+const art = new Map<string, Buffer>();
+const pic = (n: string) => { let b = art.get(n); if (!b) art.set(n, b = readFileSync(new URL(`./mail-art/${n}.png`, import.meta.url))); return b; };
+const CID = /cid:op-(\w+)@openparty/g, known = (n: string) => n === 'logo' || n in FIELD;
+const pictures = (html: string) => [...new Set([...html.matchAll(CID)].map((m) => m[1]))].filter(known).map((n) => ({ filename: `${n}.png`, content: pic(n), contentType: 'image/png', cid: `op-${n}@openparty`, contentDisposition: 'inline' as const }));
+/** The same email for a page: its pictures written into it. */
+export const forPage = (html: string) => html.replace(CID, (m, n) => (known(n) ? `data:image/png;base64,${pic(n).toString('base64')}` : m));
+
 const FONT = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif';
-function frame(inner: string, site: string, design: Design) {
+function frame(inner: string, site: string, design: Design, id: string, text: string) {
+  if (design === 'party') return party(inner, site, id, text);
   const s = esc(site), page = (bg: string, fg: string, body: string) => `<!doctype html><html><body style="margin:0;background:${bg};${FONT};color:${fg}">\n${body}</body></html>`;
   const foot = (c: string) => `<p style="margin:20px 4px 0;font-size:12px;color:${c}">${s}</p>`, wrap = (body: string) => `<div style="max-width:520px;margin:0 auto;padding:40px 20px">${body}</div>`;
   if (design === 'brand') return page('#eef4f9', '#1d1f23', wrap(`<div style="background:#fff;border-radius:20px;overflow:hidden"><div style="background:#4F97C8;padding:26px 32px;color:#fff;font-size:20px;font-weight:700">${s}</div>\n<div style="padding:32px;font-size:15px;line-height:1.6">${inner}</div></div>${foot('#7f8b96')}`));
@@ -184,14 +205,31 @@ function frame(inner: string, site: string, design: Design) {
   if (design === 'plain') return page('#ffffff', '#1d1f23', wrap(`<div style="font-size:15px;line-height:1.6">${inner}</div><p style="margin:28px 0 0;padding-top:16px;border-top:1px solid #e6e8eb;font-size:12px;color:#8a8f98">${s}</p>`));
   return page('#f4f5f7', '#1d1f23', wrap(`<p style="margin:0 0 24px;font-weight:700;font-size:16px">${s}</p>\n<div style="background:#fff;border-radius:20px;padding:32px;font-size:15px;line-height:1.6">${inner}</div>${foot('#8a8f98')}`));
 }
+/** Our own look: the email's scene on top, its text under it, and the logo with the address of this site at the bottom. Tables,
+ *  because Outlook knows nothing else; dark where the reader's mail program is. */
+function party(inner: string, site: string, id: string, text: string) {
+  const s = esc(site), scene = id in FIELD ? id : 'test', host = esc(new URL(env.publicUrl).host), peek = esc(text.replace(/\s+/g, ' ').slice(0, 140));
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>
+@media (prefers-color-scheme:dark){.op-bg{background:#0f1113!important}.op-card{background:#1a1d20!important;color:#d5dade!important}.op-ink{color:#f1f4f6!important}.op-btn{background:#f1f4f6!important}.op-btn-t{color:${INK}!important}.op-foot{color:#9aa3ab!important}}
+@media (max-width:480px){.op-pad{padding:26px 22px 14px!important}}
+</style></head><body class="op-bg" style="margin:0;padding:0;background:#f3f6f8;${FONT};color:#3c4752">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${peek}</div>
+<table class="op-bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f6f8" style="background:#f3f6f8"><tr><td align="center" style="padding:32px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
+<tr><td bgcolor="${FIELD[scene]}" style="background:${FIELD[scene]};border-radius:26px 26px 0 0;overflow:hidden;line-height:0;font-size:0"><img src="cid:op-${scene}@openparty" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:26px 26px 0 0"></td></tr>
+<tr><td class="op-card op-pad" bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 26px 26px;padding:34px 38px 20px;font-size:16px;line-height:1.6;color:#3c4752">${inner}</td></tr>
+<tr><td style="padding:22px 10px 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:11px"><img src="cid:op-logo@openparty" width="34" height="34" alt="" style="display:block;border:0;border-radius:10px"></td>
+<td class="op-foot" style="font-size:13px;line-height:18px;color:#66727d"><strong class="op-ink" style="color:${INK}">${s}</strong><br>${host}</td></tr></table></td></tr>
+</table></td></tr></table></body></html>`;
+}
 /** An HTML template: the admin's markup with the values filled in (escaped, so a name can't add markup). A whole document
  *  (<html> or <!doctype>) goes out as it is; a fragment is put in the standard frame. The plain-text part is made from it. */
-function renderHtml(src: string, v: Record<string, string>, subject: string, design: Design) {
+function renderHtml(src: string, v: Record<string, string>, subject: string, design: Design, id: string) {
   const body = src.replace(/\{(\w+)\}/g, (m, k) => (k in v ? esc(v[k]) : m));
-  const html = /^\s*(<!doctype|<html)/i.test(body) ? body : frame(body, v.site, design);
   const text = body.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '').replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2: $1')
     .replace(/<br\s*\/?>|<\/(p|div|h\d|li|tr)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const html = /^\s*(<!doctype|<html)/i.test(body) ? body : frame(body, v.site, design, id, text);
   return { subject, text: text || subject, html };
 }
 /** The reader's language for an email: the language the site sent (x-lang), matched to a language the panel has. */
@@ -203,7 +241,7 @@ export async function localeOf(req?: Request | null) {
 export async function sendTemplate(id: keyof typeof TEMPLATES | string, to: string, vars: Record<string, string>, locale: string) {
   const t = (await overrides())[id] ?? TEMPLATES[id]; if (!t) throw new Error(`no mail template ${id}`);
   const x = await transport(); if (!x) { console.warn('[mail] no SMTP server set;', id, 'to', hide(to), 'not sent'); return; }
-  const r = render(t, locale, vars, (await mailCfg()).design);
-  try { await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html }); await note({ id, to: hide(to), ok: true }); }
+  const r = render(t, locale, vars, (await mailCfg()).design, id);
+  try { await x.t.sendMail({ from: x.from, to, subject: r.subject, text: r.text, html: r.html, attachments: pictures(r.html) }); await note({ id, to: hide(to), ok: true }); }
   catch (e) { const why = (e as Error).message.slice(0, 200); console.warn('[mail]', id, 'to', hide(to), 'failed:', why); await note({ id, to: hide(to), ok: false, why, hint: hintOf(e) }); throw e; }
 }

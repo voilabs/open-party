@@ -1,4 +1,5 @@
-// The admin panel's data. Of a private room it only ever says that it exists, whose it is and how its stream is running.
+// The admin panel's data. Of a private room it only ever says that it exists, whose it is and how its stream is running,
+// and which page is open while the room goes out through our own internet connection (pageOpen).
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { allRoles, planOf } from './plans';
 import { db, schema as S } from './db';
@@ -79,14 +80,30 @@ export async function userDetail(id: string) {
     billing: await (await import('./billing')).billingOf(id), roles: await (await import('./roles')).rolesOfUser(id) };
 }
 
+/** An address without what could sign somebody in: no login, no #part, and no keys or codes in the query. */
+export function cleanPage(raw: string) {
+  try { const u = new URL(raw); u.username = u.password = u.hash = '';
+    for (const [k, v] of [...u.searchParams]) if (v.length > 80 || /tok|key|code|auth|sess|sig|pass|pwd|secret|ticket|state|nonce|otp|mail|credential|jwt|saml/i.test(k)) u.searchParams.set(k, '…');
+    u.pathname = u.pathname.split('/').map((x) => (/^[\w.~=-]{24,}$/.test(x) && /\d/.test(x) && !/^[a-z0-9]+(-[a-z0-9]+){2,}$/.test(x) ? '…' : x)).join('/');  // a long random piece, not a headline
+    return u.href.replace(/%E2%80%A6/g, '…').slice(0, 500); } catch { return ''; }
+}
+/** The page open in a live room: sites see our address, so we may see the site. Null (nothing said) when the room goes out through
+ *  Tor, WARP, a proxy or its owner's own connection. Asked of the machine each time, never stored. */
+async function pageOpen(room: string, ours: boolean) {
+  if (!ours || (await redis.exists(`ow:home:${room}`))) return null;
+  const s = await (await import('./sessions')).getSession(room); if (!s) return null;
+  const { getWorker, workerApi } = await import('./workers'), w = await getWorker(s.worker), raw = w && await workerApi.page(w, room); return raw == null ? null : cleanPage(raw);
+}
+
 export async function listRooms() {
   const R = S.rooms;
   const rows = await db.select({ room: R, owner: S.user.name, ownerId: S.user.id, members: sql<number>`(select count(*)::int from room_members m where m.room_id = "rooms"."id" and not m.banned)`, reports: sql<number>`(select count(*)::int from reports p where p.room_id = "rooms"."id" and p.resolved_at is null)` })
     .from(R).innerJoin(S.user, eq(S.user.id, R.ownerId)).where(isNull(R.endedAt)).orderBy(desc(R.createdAt)).limit(500);
+  const ours = await (await import('./exit')).exitOurs();
   return Promise.all(rows.map(async ({ room: r, owner, ownerId, members, reports }) => {
-    const live = !!(await redis.exists(`ow:sess:${r.id}`));
-    if (r.visibility !== 'public') return { id: r.id, visibility: r.visibility, createdAt: r.createdAt, live, owner, ownerId };
-    return { id: r.id, name: r.name, visibility: r.visibility, createdAt: r.createdAt, live, viewers: live ? await redis.zcard(`ow:viewers:${r.id}`) : 0, quality: r.quality, fps: r.fps, codec: r.codec, viewport: r.viewport, maxMembers: r.maxMembers, hasPassword: !!r.passwordHash, owner, ownerId, members, reports };
+    const live = !!(await redis.exists(`ow:sess:${r.id}`)), page = live ? await pageOpen(r.id, ours) : null;
+    if (r.visibility !== 'public') return { id: r.id, visibility: r.visibility, createdAt: r.createdAt, live, page, owner, ownerId };
+    return { id: r.id, name: r.name, visibility: r.visibility, createdAt: r.createdAt, live, page, viewers: live ? await redis.zcard(`ow:viewers:${r.id}`) : 0, quality: r.quality, fps: r.fps, codec: r.codec, viewport: r.viewport, maxMembers: r.maxMembers, hasPassword: !!r.passwordHash, owner, ownerId, members, reports };
   }));
 }
 

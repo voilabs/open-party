@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, readFileSync, writeFileSync, cpSync, readdirSync, ex
 import { timingSafeEqual } from 'node:crypto';
 import { connect } from 'node:net';
 import os from 'node:os';
+import { pageOf } from './page';
 import { attachTunnel, cut, startRelay, tunnelSocket, type Relay, type TunnelData, type Way } from './relay';
 
 const SECRET = process.env.WORKER_SECRET || '';
@@ -346,6 +347,11 @@ Bun.serve<TunnelData>({
       for (const f of ['sessionstore-backups/recovery.jsonlz4', 'sessionstore-backups/recovery.baklz4']) { try { return json({ data: readFileSync(`${s.dir}/profile/${f}`).toString('base64') }); } catch {} }
       return json({ error: 'no session file' }, 404);
     }
+    // What is open in the room, for the admin panel. Only while its pages leave through the site's own connection: never with Tor, nor
+    // with the connection of the room's owner. Whether the exit is the site's own or a proxy, the backend knows (admin.ts).
+    const pg = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/page$/);
+    if (pg && req.method === 'GET') { const s = sessions.get(pg[1]), r = s?.relay; if (!s || !r) return json({ error: 'no session' }, 404);
+      return json(way !== EXIT || torOnly(s.browser) || r.home || r.waiting || r.heldUntil > Date.now() ? { hidden: true } : { url: pageOf(s.browser, `${s.dir}/profile`) }); }
     if (u.pathname === '/way' && req.method === 'PUT') { setWay((await req.json().catch(() => ({})) as any).way); return json({ ok: true }); }
     if (u.pathname === '/og' && req.method === 'GET') return json(await og(u.searchParams.get('url') || '', u.searchParams.has('tor') ? TOR : way));
     const nc = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/circuit$/);

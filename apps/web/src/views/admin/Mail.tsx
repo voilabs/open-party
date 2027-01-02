@@ -21,6 +21,7 @@ const escH = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&
 /** The simple text format turned into HTML, so switching keeps what was written: paragraphs, [buttons](url) and **bold**. */
 const toHtml = (t: string) => t.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((b) => { const btn = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(b);
   if (btn) return `<p style="margin:28px 0"><a href="${btn[2]}" style="display:inline-block;background:#4F97C8;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:12px">${escH(btn[1])}</a></p>`;
+  const head = /^# +(.+)$/.exec(b); if (head) return `<h1 class="op-ink" style="margin:0 0 14px;font-size:26px;line-height:1.25">${escH(head[1])}</h1>`;
   return `<p style="margin:0 0 16px">${escH(b).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/\n/g, '<br>')}</p>`; }).join('\n');
 const convert = (v: string) => { const m = parseLangs(v); return m ? joinLangs(Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toHtml(x)]))) : toHtml(v); };
 type Step = { key: string; ok: boolean; text: string; hint?: string };
@@ -116,20 +117,21 @@ function SentList() {
         <time className="shrink-0 text-[12.5px] text-[var(--muted)]" dateTime={new Date(m.at).toISOString()}>{when(m.at)}</time></Line>)}</Card>;
 }
 
-const DESIGNS = [['card', 'admin.mail.design_card'], ['brand', 'admin.mail.design_brand'], ['dark', 'admin.mail.design_dark'], ['plain', 'admin.mail.design_plain']] as const;
+const DESIGNS = [['party', 'admin.mail.design_party'], ['card', 'admin.mail.design_card'], ['brand', 'admin.mail.design_brand'], ['dark', 'admin.mail.design_dark'], ['plain', 'admin.mail.design_plain']] as const;
 type Design = (typeof DESIGNS)[number][0];
 /** A small drawing of each look. */
 function Look({ d }: { d: Design }) {
   const dark = d === 'dark', bar = dark ? '#3a3f45' : '#d5d9de', ink = dark ? '#f1f2f3' : '#1d1f23';
-  return <svg viewBox="0 0 120 84" className="block w-full rounded-[10px]" aria-hidden><rect width="120" height="84" fill={{ card: '#f4f5f7', brand: '#e3edf5', dark: '#0f1113', plain: '#fff' }[d]} />
-    {d !== 'brand' && d !== 'plain' && <rect x="24" y="9" width="22" height="4" rx="2" fill={ink} />}
-    {d !== 'plain' && <rect x="22" y={d === 'brand' ? 10 : 18} width="76" height={d === 'brand' ? 62 : 54} rx="6" fill={dark ? '#1f2327' : '#fff'} />}
+  return <svg viewBox="0 0 120 84" className="block w-full rounded-[10px]" aria-hidden><rect width="120" height="84" fill={{ party: '#f3f6f8', card: '#f4f5f7', brand: '#e3edf5', dark: '#0f1113', plain: '#fff' }[d]} />
+    {d !== 'brand' && d !== 'plain' && d !== 'party' && <rect x="24" y="9" width="22" height="4" rx="2" fill={ink} />}
+    {d !== 'plain' && <rect x="22" y={d === 'brand' || d === 'party' ? 10 : 18} width="76" height={d === 'brand' || d === 'party' ? 62 : 54} rx="6" fill={dark ? '#1f2327' : '#fff'} />}
     {d === 'brand' && <><path d="M28 10h64a6 6 0 0 1 6 6v10H22V16a6 6 0 0 1 6-6Z" fill="#4F97C8" /><rect x="29" y="16" width="24" height="4" rx="2" fill="#fff" /></>}
-    <rect x="30" y={d === 'plain' ? 16 : 32} width="50" height="4" rx="2" fill={bar} /><rect x="30" y={d === 'plain' ? 24 : 40} width="58" height="4" rx="2" fill={bar} /><rect x="30" y={d === 'plain' ? 36 : 52} width="30" height="10" rx="4" fill="#4F97C8" />
+    {d === 'party' && <><path d="M28 10h64a6 6 0 0 1 6 6v17H22V16a6 6 0 0 1 6-6Z" fill="#cfe6f6" /><path d="M33 33c-1-10 3-17 9-17s10 7 9 17Z" fill="#4F97C8" /><circle cx="39.5" cy="25" r="1.1" fill="#1b2430" /><circle cx="44.5" cy="25" r="1.1" fill="#1b2430" /><rect x="66" y="17" width="19" height="12" rx="2.5" fill="#fff" /><path d="m68 19 7.5 5.5 7.5-5.5" fill="none" stroke="#4F97C8" strokeWidth="1.4" /></>}
+    <rect x="30" y={d === 'plain' ? 16 : d === 'party' ? 39 : 32} width="50" height="4" rx="2" fill={bar} /><rect x="30" y={d === 'plain' ? 24 : d === 'party' ? 46 : 40} width="58" height="4" rx="2" fill={bar} /><rect x="30" y={d === 'plain' ? 36 : d === 'party' ? 56 : 52} width="30" height="10" rx={d === 'party' ? 5 : 4} fill={d === 'party' ? '#1b2430' : '#4F97C8'} />
     {d === 'plain' && <><rect x="30" y="58" width="60" height="1" fill={bar} /><rect x="30" y="64" width="22" height="3" rx="1.5" fill={bar} /></>}</svg>;
 }
 function Designs({ value, busy, onPick }: { value?: Design; busy: boolean; onPick: (d: Design) => void }) {
-  return <Card title={tt('admin.mail.design')} desc={tt('admin.mail.design_desc')}><div role="radiogroup" aria-label={tt('admin.mail.design')} className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-4">{DESIGNS.map(([d, l]) => { const on = value === d;
+  return <Card title={tt('admin.mail.design')} desc={tt('admin.mail.design_desc')}><div role="radiogroup" aria-label={tt('admin.mail.design')} className="grid grid-cols-2 gap-3 px-4 pb-4 sm:grid-cols-3 xl:grid-cols-5">{DESIGNS.map(([d, l]) => { const on = value === d;
     return <button key={d} type="button" role="radio" aria-checked={on} disabled={busy} onClick={() => !on && onPick(d)} className={cn('relative rounded-[16px] bg-[var(--soft)] p-2 text-left transition-transform duration-150 active:scale-[.98]', !on && 'hover:bg-[var(--hover)]')}>
       {on && <motion.span layoutId="mail-design" className="absolute inset-0 rounded-[16px] shadow-[inset_0_0_0_2px_var(--color-brand)]" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
       <Look d={d} /><span className="relative mt-2 flex items-center justify-between px-1 pb-0.5 text-[13px] font-[500]">{tt(l)}{on && <Icon icon={CheckmarkCircle02Icon} size={16} className="text-brand" />}</span></button>; })}</div></Card>;
@@ -142,7 +144,7 @@ function Templates() {
   useEffect(() => { if (cfg) setDesign(cfg.design); }, [cfg?.design]);
   const t = data?.find((x) => x.id === sel);
   useEffect(() => { if (t) setD({ subject: t.subject, body: t.body, format: t.format }); }, [t?.id, t?.subject, t?.body, t?.format]);
-  useEffect(() => { if (!d || !t) return; const h = setTimeout(() => api<{ html: string }>('/admin/mail/preview', { method: 'POST', json: { ...d, design, locale: view, vars: t.vars } }).then((r) => setHtml(r.html)).catch(() => {}), 250); return () => clearTimeout(h); }, [d?.subject, d?.body, d?.format, view, t?.id, design]);
+  useEffect(() => { if (!d || !t) return; const h = setTimeout(() => api<{ html: string }>('/admin/mail/preview', { method: 'POST', json: { ...d, id: t.id, design, locale: view, vars: t.vars } }).then((r) => setHtml(r.html)).catch(() => {}), 250); return () => clearTimeout(h); }, [d?.subject, d?.body, d?.format, view, t?.id, design]);
   if (!data) return <Card flush>{err ? <Failed why={say(err)} retry={load} /> : <Loading n={4} />}</Card>;
   const dirty = !!t && !!d && (d.subject !== t.subject || d.body !== t.body || d.format !== t.format);
   const save = async (p: { subject?: string; body?: string; format?: Fmt }, done: string) => { setBusy(true); try { await api(`/admin/mail/templates/${sel}`, { method: 'PUT', json: p }); toast.success(done); await load(); } catch (e) { toast.error(say((e as Error).message)); } setBusy(false); };
@@ -163,10 +165,10 @@ function Templates() {
             <LangInput area value={d.body} onChange={(body) => setD({ ...d, body })} maxLength={20000} aria-label={tt('admin.mail.text')} className={cn('[&_textarea]:font-mono [&_textarea]:text-[12.5px]', d.format === 'html' ? '[&_textarea]:min-h-80' : '[&_textarea]:min-h-52')} />
             {d.format === 'html' && <p className="mt-1.5 text-[12px] text-[var(--muted)]">{tt('admin.mail.a_fragment_is_placed_inside')}</p>}</div>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--muted)]"><span>{tt('admin.mail.variables')}</span>{t.vars.map((v) => <code key={v} className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]">{`{${v}}`}</code>)}
-            {d.format === 'text' && <><span className="ml-2">{tt('admin.mail.button')}</span><code className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]">[Text]({'{url}'})</code><span className="ml-2">{tt('admin.mail.bold')}</span><code className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]">**text**</code></>}</div>
+            {d.format === 'text' && <><span className="ml-2">{tt('admin.mail.heading')}</span><code className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]"># text</code><span className="ml-2">{tt('admin.mail.button')}</span><code className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]">[Text]({'{url}'})</code><span className="ml-2">{tt('admin.mail.bold')}</span><code className="rounded-md bg-[var(--soft)] px-1.5 py-0.5 text-[var(--fg)]">**text**</code></>}</div>
         </div></Card>
       <Card title={tt('common.preview')} side={<Select className="min-w-40" value={view} onChange={setView} options={LANGS} />} flush>
-        <iframe title={tt('common.preview')} sandbox="" srcDoc={html} className="h-[520px] w-full rounded-b-[24px] bg-[#f4f5f7]" /></Card>
+        <iframe title={tt('common.preview')} sandbox="" srcDoc={html} className="h-[680px] w-full rounded-b-[24px] bg-[#f4f5f7]" /></Card>
       <TestCard key={t.id} draft={{ id: t.id, ...d, lang: view }} off={!d.subject.trim() || !d.body.trim() ? tt('server.subject_and_text_cant_be') : cfg && !cfg.ready ? tt('common.no_email_server_is_set') : undefined} />
       <SaveTop open={dirty} busy={busy} text={tt('admin.mail.unsaved_template_changes')} onDrop={() => setD({ subject: t.subject, body: t.body, format: t.format })} onSave={() => save(d, tt('admin.mail.template_saved'))} />
     </div>}

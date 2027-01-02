@@ -48,6 +48,10 @@ yalnızca var olduğunu ve yayınının teknik durumunu görür; adını, sahibi
 kapatabilir. Oda özele çevrilince yöneticinin ek yetkisi ve açtığı davetler anında düşer. Özel odalar uygulamadan bildirilemez. Kullanıcı kılığına
 girme ve parola belirleme uçları kapalıdır.
 
+**Açık sayfanın adresi:** odalar doğrudan ya da TURN makinesinden çıkıyorsa siteler bizim adresimizi görür; o zaman oda yetkisi olan yönetici, özel odalar dahil, o an açık olan sayfanın
+adresini Odalar sayfasında görür. Adres her seferinde worker'a sorulur (`/sessions/:id/page`, `apps/worker/page.ts`), hiçbir yere yazılmaz; giriş anahtarına benzeyen parçalar `…` ile gizlenir (`cleanPage`).
+Tor, WARP, proxy ya da oda sahibinin kendi bağlantısı kullanılıyorsa adres verilmez; bunu hem worker hem sunucu denetler.
+
 **Bildirilen odaların incelenmesi:** yönetici, herkese açık bir odanın canlı görüntüsünü ve sohbetini odaya katılmadan yalnızca o oda hakkında
 bekleyen (sonuçlanmamış) bir bildirim varken görebilir (`/admin/rooms/:id`, WebSocket `?review=1`). Sunucu her bağlantıda odanın herkese açık,
 kapanmamış ve açık bildirimli olduğunu denetler; bildirimsiz bir oda, herkese açık olsa da 404 döner. İnceleme bağlantısı üye eklemez, üye listesinde

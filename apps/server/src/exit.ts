@@ -38,6 +38,8 @@ const orderOf = (c: Choice, key: ExitKey | null) => { if (c.mode === 'tor') retu
   return { print: print(out), out }; };
 export async function exitOrder() { const s = await state(); return orderOf(s.now, s.key); }
 export const exitMode = async () => (await state()).now.mode;
+/** Sites see an address of ours: this server's own, or the TURN machine's. Not with Tor, WARP or a proxy. */
+export const exitOurs = async () => ['direct', 'turn'].includes(await exitMode());
 
 // ---------- the TURN machine ----------
 /** The line for a TURN machine (turnSync): there while the way out is, or is about to be, through it. */

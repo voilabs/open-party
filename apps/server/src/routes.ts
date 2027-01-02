@@ -10,7 +10,7 @@ import { getUser, auth } from './auth';
 import { roomAccess, addMember, memberCount } from './access';
 import { DEFAULTS, featuresOf, getSettings, has, lockedKeys, locksOf, operatorOf, setSettings, specView } from './settings';
 import { listRooms, listUsers, logAdmin, overview, readLog, reviewable, roomReview, userDetail } from './admin';
-import { DESIGNS, localeOf, mailCfg, MailError, mailAdmin, mailReady, mustVerify, render, SAMPLE, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
+import { DESIGNS, forPage, localeOf, mailCfg, MailError, mailAdmin, mailReady, mustVerify, render, sample, sentMail, setMail, setTemplate, templatesAdmin, testMail } from './mail';
 import { hasRole, rolesShown, ownerLimits, planOf, roomHas, settingsOf, snapQ } from './plans';
 import { askUpdates, UpdateError, updatesAdmin } from './updates';
 import { dropNext, exitAdmin, ExitError, exitMode, setExit } from './exit';
@@ -796,8 +796,8 @@ export const routes = new Elysia({ prefix: '/api' })
     .put('/mail/templates/:id', async ({ params, body, user }) => { await logAdmin(user!.id, 'mail.template', null, { id: params.id, reset: !body.subject });
       try { await setTemplate(params.id, body.subject ? { subject: body.subject, body: body.body ?? '', format: body.format } : null, user!.id); } catch (e) { if (e instanceof MailError) return fail(e.status, e.message); throw e; } return templatesAdmin(); },
       { body: t.Object({ subject: t.Optional(t.String({ maxLength: 2000 })), body: t.Optional(t.String({ maxLength: 60000 })), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])) }) })
-    .post('/mail/preview', async ({ body }) => render({ subject: body.subject, body: body.body, format: body.format }, body.locale, Object.fromEntries(body.vars.filter((v) => v !== 'site').map((v) => [v, SAMPLE[v] ?? `{${v}}`])), body.design ?? (await mailCfg()).design),
-      { body: t.Object({ subject: t.String({ maxLength: 2000 }), body: t.String({ maxLength: 60000 }), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])), design: t.Optional(t.Union(DESIGNS.map((d) => t.Literal(d)))), locale: t.String({ maxLength: 10 }), vars: t.Array(t.String({ maxLength: 20 }), { maxItems: 10 }) }) })
+    .post('/mail/preview', async ({ body }) => { const r = render({ subject: body.subject, body: body.body, format: body.format }, body.locale, sample(body.id, body.vars), body.design ?? (await mailCfg()).design, body.id); return { ...r, html: forPage(r.html) }; },
+      { body: t.Object({ id: t.Optional(t.String({ maxLength: 40 })), subject: t.String({ maxLength: 2000 }), body: t.String({ maxLength: 60000 }), format: t.Optional(t.Union([t.Literal('text'), t.Literal('html')])), design: t.Optional(t.Union(DESIGNS.map((d) => t.Literal(d)))), locale: t.String({ maxLength: 10 }), vars: t.Array(t.String({ maxLength: 20 }), { maxItems: 10 }) }) })
   );
 
 

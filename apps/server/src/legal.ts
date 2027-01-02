@@ -5,7 +5,7 @@ import { db, schema } from './db';
 import { redis } from './redis';
 
 /** Bump when the terms or the privacy notice change in substance: everyone is asked again. */
-export const TERMS = '2026-12-26.2';
+export const TERMS = '2027-01-02';
 export const KEEP = { endedRooms: 30, sessionLogs: 90, reports: 365, adminLog: 180, billingEvents: 3650 };  // days
 
 const yes = new Set<string>();  // only positive answers are cached; acceptance is never taken back, only superseded by a new version

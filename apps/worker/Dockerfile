@@ -70,7 +70,7 @@ COPY mozilla.cfg /opt/ow/tor-browser/Browser/mozilla.cfg
 # Where downloads would go: nobody but root can write there, so they always fail.
 RUN mkdir -m 755 /opt/ow/no-downloads && mkdir -m 1777 -p /tmp/.X11-unix && useradd -u 1000 -m -d /home/ow ow 2>/dev/null || true
 WORKDIR /srv
-COPY agent.ts relay.ts ./
+COPY agent.ts relay.ts page.ts ./
 USER 1000
 ENV HOME=/home/ow
 EXPOSE 9400
