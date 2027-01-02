@@ -20,7 +20,7 @@ import { PERMS, mayCall, staffOf } from './perms';
 import { FinanceError, addExpense, deleteExpense, finance, updateExpense } from './finance';
 import { raiseAllowances } from './usage';
 import { addCardUrl, billingDetails, cancelSub, changePlan, changePreview, invoiceOf, methodsOf, ordersOf, plansForSale, freePlan, refresh as billingRefresh, removeMethod, resumeSub, setBillingDetails, setDefaultMethod, subscriptionOf } from './billing';
-import { BillingError, adminBilling, billingEnabled, billingOf, check as polarCheck, checkout, connectWebhook, createProduct, events as billingEvents, canSeeRevenue, failedEvents, metrics as polarMetrics, portal, products as polarProducts, setListed, retryEvent, setPolarCfg, subscribers } from './billing';
+import { BillingError, adminBilling, billingEnabled, billingOf, check as polarCheck, checkout, connectWebhook, createProduct, events as billingEvents, canSeeRevenue, regionOnSale, failedEvents, metrics as polarMetrics, portal, products as polarProducts, setListed, retryEvent, setPolarCfg, subscribers } from './billing';
 import { SessionError, ensureSession, endSession, getSession, publish, feed, restreamAll, streamCfg, roomView, planChanged, turnChanged, moveSessionOwner, withRoomLock, withAccountLock, reserveSlot, releaseSlot, takeoverLimits } from './sessions';
 import { listWorkers, health, getWorker, workerApi, pickWorker, regions, torOnly, BROWSERS } from './workers';
 import { syncLinks } from './streamlink';
@@ -49,7 +49,7 @@ const roomBody = t.Object({
   password: t.Optional(t.Union([t.String({ maxLength: 128 }), t.Null()])),
   maxMembers: t.Optional(t.Integer({ minimum: 1, maximum: 1_000_000 })),  // capped by the owner's limit below; 1 000 000 = no limit
   quality: t.Optional(t.Union([t.Literal(480), t.Literal(720), t.Literal(1080)])),
-  fps: t.Optional(t.Union([t.Literal(30), t.Literal(60)])),
+  fps: t.Optional(t.Union([t.Literal(24), t.Literal(30), t.Literal(48), t.Literal(60)])),
   codec: t.Optional(t.Union([t.Literal('h264'), t.Literal('vp8')])),
   viewport: t.Optional(t.Union([t.Literal('desktop'), t.Literal('mobile')])),
   viewW: t.Optional(t.Integer({ minimum: 800, maximum: 1920 })),
@@ -199,7 +199,7 @@ export const routes = new Elysia({ prefix: '/api' })
   // latency probe: browsers time a few requests to each region's address (this one when a region names none)
   .get('/ping', ({ set }) => { set.headers['cache-control'] = 'no-store'; set.headers['access-control-allow-origin'] = '*'; return 'ok'; })
   // the regions a room can be started in; `allowed` says whether this account may choose one
-  .get('/regions', async ({ user }) => { const lim = await ownerLimits(user!.id); return { allowed: lim.s.regionChoice, regions: await regions(lim.roleIds) }; })
+  .get('/regions', async ({ user }) => { const lim = await ownerLimits(user!.id); return { allowed: lim.s.regionChoice, sale: !lim.s.regionChoice && (await regionOnSale()), regions: await regions(lim.roleIds) }; })
   .get('/me/terms', async ({ user }) => ({ accepted: await hasAccepted(user!.id), version: TERMS, verify: await mustVerify(user!), mail: await mailReady() }))
   .post('/me/terms', async ({ user }) => { await accept(user!.id); return { accepted: true }; }, { body: t.Object({ terms: t.Literal(true) }) })
   .get('/me/export', async ({ user, set }) => {
@@ -336,6 +336,9 @@ export const routes = new Elysia({ prefix: '/api' })
     if (password !== undefined) patch.passwordHash = password ? await Bun.password.hash(password) : null;
     if (patch.quality) patch.quality = snapQ(patch.quality, lim.maxQuality);
     if (patch.fps) patch.fps = Math.min(patch.fps, lim.maxFps);
+    // The picture is never taller than the room's browser: asked for more, the browser grows with it, or "1080p" would stay 720.
+    const L = locksOf(st), now = { ...a.room, ...patch };
+    if (patch.quality && !('viewH' in rest) && !L.viewH && (L.viewport ?? now.viewport) !== 'mobile' && now.viewH < patch.quality) Object.assign(patch, { viewW: Math.round((patch.quality * 16) / 9 / 2) * 2, viewH: patch.quality });
     if (patch.maxMembers) patch.maxMembers = Math.min(patch.maxMembers, lim.maxMembers);
     const [room] = await db.update(schema.rooms).set(patch).where(eq(schema.rooms.id, params.id)).returning();
     // A private room keeps only the invites its owner and moderators made; one an admin created while it was public stops working.

@@ -45,7 +45,7 @@ export const env = {
 function lockedSettings() {
   const e = process.env, out: { quality?: number; fps?: number; codec?: 'h264' | 'vp8'; viewport?: 'desktop' | 'mobile'; viewW?: number; viewH?: number } = {};
   const q = +(e.LOCK_QUALITY || ''); if ([480, 720, 1080].includes(q)) out.quality = q;
-  const f = +(e.LOCK_FPS || ''); if ([30, 60].includes(f)) out.fps = f;
+  const f = +(e.LOCK_FPS || ''); if ([24, 30, 48, 60].includes(f)) out.fps = f;
   if (e.LOCK_CODEC === 'h264' || e.LOCK_CODEC === 'vp8') out.codec = e.LOCK_CODEC;
   if (e.LOCK_VIEWPORT === 'desktop' || e.LOCK_VIEWPORT === 'mobile') out.viewport = e.LOCK_VIEWPORT;
   const r = /^(\d{3,4})x(\d{3,4})$/.exec(e.LOCK_RESOLUTION || '');

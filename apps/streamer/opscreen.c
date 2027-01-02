@@ -51,7 +51,7 @@ typedef struct {
   // encoder
   x264_t *enc; x264_param_t p; guint8 *mbs; int mbw, mbh, level; gboolean fresh; int64_t last_pts;
   // timing
-  gint wake, stop, key, bitrate_changed; int64_t last_out, last_change, dirty_since, last_damage;
+  gint wake, stop, key, bitrate_changed; int64_t turn, last_out, last_change, dirty_since, last_damage;
   double cost, every, rated; int64_t judged, level_at; int half; int64_t half_at; unsigned long long cpu_idle, cpu_all; double idle; int short_of, seen, uneven, patience; double gap;
   volatile gint64 frames;
 } OpScreen;
@@ -237,6 +237,9 @@ static GstFlowReturn create(GstPushSrc *src, GstBuffer **buf) {
     drain(s); int64_t t = now_us(), gap = 1000000 / s->fps * (s->half ? 2 : 1), due, until;
     // The browser paints at the room's frame rate already: a little early is its timer's jitter, not a faster picture.
     int64_t next = s->last_out + (s->half ? gap * 9 / 10 : gap * 7 / 10);
+    // Below 60 the browser may still paint 60 times a second: counted from the last picture, a 30 room got 43 uneven ones and
+    // 48 would let all 60 through. So each picture has its own turn, and one that came late does not move the turns after it.
+    if (s->fps < 60) next = MAX(s->last_out + gap / 4, s->turn - gap / 4);
     if (g_atomic_int_get(&s->key) && t - s->last_out >= gap / 2) break;
     gboolean steered = s->watching && (s->pointer || s->cur_drawn);
     if (steered && t >= next) { follow_pointer(s); if (s->dirty.n && !s->dirty_since) s->dirty_since = t; }
@@ -270,6 +273,7 @@ static GstFlowReturn create(GstPushSrc *src, GstBuffer **buf) {
   GST_BUFFER_PTS(*buf) = GST_BUFFER_DTS(*buf) = pts; GST_BUFFER_DURATION(*buf) = GST_CLOCK_TIME_NONE;
   int64_t t1 = now_us(); if (a.n) { s->cost += ((double)(t1 - t0) - s->cost) * 0.06; if (s->watching) judge(s, t1, t0 - s->last_out); }
   // Paced by when it was due, not by when it was done: a late frame does not push all later ones back.
+  int64_t gap = 1000000 / s->fps * (s->half ? 2 : 1); s->turn = s->turn < t0 - gap ? t0 + gap : MIN(s->turn + gap, t0 + gap * 5 / 4);
   s->last_out = t0; __atomic_add_fetch(&s->frames, 1, __ATOMIC_RELAXED);
   return GST_FLOW_OK;
 }
@@ -310,7 +314,7 @@ static gboolean start(GstBaseSrc *b) {
   if (s->ow != s->vw || s->oh != s->vh) { s->out = aligned_alloc(64, (s->out_size + 127) & ~63);
     s->scale = gst_video_converter_new(&vi, &vo, gst_structure_new("o", GST_VIDEO_CONVERTER_OPT_RESAMPLER_METHOD, GST_TYPE_VIDEO_RESAMPLER_METHOD, GST_VIDEO_RESAMPLER_METHOD_LINEAR, NULL)); }
   if (!s->raw && !open_encoder(s)) FAIL("x264 did not start");
-  s->dirty.n = 0; area_add(s, (Rect){ 0, 0, s->vw, s->vh }); s->dirty_since = now_us(); s->last_out = 0; s->last_change = s->judged = now_us(); s->cost = 0; s->idle = 0.5; s->half = 0; s->cpu_all = 0; s->stop = 0; s->seen = s->uneven = s->short_of = 0; s->gap = 9; s->patience = 10; s->half_at = -100000000;
+  s->dirty.n = 0; area_add(s, (Rect){ 0, 0, s->vw, s->vh }); s->dirty_since = now_us(); s->last_out = s->turn = 0; s->last_change = s->judged = now_us(); s->cost = 0; s->idle = 0.5; s->half = 0; s->cpu_all = 0; s->stop = 0; s->seen = s->uneven = s->short_of = 0; s->gap = 9; s->patience = 10; s->half_at = -100000000;
   gst_base_src_set_blocksize(b, s->out_size); return TRUE;
 }
 static gboolean negotiate(GstBaseSrc *b) { GstCaps *c = get_caps(b, NULL); gboolean ok = gst_base_src_set_caps(b, c); gst_caps_unref(c); return ok; }

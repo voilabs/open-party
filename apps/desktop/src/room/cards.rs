@@ -39,12 +39,14 @@ impl Room {
             .when(stop, |d| d.child(div().id("status-out").mt(px(12.)).text_size(px(14.)).text_color(wh(0.5)).cursor_pointer().hover(|d| d.text_color(wh(1.))).child(tt("room.back_to_rooms")).on_click(cx.listener(|s, _, _, cx| s.exit(cx))))))
     }
     /// For a moment after the picture comes: how good it is, and thanks to whom.
-    pub fn chip_tick(&mut self) {
-        let (q, fps, prem, free) = self.plan(); let key = if self.live() && (prem || free) { format!("{q} {fps} {prem}") } else { String::new() }; if key != self.chip.0 { self.chip = (key.clone(), (!key.is_empty()).then(Instant::now)) }
+    pub fn chip_tick(&mut self, cx: &App) {
+        self.sale = crate::billing::top(cx).is_object();
+        let (q, fps, prem, free) = self.plan(cx); let key = if self.live() && (prem || free) { format!("{q} {fps} {prem}") } else { String::new() }; if key != self.chip.0 { self.chip = (key.clone(), (!key.is_empty()).then(Instant::now)) }
     }
-    fn plan(&self) -> (i64, i64, bool, bool) { let r = &self.room; let q = r["quality"].as_i64().unwrap_or(720); let f = r["fps"].as_i64().unwrap_or(30); let p = r["plan"].s("name"); (q, f, p == "premium" && (q > 720 || f > 30), p == "free" && self.you.on("isOwner")) }
+    /// `height` is what really comes: a browser window lower than the chosen quality gives no more lines than it has.
+    fn plan(&self, cx: &App) -> (i64, i64, bool, bool) { let r = &self.room; let q = r["height"].as_i64().or(r["quality"].as_i64()).unwrap_or(720); let f = r["fps"].as_i64().unwrap_or(30); let p = r["plan"].s("name"); (q, f, self.sale && p == "premium" && (q > 720 || f > 30), p == "free" && self.you.on("isOwner") && crate::billing::top(cx)["maxQuality"].as_i64().is_some_and(|t| t > q)) }
     pub fn chip_view(&self, pic: Bounds<Pixels>, on: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.chip.1.filter(|t| on && t.elapsed().as_secs() < 9)?; let (q, fps, prem, _) = self.plan(); let role = &self.room["plan"]["role"]; let owner = self.member(self.room.s("ownerId")).map(|m| m.s("name").to_string());
+        self.chip.1.filter(|t| on && t.elapsed().as_secs() < 9)?; let (q, fps, prem, _) = self.plan(cx); let role = &self.room["plan"]["role"]; let owner = self.member(self.room.s("ownerId")).map(|m| m.s("name").to_string());
         let b = line(8.).id("chip").rounded_full().border_1().border_color(wh(0.1)).bg(dark(0.6)).py(px(6.)).pl(px(10.)).pr(px(8.)).text_size(px(12.5)).line_height(px(18.)).text_color(wh(1.)).occlude()
             .when(prem, |d| d.map(|d| match role.opt("badge").and_then(|b| badges::badge(b, 15.)) { Some(b) => d.child(b), None => d.child(div().size(px(8.)).rounded_full().bg(css(role.opt("color").unwrap_or("#E0A100")))) })).child(div().font_weight(FontWeight::SEMIBOLD).child(format!("{q}p · {fps} FPS")))
             .map(|d| if prem { d.child(div().pr(px(4.)).text_color(wh(0.6)).child(owner.map_or_else(|| tt("room.premium_room"), |o| tf("room.premium_from", &[&o])))) } else { d.child(div().id("up").text_color(wh(0.7)).cursor_pointer().hover(|d| d.text_color(wh(1.)).underline()).child(tt("room.get_1080p_with_premium")).on_click(|_, _, cx| shell::go(Route::Settings("subscription".into()), cx))) })

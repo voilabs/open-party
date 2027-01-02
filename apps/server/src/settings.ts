@@ -21,6 +21,8 @@ export type Settings = {
   legalName: string; legalAddress: string; legalEmail: string; legalKep: string; legalRegistry: string; announcement: string;
 } & Record<`feat_${Feature}`, boolean>;
 type Key = keyof Settings;
+/** The frame rates a room can have: 24 and 48 suit films (each of their pictures lasts equally long), 30 and 60 the web. */
+export const FPS = [24, 30, 48, 60] as const;
 const SPEC = {
   // access
   registrationOpen: { d: true }, publicRoomsEnabled: { d: true }, roomCreationEnabled: { d: true }, browsersEnabled: { d: true }, avatarUploads: { d: true }, chatUploads: { d: true },
@@ -32,9 +34,9 @@ const SPEC = {
   monthlyHours: { d: 20, min: 0, max: 744, inf: true },
   idleMin: { d: D.idleMin, min: 1, max: 1440, inf: true }, maxMin: { d: D.maxMin, min: 5, max: 10080, inf: true }, reconnectGraceSec: { d: D.reconnectGraceSec, min: 10, max: 3600 },
   // stream: the highest a room may use, then fixed values (0 or '' = each room decides)
-  maxQuality: { d: 720, in: [480, 720, 1080] }, maxFps: { d: 30, in: [30, 60] },
+  maxQuality: { d: 720, in: [480, 720, 1080] }, maxFps: { d: 30, in: [...FPS] },
   pastDueGraceDays: { d: 3, min: 0, max: 30 },  // a failed payment keeps the subscription's roles this long
-  lockQuality: { d: L.quality ?? 0, in: [0, 480, 720, 1080] }, lockFps: { d: L.fps ?? 0, in: [0, 30, 60] },
+  lockQuality: { d: L.quality ?? 0, in: [0, 480, 720, 1080] }, lockFps: { d: L.fps ?? 0, in: [0, ...FPS] },
   lockCodec: { d: L.codec ?? '', re: /^(|h264|vp8)$/ }, lockViewport: { d: L.viewport ?? '', re: /^(|desktop|mobile)$/ },
   lockResolution: { d: L.viewW ? `${L.viewW}x${L.viewH}` : '', re: /^(|([89]\d\d|1[0-8]\d\d|19[01]\d|1920)x([6-9]\d\d|1[01]\d\d|1200))$/ },
   ...Object.fromEntries(FEATURES.map((f) => [`feat_${f}`, { d: true }])),

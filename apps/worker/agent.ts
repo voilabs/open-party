@@ -333,7 +333,7 @@ Bun.serve<TunnelData>({
       const out = torOnly(kind) ? TOR : way;
       if ((!body.home || torOnly(kind)) && !(await reachable(out))) return json({ error: `${out === EXIT ? 'exit' : 'tor'} unavailable` }, 503);
       const sz = body.size && Number.isInteger(body.size.w) && Number.isInteger(body.size.h) && body.size.w! >= 320 && body.size.w! <= SCREEN.w && body.size.h! >= 320 && body.size.h! <= SCREEN.h ? { w: body.size.w!, h: body.size.h! } : undefined;
-      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', typeof body.resume === 'string' ? body.resume : undefined, sz, body.fps === 60 ? 60 : 30, !!body.home, zone(body.tz), kind); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
+      try { const s = await start(m[1], u.searchParams.get('fresh') === '1', typeof body.resume === 'string' ? body.resume : undefined, sz, Math.max(15, Math.min(60, Math.round(Number(body.fps)) || 30)), !!body.home, zone(body.tz), kind); return json({ display: s.display, gen: s.gen }); } catch (e) { return json({ error: String((e as Error).message) }, 503); }
     }
     if (m && req.method === 'DELETE') return json({ stopped: await stop(m[1]) });
     const rs = u.pathname.match(/^\/sessions\/([0-9a-f-]{36})\/resume$/);

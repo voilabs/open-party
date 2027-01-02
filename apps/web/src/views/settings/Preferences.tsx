@@ -5,7 +5,7 @@ import { LANGS, locale, percent, setLang, tt } from '@/i18n';
 import { useLocks } from '@/components/OperatorLimits';
 import { Select, Switch } from '@/components/ui';
 import { Swap } from '@/components/Motion';
-import { qualityOptions, useBilling } from '@/lib/billing';
+import { onSale, qualityOptions, useBilling } from '@/lib/billing';
 import { api, setTheme } from '@/lib/utils';
 import { Group, PageHead, Row, Skel, useApi } from './kit';
 import { Notifications } from './Notifications';
@@ -26,7 +26,7 @@ export default function Preferences() {
     <Notifications />
     <Group title={tt('common.rooms')} desc={tt('settings.preferences.used_when_opening_a_new')}>
       {!prefs ? <Skel rows={4} /> : <>
-        {!locks?.quality && <Row label={tt('settings.preferences.default_quality')}><Select className="w-48" value={prefs.defaultQuality} onChange={(v) => save({ defaultQuality: +v })} options={qualityOptions(billing?.plan === 'free' ? billing.plans.free.maxQuality : undefined, billing?.plans.premium.maxQuality)} /></Row>}
+        {!locks?.quality && <Row label={tt('settings.preferences.default_quality')}><Select className="w-48" value={prefs.defaultQuality} onChange={(v) => save({ defaultQuality: +v })} options={qualityOptions(billing?.mine.maxQuality, onSale(billing)?.maxQuality)} /></Row>}
         {!locks?.viewport && <Row label={tt('settings.preferences.default_screen')}><Select className="w-48" value={prefs.defaultViewport} onChange={(v) => save({ defaultViewport: v })} options={[['desktop', tt('common.desktop')], ['mobile', tt('common.mobile')]]} /></Row>}
         <Row label={tt('settings.preferences.start_with_the_chat_panel')}><Switch checked={prefs.chatPanelOpen} onCheckedChange={(v) => save({ chatPanelOpen: v })} /></Row>
       </>}

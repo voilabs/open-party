@@ -34,7 +34,8 @@ pub struct Room {
     muted: bool, vol: f32, play_touched: bool, duck: f32, title: String, driver: (String, Option<Instant>), asked: Option<Instant>,
     pings: Vec<Ping>, floats: Vec<Float>, count: usize, screen: Rc<RefCell<Screen>>, spots: Spots, since: (String, i64), sleep: Option<i64>,
     away: bool, pub set_open: Option<Entity<settings::Page>>, closing: bool, first_live: Option<Instant>, tour: Option<usize>, tour_seen: bool, chip: (String, Option<Instant>),
-    hover: Option<(String,Bounds<Pixels>)>, hands: stage::Hands, light: stage::Light, lens: Option<stage::Lens>, fs: bar::Full, focus: FocusHandle, surface: FocusHandle, hooked: bool, mini_at: Option<(f32, f32)>, mini_drag: Option<(f32, f32)>, pip: Option<gpui::AnyWindowHandle>, left: bool,
+    hover: Option<(String,Bounds<Pixels>)>, hands: stage::Hands, light: stage::Light, lens: Option<stage::Lens>, fs: bar::Full, focus: FocusHandle, surface: FocusHandle, hooked: bool, mini_at: Option<(f32, f32)>, mini_drag: Option<(f32, f32)>, pip: Option<gpui::AnyWindowHandle>, left: bool, /// Premium can be bought here: only then is it mentioned.
+    sale: bool,
 }
 thread_local! { static SLEEP: RefCell<HashMap<String, i64>> = RefCell::default(); }
 
@@ -56,7 +57,7 @@ impl Room {
             brk: Value::Null, poll: Value::Null, wheel: Value::Null, ready: Value::Null, expiry: Value::Null, remind: Default::default(), skew: 0, poll_hidden: String::new(), wheel_hidden: String::new(), chimed: false, brk_small: false, brk_asked: None, ready_open: false,
             chat, panel: true, panel_touched: false, chat_w: prefs::get("ow:chatW").as_f64().filter(|w| *w >= 280.).map(|w| w as f32), unread: 0, muted: true, vol: 1., play_touched: false, duck: 1., title: String::new(), driver: Default::default(), asked: None,
             pings: vec![], floats: vec![], count: 0, screen: Default::default(), spots: Default::default(), since: (String::new(), time::now()), sleep, away: false, set_open: None, closing: false, first_live: None, tour: None, tour_seen: false, chip: Default::default(),
-            hover: None, hands: Default::default(), light: stage::Light::new(), lens: None, fs: Default::default(), focus: cx.focus_handle(), surface: cx.focus_handle(), hooked: false, mini_at: None, mini_drag: None, pip: None, left: false }
+            hover: None, hands: Default::default(), light: stage::Light::new(), lens: None, fs: Default::default(), focus: cx.focus_handle(), surface: cx.focus_handle(), hooked: false, mini_at: None, mini_drag: None, pip: None, left: false, sale: false }
     }
     /// The room is given up: everything it holds ends with it.
     pub fn leave(&mut self, cx: &mut Context<Self>) {
@@ -71,7 +72,7 @@ impl Room {
         if !on { self.lift(); self.unlock(cx); self.set_open = None; self.lens = None; self.tour = None; shell::in_window(cx, |w, _| if w.is_fullscreen() { w.toggle_fullscreen() }) } cx.notify();
     }
     /// False: there is no connection to say it over.
-    pub fn send(&self, m: Value) -> bool { if self.online { self.client.send(m) } self.online }
+    pub fn send(&self, m: Value) -> bool { if m["t"] == "input" { crate::media::smooth::steered() } if self.online { self.client.send(m) } self.online }
     fn tell(&self, m: Value, cx: &mut App) -> bool { let ok = self.send(m); if !ok { shell::toast(Say::Bad, tt("room.no_connection"), cx) } ok }
     pub fn is_mod(&self) -> bool { self.you.on("isMod") }
     pub fn can(&self) -> bool { self.you.on("canControl") }
@@ -131,7 +132,7 @@ impl Room {
             "ping-point" => { let k = self.next(); if self.pings.len() > 12 { self.pings.remove(0); } self.pings.push(Ping { k, x: m.n("x") as f32, y: m.n("y") as f32, name: m.s("name").to_string().into(), color: m.s("color").into(), at: Instant::now() }) }
             "q-played" => self.plain(tf("room.opened_one_from_the_queue", &[&m.s("name")]), Some(m.s("url").into()), cx),
             "usage" => { let (level, left) = (m.n("level") as i32, billing::hours(m.n("left"))); if level < 4 { let own = self.you.on("isOwner");
-                shell::toast_as("usage", Say::Plain, if level >= 3 { tf("room.browser_time_is_running_out", &[&left]) } else { tf("room.of_this_months_browser_time", &[&if level == 2 { 95 } else { 80 }]) }, Some(tt(if own { "room.when_it_runs_out_the" } else { "room.the_time_comes_from_the" }).into()), 6., None, cx) } }
+                shell::toast_as("usage", Say::Plain, if level >= 3 { tf("room.browser_time_is_running_out", &[&left]) } else { tf("room.of_this_months_browser_time", &[&if level == 2 { 95 } else { 80 }]) }, Some(tt(if own && billing::top(cx).is_object() { "room.when_it_runs_out_the" } else if own { "room.when_it_runs_out_plain" } else { "room.the_time_comes_from_the" }).into()), 6., None, cx) } }
             "expiry" => { if m.opt("kind").is_some() { self.expiry = json!({ "kind": m["kind"], "at": m["at"] }); self.unlock(cx) } else if !(m.opt("only").is_some() && self.expiry.is_object() && self.expiry["kind"] != m["only"]) { self.expiry = Value::Null } }
             "presence" => { self.members = m.a("members").to_vec(); self.share(cx) }
             // Members and the call bring their own lists; the rest that shows this person is changed here.
@@ -205,7 +206,7 @@ impl Room {
         if self.night.is_object() { let left = self.night.n("at") as i64 - now; if (-250..=0).contains(&left) { let s = tf("night.starting_now", &[&self.night.s("title")]); shell::toast_as("night", Say::Plain, format!("🍿 {s}"), None, 6., None, cx); if sounds::on() && !self.muted { sounds::play("drums", self.vol, &self.speakers) } } }
         if let Some(s) = self.status() { if self.since.0 != s.key { self.since = (s.key, s.since.unwrap_or(now)) } draw |= s.kind != Kind::Stop }
         if !self.tour_seen && !self.away && self.first_live.is_some_and(|t| t.elapsed().as_millis() > 800) && !self.my_id().is_empty() && !shell::busy(cx) { self.tour_seen = true; if !prefs::on(&format!("ow:room-tour:v1:{}", self.my_id()), false) { self.tour = Some(0); draw = true } }
-        self.chip_tick(); self.glow(cx); self.fs_tick(cx); if draw { cx.notify() } true
+        self.chip_tick(cx); self.glow(cx); self.fs_tick(cx); if draw { cx.notify() } true
     }
     fn set_sleep(&mut self, at: Option<i64>) { self.sleep = at; SLEEP.with_borrow_mut(|m| match at { Some(t) => { m.insert(self.id.clone(), t); } None => { m.remove(&self.id); } }) }
     fn sleep_for(&mut self, mins: i64, cx: &mut Context<Self>) { self.set_sleep(Some(time::now() + mins * 60_000)); if mins > 1 { shell::toast(Say::Good, tf("room.youll_leave_the_room_in_2", &[&mins]), cx) } cx.notify() }
@@ -216,7 +217,7 @@ impl Room {
         if st == "kicked" { return mk("kicked".into(), Kind::Stop, tt("room.you_were_removed_from_the"), none(), None) }
         if se.s("state") == "error" { let code = se.s("code"); if code == "gone" { return mk("gone".into(), Kind::Stop, tt("common.this_room_has_ended"), none(), None) }
             let e = match code { "waiting" => Some(("room.the_browser_is_off", "room.it_opens_here_when_the")), "stream" => Some(("room.couldnt_start_the_stream", "room.the_browser_opened_but_the")), "limit" => Some(("room.session_limit_reached", "room.the_room_owner_has_reached")), "capacity" => Some(("room.no_free_browser_right_now", "room.every_browser_slot_on_the")),
-                "tor" => Some(("room.the_internet_connection_isnt_ready", "room.the_shared_browser_is_trying")), "paused" => Some(("common.new_browsers_are_paused_for", "room.once_maintenance_is_over_you")), "quota" => Some(("room.this_months_browser_time_is", "room.the_room_owner_has_no")), _ => None };
+                "tor" => Some(("room.the_internet_connection_isnt_ready", "room.the_shared_browser_is_trying")), "paused" => Some(("common.new_browsers_are_paused_for", "room.once_maintenance_is_over_you")), "quota" => Some(("room.this_months_browser_time_is", if self.sale { "room.the_room_owner_has_no" } else { "room.the_room_owner_has_no_plain" })), _ => None };
             return mk(format!("err{code}"), Kind::Stop, tt(e.map_or("room.couldnt_start_the_browser", |e| e.0)), e.map_or_else(|| say(se.s("reason")), |e| tt(e.1)), Some(Do::Start)) }
         if se.s("state") == "ended" || st == "ended" { let r = se.s("reason"); let over = r == "room ended"; return mk("ended".into(), Kind::Stop, tt(if over { "common.this_room_has_ended" } else { "common.the_browser_closed" }), reason(r).map_or_else(|| r.into(), tt), (!over).then_some(Do::Start)) }
         if st == "reconnecting" { return mk("reconnecting".into(), Kind::Reconnect, tt("room.connection_lost"), tt("room.reconnecting_to_the_room_automatically"), Some(Do::Reconnect)) }

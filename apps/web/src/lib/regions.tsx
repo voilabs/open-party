@@ -26,16 +26,16 @@ const tone = (ms: number) => (ms < 80 ? '#4ade80' : ms < 160 ? '#fbbf24' : '#f87
 
 /** A small "Region: X ▾" menu with live pings. `value` '' until measured; then the closest region with room, unless the user chose. */
 export function RegionPick({ value, onChange, onUpgrade }: { value: string; onChange: (v: string) => void; onUpgrade?: () => void }) {
-  const [d, setD] = useState<{ allowed: boolean; regions: Region[] } | null>(null); const [ms, setMs] = useState<Record<string, number | null>>({}); const touched = useRef(false);
+  const [d, setD] = useState<{ allowed: boolean; sale?: boolean; regions: Region[] } | null>(null); const [ms, setMs] = useState<Record<string, number | null>>({}); const touched = useRef(false);
   const measure = (rs: Region[]) => { setMs({}); rs.forEach(async (r) => { const v = await probe(r.pingUrl || RT.apiUrl + '/api/ping'); setMs((m) => ({ ...m, [r.id]: v })); }); };
-  useEffect(() => { api<{ allowed: boolean; regions: Region[] }>('/regions').then((r) => { setD(r); if (r.allowed) measure(r.regions); }).catch(() => {}); }, []);
+  useEffect(() => { api<{ allowed: boolean; sale?: boolean; regions: Region[] }>('/regions').then((r) => { setD(r); if (r.allowed) measure(r.regions); }).catch(() => {}); }, []);
   // once every region answered (or failed), take the fastest one that has room
   useEffect(() => {
     if (!d?.allowed || touched.current || d.regions.some((r) => !(r.id in ms))) return;
     const best = d.regions.filter((r) => r.up && ms[r.id] != null).sort((a, b) => ms[a.id]! - ms[b.id]!)[0];
     if (best && best.id !== value) onChange(best.id);
   }, [ms, d]);
-  if (!d || !d.regions.length) return null;
+  if (!d || !d.regions.length || (!d.allowed && !d.sale)) return null;  // not yours and not for sale: nothing to say
   const cls = 'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] text-[var(--muted)] transition-colors hover:bg-[var(--fg)]/[.06] hover:text-[var(--fg)]';
   if (!d.allowed) return <Link href={UPGRADE} onClick={onUpgrade} className={cls} title={tt('common.chosen_automatically_with_premium_you')}>{tt('common.region')}: <span className="text-[var(--fg)]">{tt('common.automatic')}</span><PremiumBadge /></Link>;
   // two regions can share a name: then the id tells them apart

@@ -3,7 +3,7 @@ import { percent, tt, say, locale } from '@/i18n';
 import { Badge as RoleBadge, Badges } from '@/lib/badges';
 import { EASE as Q_EASE } from '@/components/Motion';
 import { People as PeopleCtx, Profile } from './Profile';
-import { fpsOptions, hours, qualityOptions, UPGRADE, useBilling } from '@/lib/billing';
+import { fpsOptions, hours, onSale, qualityOptions, UPGRADE, useBilling } from '@/lib/billing';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRoomLook } from './theme';
@@ -18,7 +18,7 @@ import {
   Bookmark02Icon, PinIcon, Image01Icon, Camera01Icon,   UserGroupIcon,
   ArrowTurnBackwardIcon,
   Tick02Icon, Logout03Icon, Flag02Icon,
-  PlayListIcon, InformationCircleIcon, Shield01Icon, Link01Icon, MoreVerticalIcon, Delete02Icon, UserBlock01Icon, CalendarAdd01Icon, ClapperboardIcon, CursorInWindowIcon } from '@hugeicons/core-free-icons';
+  PlayListIcon, InformationCircleIcon, Shield01Icon, Link01Icon, MoreVerticalIcon, Delete02Icon, UserBlock01Icon, CalendarAdd01Icon, ClapperboardIcon, CursorInWindowIcon, Film01Icon } from '@hugeicons/core-free-icons';
 import { Avatar, Button, Dialog, Field, Icon, Input, Select, Switch, useMedia, useNarrow } from '@/components/ui';
 import { confirmAsk } from '@/components/ask';
 import { Trackpad } from './trackpad';
@@ -36,6 +36,7 @@ import RoomTour, { tourDone } from './RoomTour';
 import KeyboardBar from './KeyboardBar';
 import ReadyCheck, { type ReadyState } from './ReadyCheck';
 import Magnifier from './Magnifier';
+import { canSmooth, SmoothPicture, useSmooth } from './Smooth';
 import { PollCard, PollDialog, PollPill, type PollView } from './Poll';
 import { WheelCard, WheelDialog, type WheelView } from './Wheel';
 import { SleepDialog, useSleep, SleepBanner } from './Sleep';
@@ -106,7 +107,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
   const video = useRef<HTMLVideoElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const stage = useRef<HTMLDivElement>(null); const surface = useRef<HTMLDivElement>(null); const ambient = useRef<HTMLCanvasElement>(null);
   useRoomLook(!mini);
   // The bar lines up with the stream's own edges (the stream can be narrower than the column on short screens).
-  const [surfW, setSurfW] = useState(0); useLayoutEffect(() => { const el = surface.current; if (!el) return; setSurfW(el.offsetWidth); /* measured before paint: no frame with the overlay at the wrong size */ const ro = new ResizeObserver(() => setSurfW(el.offsetWidth));  /* the picture's width, not the stage's: the bar lines up with what you see */ ro.observe(el); return () => ro.disconnect(); }); const [amb, setAmb] = useState(() => localStorage.getItem('ow:ambient') !== '0');
+  const [smooth, setSmooth] = useSmooth(); const [surfW, setSurfW] = useState(0); useLayoutEffect(() => { const el = surface.current; if (!el) return; setSurfW(el.offsetWidth); /* measured before paint: no frame with the overlay at the wrong size */ const ro = new ResizeObserver(() => setSurfW(el.offsetWidth));  /* the picture's width, not the stage's: the bar lines up with what you see */ ro.observe(el); return () => ro.disconnect(); }); const [amb, setAmb] = useState(() => localStorage.getItem('ow:ambient') !== '0');
   // Beside the chat the picture is always exactly its own shape: the stage takes the widest box of the browser's aspect that
   // fits the height, and the chat panel takes whatever width is left, so no bars appear beside the picture on any screen.
   const row = useRef<HTMLDivElement>(null); const [fitW, setFitW] = useState(0);
@@ -142,6 +143,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
   const setOpen = usePathname() === `/r/${id}/settings`;  // the room stays mounted on other pages (mini player): the account's /settings is not this
   const setSetOpen = (v: boolean) => { if (v !== setOpen) (v ? router.push(`/r/${id}/settings`) : router.replace(`/r/${id}`)); };
   const youRef = useRef<any>(null); youRef.current = you;
+  const { billing } = useBilling(); const saleRef = useRef(false); saleRef.current = !!onSale(billing);  // Premium is only mentioned where it can be bought
   const [driver, setDriver] = useState<string | null>(null); const driverAt = useRef(0);
   useEffect(() => { const t = setInterval(() => { if (Date.now() - driverAt.current > 3000) setDriver(null); }, 1000); return () => clearInterval(t); }, []);
 
@@ -175,7 +177,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
         case 'ping-point': { const k = Math.random().toString(36).slice(2); setPings((a) => [...a.slice(-12), { k, x: m.x, y: m.y, name: m.name, color: m.color }]); setTimeout(() => setPings((a) => a.filter((p) => p.k !== k)), 2200); break; }
         case 'q-played': toast(tt('room.opened_one_from_the_queue', m.name), { description: m.url }); break;
         case 'usage': { const left = hours(m.left); if (m.level >= 4) break;  // the browser closes and says why
-          toast(m.level >= 3 ? tt('room.browser_time_is_running_out', left) : tt('room.of_this_months_browser_time', m.level === 2 ? 95 : 80), { id: 'usage', description: youRef.current?.isOwner ? tt('room.when_it_runs_out_the') : tt('room.the_time_comes_from_the') }); break; }
+          toast(m.level >= 3 ? tt('room.browser_time_is_running_out', left) : tt('room.of_this_months_browser_time', m.level === 2 ? 95 : 80), { id: 'usage', description: youRef.current?.isOwner ? (saleRef.current ? tt('room.when_it_runs_out_the') : tt('room.when_it_runs_out_plain')) : tt('room.the_time_comes_from_the') }); break; }
         case 'expiry': setExpiry((cur) => m.kind ? { kind: m.kind, at: m.at } : m.only && cur && cur.kind !== m.only ? cur : null); break;
         case '_decoder-failed': toast.error(tt('room.cant_decode_the_video'), { description: tt('room.your_browser_couldnt_decode_this') }); break;
         case 'presence': setMembers(m.members); break;
@@ -538,7 +540,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
     capacity: [tt('room.no_free_browser_right_now'), tt('room.every_browser_slot_on_the')],
     tor: [tt('room.the_internet_connection_isnt_ready'), tt('room.the_shared_browser_is_trying')],
     paused: [tt('common.new_browsers_are_paused_for'), tt('room.once_maintenance_is_over_you')],
-    quota: [tt('room.this_months_browser_time_is'), tt('room.the_room_owner_has_no')],
+    quota: [tt('room.this_months_browser_time_is'), saleRef.current ? tt('room.the_room_owner_has_no') : tt('room.the_room_owner_has_no_plain')],
     gone: [tt('common.this_room_has_ended')],
   };
   const PHASE: Record<string, [string, string]> = {
@@ -678,6 +680,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
               <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden>{pings.map((p) => <span key={p.k} className="ping-pt absolute" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, ['--c' as any]: p.color }}><i /><i /><b>{p.name}</b></span>)}</div>
               <video ref={video} playsInline autoPlay onPlaying={() => client.markLive()} className={cn('pointer-events-none h-full w-full object-contain', mode === 'ws' && 'hidden')} />
               <canvas ref={canvas} className={cn('pointer-events-none h-full w-full object-contain', mode !== 'ws' && 'hidden')} />
+              {smooth && !mini && stats.state === 'live' && <SmoothPicture key={mode} client={client} video={video} />}
             </div>
             <div style={overBox} className={cn('pointer-events-none absolute z-20 overflow-hidden', overRound)} aria-hidden>
               {floats.map((f) => <span key={f.k} className="reaction absolute bottom-6 flex flex-col items-center" style={{ left: `${8 + f.x * 84}%` }}>
@@ -742,6 +745,7 @@ export default function Room({ id, mini }: { id: string; mini: boolean }) {
             <Shortcuts cls={iconBtn} open={keysOpen} setOpen={setKeysOpen} hideTrigger onTour={() => { setKeysOpen(false); setTour(true); }} />
             <More cls={iconBtn} items={[
               { label: tt('room.ambient_light'), icon: SparklesIcon, sw: amb, on: toggleAmb },
+              ...(canSmooth() ? [{ label: tt('room.smooth_motion'), icon: Film01Icon, sw: smooth, on: () => setSmooth(!smooth) }] : []),
               ...(phone && fs && isTouch && canControl ? [{ label: tt('room.touchpad'), icon: TouchInteraction01Icon, sw: padOn, on: togglePad }] : []),
               ...(compact && !stack ? [{ label: tt('room.theatre_mode'), icon: ClapperboardIcon, sw: theatre, on: toggleTheatre }] : []),
               ...(compact && canLock ? [{ label: tt('room.lock_the_mouse'), icon: CursorInWindowIcon, on: () => void toggleLock(), off: !canControl || stats.state !== 'live' }] : []),
@@ -1142,11 +1146,11 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
   const [maxDraft, setMaxDraft] = useState(''); const [pwDraft, setPwDraft] = useState(''); const [pend, setPend] = useState<Set<string>>(new Set()); const pendRef = useRef(new Set<string>());
   type Pg = 'genel' | 'yayin' | 'uyeler' | 'davetler'; const [pg, setPg] = useState<Pg>('genel');
   useEffect(() => { if (open) { setMaxDraft(''); setPwDraft(''); } }, [open]);
-  const { billing } = useBilling();
+  const { billing } = useBilling(); const [smooth, setSmooth] = useSmooth();
   if (!room) return null; const own = !!you?.isMod;
   // The owner's plan sets what this room can use. On a free room, choices only Premium opens carry a badge; only the owner,
   // whose plan it is, gets the upgrade link.
-  const plan = room.plan as { name: 'free' | 'premium'; maxQuality: number; maxFps: number; maxMembers: number } | undefined, top = billing?.plans.premium;
+  const plan = room.plan as { name: 'free' | 'premium'; maxQuality: number; maxFps: number; maxMembers: number } | undefined, top = onSale(billing);
   const capped = plan?.name === 'free' ? plan : undefined, maxCap = plan?.maxMembers ?? 50;
   const upsell = !!capped && !!top && (top.maxQuality > capped.maxQuality || top.maxFps > capped.maxFps);
   // Independent pending state per setting: overlapping saves never unlock each other; repeat clicks send one request.
@@ -1186,7 +1190,8 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
           <Row t={tt('room.people_limit')}><span className="text-[14px] text-[var(--muted)]">{limitless(room.maxMembers) ? tt('room.no_limit') : tt('room.up_to_people', room.maxMembers)}</span></Row>
         </Card>
         <Card title={tt('room.my_connection')}><Row t={tt('room.stream_connection')} d={tt('room.only_affects_how_you_watch')}>
-          <Select value={mode} onChange={(v) => setMode(v as any)} options={[['webrtc', 'WebRTC'], ['ws', 'WebSocket (TCP)']]} /></Row></Card>
+          <Select value={mode} onChange={(v) => setMode(v as any)} options={[['webrtc', 'WebRTC'], ['ws', 'WebSocket (TCP)']]} /></Row>
+          {canSmooth() && <Row t={tt('room.smooth_motion')} d={tt('room.smooth_motion_desc')}><Switch checked={smooth} onCheckedChange={setSmooth} aria-label={tt('room.smooth_motion')} /></Row>}</Card>
         {own ? <>
           <Card title={tt('common.access')}>
             <Row t={tt('room.visibility')} d={tt('room.public_rooms_are_listed_on')}><Select disabled={busy('vis')} value={room.visibility} onChange={(v) => run('vis', { visibility: v })} options={[['private', tt('common.private')], ...(room.features?.public === false && room.visibility !== 'public' ? [] : [['public', tt('common.public')] as [string, string]])]} /></Row>
@@ -1211,8 +1216,8 @@ function RoomSettings({ room, you, members, driver, send, mode, setMode, patch, 
           <button key={v} disabled={busy('display')} onClick={() => run('display', { viewport: v })} className={cn('flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium transition-colors', room.viewport === v ? 'bg-[#636366] text-white' : 'text-[var(--muted)] hover:text-[var(--fg)]')}><Icon icon={ic} size={15} />{l}</button>)}</div></Row>}
         {!locked('resolution') && <Row t={tt('room.resolution')}><Select disabled={busy('display')} value={`${room.viewW}x${room.viewH}`} onChange={(v) => { const [w, h] = v.split('x').map(Number); run('display', { viewW: w, viewH: h }); }}
           options={[['1920x1080', '1920×1080'], ['1600x900', '1600×900'], ['1366x768', '1366×768'], ['1280x720', '1280×720'], ['1024x768', '1024×768']]} /></Row>}
-        {!locked('quality') && <Row t={tt('room.stream_quality')}><Select disabled={busy('quality')} value={room.quality} onChange={(v) => run('quality', { quality: +v })} options={qualityOptions(capped?.maxQuality, top?.maxQuality)} /></Row>}
-        {!locked('fps') && <Row t="FPS"><Select disabled={busy('fps')} value={room.fps} onChange={(v) => run('fps', { fps: +v })} options={fpsOptions(capped?.maxFps, top?.maxFps)} /></Row>}
+        {!locked('quality') && <Row t={tt('room.stream_quality')}><Select disabled={busy('quality')} value={room.quality} onChange={(v) => run('quality', { quality: +v })} options={qualityOptions(plan?.maxQuality, top?.maxQuality)} /></Row>}
+        {!locked('fps') && <Row t="FPS"><Select disabled={busy('fps')} value={room.fps} onChange={(v) => run('fps', { fps: +v })} options={fpsOptions(plan?.maxFps, top?.maxFps)} /></Row>}
         {upsell && (!locked('quality') || !locked('fps')) && <p className="px-1 pt-1 text-[14px] text-[var(--muted)]">{you?.isOwner ? <>{tt('room.options_like_1080p_and_60')} <Link href={UPGRADE} className="text-brand hover:underline">{tt('common.upgrade_to_premium')}</Link></> : tt('room.higher_quality_and_frame_rates')}</p>}
         {!locked('codec') && <Row t="Codec"><Select disabled={busy('codec')} value={room.codec} onChange={(v) => run('codec', { codec: v })} options={[['h264', 'H.264'], ['vp8', 'VP8']]} /></Row>}
       </Card>}
@@ -1475,7 +1480,9 @@ function SavedDialog({ roomId, open, onOpenChange, onGo, onRemove }: { roomId: s
  *  where a sharper picture for the friends comes from. Other viewers of a free room see nothing. */
 function QualityChip({ room, live, isOwner, ownerName, style, round }: { room: any; live: boolean; isOwner: boolean; ownerName?: string; style: React.CSSProperties; round?: string }) {
   const plan = room?.plan as { name: 'free' | 'premium'; role?: { name: string; color: string; badge?: string } | null } | undefined;
-  const q = room?.quality ?? 720, fps = room?.fps ?? 30, premium = plan?.name === 'premium' && (q > 720 || fps > 30), freeOwner = plan?.name === 'free' && isOwner;
+  const { billing } = useBilling(); const top = onSale(billing);
+  // `height` is what really comes: a browser window lower than the chosen quality gives no more lines than it has.
+  const q = room?.height ?? room?.quality ?? 720, fps = room?.fps ?? 30, premium = !!top && plan?.name === 'premium' && (q > 720 || fps > 30), freeOwner = plan?.name === 'free' && isOwner && (top?.maxQuality ?? 0) > q;
   const [show, setShow] = useState(false);
   useEffect(() => { if (!live || !(premium || freeOwner)) { setShow(false); return; } setShow(true); const t = setTimeout(() => setShow(false), 9000); return () => clearTimeout(t); }, [live, premium, freeOwner, q, fps]);
   return <div style={style} className={cn('pointer-events-none absolute z-20', round)}><AnimatePresence>{show && <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.35, ease: Q_EASE }}

@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 use crate::{billing, i18n::{tf, tt}, input::{Input, InputEvent}, kit::{Later as _, *}, net::{self, J as _, app_url}, shell::{self, Item, Route, Say, data}};
 
 /// Where the room's browser runs: each region is timed from here and the closest one with room is taken unless the person picks.
-pub struct Regions { pub at: String, list: Vec<Value>, allowed: bool, ms: HashMap<String, Option<u32>>, touched: bool }
+pub struct Regions { pub at: String, list: Vec<Value>, allowed: bool, /// A role on sale would let you pick.
+    sale: bool, ms: HashMap<String, Option<u32>>, touched: bool }
 impl Regions {
-    pub fn new(at: &str, cx: &mut Context<Self>) -> Self { cx.later(net::get("/regions"), |s, r, cx| if let Ok(v) = r { s.allowed = v.on("allowed"); s.list = v.a("regions").to_vec(); if s.allowed { s.measure(cx) } }); Self { at: at.into(), list: vec![], allowed: false, ms: HashMap::new(), touched: !at.is_empty() } }
+    pub fn new(at: &str, cx: &mut Context<Self>) -> Self { cx.later(net::get("/regions"), |s, r, cx| if let Ok(v) = r { s.allowed = v.on("allowed"); s.sale = v.on("sale"); s.list = v.a("regions").to_vec(); if s.allowed { s.measure(cx) } }); Self { at: at.into(), list: vec![], allowed: false, sale: false, ms: HashMap::new(), touched: !at.is_empty() } }
     fn measure(&mut self, cx: &mut Context<Self>) {
         self.ms.clear();
         for r in self.list.clone() { let id = r.s("id").to_string(); cx.later(net::timed(r.s("pingUrl")), |s, v, _| { s.ms.insert(id, v);
@@ -20,7 +21,7 @@ impl Regions {
 fn tone(ms: u32) -> gpui::Hsla { c(if ms < 80 { 0x4ade80 } else if ms < 160 { 0xfbbf24 } else { 0xf87171 }) }
 impl Render for Regions {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.list.is_empty() { return div().into_any_element() } let (at, mark) = placed("regions", w, cx); let cur = self.list.iter().find(|r| r.s("id") == self.at);
+        if self.list.is_empty() || !(self.allowed || self.sale) { return div().into_any_element() } let (at, mark) = placed("regions", w, cx); let cur = self.list.iter().find(|r| r.s("id") == self.at);
         let d = div().id("region").relative().child(mark).h(px(32.)).px(px(12.)).flex().items_center().gap(px(6.)).rounded_full().text_size(px(13.)).text_color(c(MUTED)).cursor_pointer().hover(|d| d.bg(ca(FG, 0.06)).text_color(c(FG))).child(format!("{}:", tt("common.region")));
         if !self.allowed { return d.child(div().text_color(c(FG)).child(tt("common.automatic"))).child(premium()).tip(tt("common.chosen_automatically_with_premium_you")).on_click(|_, _, cx| { shell::close(cx); shell::go(Route::Settings("plans".into()), cx) }).into_any_element() }
         d.child(div().font_weight(FontWeight::MEDIUM).text_color(c(BRAND)).child(cur.map_or_else(|| tt("common.measuring"), |r| self.name(r)))).children(self.ms.get(&self.at).copied().flatten().map(|ms| div().text_color(tone(ms)).child(tf("common.ms", &[&ms])))).child(ic("arrow-down-01", 14.).text_color(c(MUTED)))
@@ -38,7 +39,7 @@ pub fn open(cx: &mut App) {
         let me = data(cx).me.s("name").to_string(); let m = billing::mine(cx); let hint = if me.is_empty() { tt("common.movie_night") } else { tf("common.s_room", &[&me]) }; let own = |k: &str, or: f64| m[k].as_f64().unwrap_or(or);
         let cap = m["maxMembers"].as_f64().or(data(cx).cfg["roomMaxMembers"].as_f64()).unwrap_or(50.); let top = own("maxQuality", 720.).min(data(cx).cfg["maxQuality"].as_f64().unwrap_or(1080.)); let up_to = if billing::limitless(cap) { tt("common.unlimited") } else { tf("common.up_to", &[&cap]) };
         let s = Create { join: false, name: cx.new(|cx| Input::new(hint, cx).most(60).grab()), link: cx.new(|cx| Input::new(format!("{}/invite/…", app_url().split("//").last().unwrap_or_default()), cx).most(300).grab()), pass: cx.new(|cx| Input::new("", cx).most(128).secret()), max: cx.new(|cx| Input::new(up_to, cx).most(7).digits()), region: cx.new(|cx| Regions::new("", cx)),
-            public: false, more: false, busy: false, quality: [1080, 720, 480].into_iter().find(|q| *q as f64 <= top).unwrap_or(480), fps: if own("maxFps", 30.) >= 60. { 60 } else { 30 }, codec: "h264".into(), view: "desktop".into(), guests: false };
+            public: false, more: false, busy: false, quality: [1080, 720, 480].into_iter().find(|q| *q as f64 <= top).unwrap_or(480), fps: [60, 48, 30].into_iter().find(|f| *f as f64 <= own("maxFps", 30.)).unwrap_or(24), codec: "h264".into(), view: "desktop".into(), guests: false };
         for i in [&s.name, &s.link, &s.pass, &s.max] { cx.subscribe(i, |s: &mut Create, _, e, cx| match e { InputEvent::Submit => s.done(cx), InputEvent::Change => cx.notify(), _ => {} }).detach() }
         // The best picture the plan gives; a lower one the person saved still wins.
         cx.later(net::get("/me/preferences"), |s: &mut Create, r, _| if let Ok(p) = r { let q = p.n("defaultQuality") as u32; if q > 0 && q < 720 { s.quality = s.quality.min(q) } if let Some(v) = p.opt("defaultViewport") { s.view = v.into() } }); s

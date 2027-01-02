@@ -22,6 +22,8 @@ export class RoomClient {
   private wsFrames = 0; private wsBytes = 0; private wsRtt = 0; private lastBytes = 0; private lastFrames = 0; private lastLost = 0; private lastRecv = 0;
   stats: Stats = { rtt: 0, fps: 0, kbps: 0, loss: 0, mode: this.mode, state: 'connecting' };
   stream = new MediaStream(); canvas?: HTMLCanvasElement; volume = 1; muted = false;
+  /** Each picture drawn on the WebSocket path with its moment in ms, and when this person last steered: both for smooth motion. */
+  onPicture?: (cv: HTMLCanvasElement, at: number) => void; steeredAt = -1e9;
 
   private retryTimer?: number;
   /** review: an admin looking into a reported room. Watch only, nobody in the room sees it, and the server closes it once no report is open. */
@@ -30,7 +32,7 @@ export class RoomClient {
   start() { warmRtc(); this.closed = false; if (!this.ws || this.ws.readyState > 1) this.connect(); }
   on(f: Listener) { this.listeners.add(f); return () => this.listeners.delete(f); }
   private emit(m: any) { for (const f of this.listeners) f(m); }
-  send(m: object) { if (this.ws?.readyState !== 1) return false; this.ws.send(JSON.stringify(m)); return true; }
+  send(m: object) { if ((m as any).t === 'input') this.steeredAt = performance.now(); if (this.ws?.readyState !== 1) return false; this.ws.send(JSON.stringify(m)); return true; }
   private setState(state: string) { this.stats = { ...this.stats, state }; this.emit({ t: '_stats', stats: this.stats }); }
 
   private connect() {
@@ -109,7 +111,7 @@ export class RoomClient {
   private resetDecoders() {
     try { this.vdec?.close(); } catch {} try { this.adec?.close(); } catch {}
     const cv = this.canvas; const ctx = cv?.getContext('2d');
-    this.vdec = new VideoDecoder({ output: (f) => { if (cv && ctx) { if (cv.width !== f.displayWidth) { cv.width = f.displayWidth; cv.height = f.displayHeight; } ctx.drawImage(f, 0, 0); } this.wsFrames++; this.decoderFails = 0; if (this.stats.state !== 'live') this.setState('live'); f.close(); }, error: () => this.decoderFailed() });
+    this.vdec = new VideoDecoder({ output: (f) => { if (cv && ctx) { if (cv.width !== f.displayWidth) { cv.width = f.displayWidth; cv.height = f.displayHeight; } ctx.drawImage(f, 0, 0); this.onPicture?.(cv, f.timestamp / 1000); } this.wsFrames++; this.decoderFails = 0; if (this.stats.state !== 'live') this.setState('live'); f.close(); }, error: () => this.decoderFailed() });
     this.vdec.configure({ codec: this.codec === 'vp8' ? 'vp8' : 'avc1.42E01F', optimizeForLatency: true });
     this.actx ??= new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     if (!this.gain) { this.gain = this.actx.createGain(); this.gain.connect(this.actx.destination); this.applyVolume(); }

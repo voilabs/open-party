@@ -45,6 +45,9 @@ const sold = (roles: Role[]) => { const seen = new Set<string>();
 const ready = (c: PolarCfg, sc: Scopes | null, roles: Role[]) => !!(c.token && c.webhookSecret && sold(roles).length) && sc?.['checkouts:write'] !== false;
 export const billingEnabled = async () => { const c = await polarCfg(); return ready(c, c.token ? await scopesOf(c) : null, await allRoles()); };
 
+/** Whether a role somebody can buy right now lets its holders pick the server region. */
+export const regionOnSale = async () => { if (!(await billingEnabled())) return false; const [roles, st] = await Promise.all([allRoles(), getSettings()]); return sold(roles).some((r) => limitsFor([r.id], st, roles).s.regionChoice); };
+
 // ---------- what the token may do ----------
 // Polar has no way to list an organization token's scopes, so each one is tried with a request that changes nothing: a read
 // lists one item, a write sends an empty body. Polar checks the scope before the body, so a missing scope answers 403 and a
@@ -142,7 +145,7 @@ export async function billingOf(uid: string) {
   // the plan is what can be bought: staff roles and roles nobody sells are not part of its name
   const sellable = new Set(roles.filter((x) => x.products.length && !x.perms?.length && !x.system).map((x) => x.id));
   return { plan: lim.plan, roles: lim.roles, planRoles: lim.roles.filter((x) => sellable.has(x.id)), mine: shown(lim), offers, enabled: on, portal: on && sc?.['customer_sessions:write'] !== false, sandbox: c.sandbox, manual: null,
-    plans: { free: shown(limitsFor(roles.filter((x) => x.base).map((x) => x.id), st, roles)), premium: shown(limitsFor(sold(roles).map((x) => x.id).concat(mine), st, roles)) },
+    plans: { free: shown(limitsFor(roles.filter((x) => x.base).map((x) => x.id), st, roles)), premium: shown(limitsFor((on ? sold(roles).map((x) => x.id) : []).concat(mine), st, roles)) },  // nothing for sale: nothing above your own
     subscription: r?.subscriptionId ? { status: r.status, periodEnd: r.periodEnd, cancelAtPeriodEnd: r.cancelAtPeriodEnd,
       graceUntil: r.status === 'past_due' && r.pastDueSince ? new Date(+r.pastDueSince + st.pastDueGraceDays * 86_400_000) : null } : null,
     customer: !!r?.customerId, usage: await usageOf(uid) };

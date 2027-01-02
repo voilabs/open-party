@@ -5,6 +5,7 @@ pub mod decode;
 pub mod mic;
 pub mod opus;
 pub mod rtp;
+pub mod smooth;
 pub mod video;
 
 /// One encoded picture (Annex B for H.264) with its moment on the room's clock, in µs.

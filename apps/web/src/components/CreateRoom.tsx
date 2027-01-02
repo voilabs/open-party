@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { Add01Icon, ArrowDown01Icon, Link01Icon } from '@hugeicons/core-free-icons';
 import { Button, Dialog, Field, Input, Select, Switch, Icon } from '@/components/ui';
 import { useConfig } from '@/lib/config';
-import { fpsOptions, qualityOptions, UPGRADE, useBilling } from '@/lib/billing';
+import { bestFps, fpsOptions, onSale, qualityOptions, UPGRADE, useBilling } from '@/lib/billing';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth';
@@ -16,9 +16,9 @@ export function CreateRoom({ onDone, trigger }: { onDone: (id: string) => void; 
   const [open, setOpen] = useState(false);
   const cfg = useConfig(); const locked = cfg?.locked ?? [], ft = cfg?.features ?? {}; const meU = useSession().data?.user as any; const admin = meU?.role === 'admin'; const closed = cfg?.roomCreationEnabled === false && !admin;
   // Your own roles set this room's limits: above them a choice a role on sale gives carries a badge, and the server caps it anyway.
-  const { billing } = useBilling(); const mine = billing ? billing.mine ?? billing.plans[billing.plan] : undefined, top = billing?.plans.premium; const up = !!billing && !!mine && !!top && (top.maxQuality > mine.maxQuality || top.maxFps > mine.maxFps);
+  const { billing } = useBilling(); const mine = billing ? billing.mine ?? billing.plans[billing.plan] : undefined, top = onSale(billing); const up = !!billing && !!mine && !!top && (top.maxQuality > mine.maxQuality || top.maxFps > mine.maxFps);
   // A new room starts at the best picture the owner's plan gives (Premium: 1080p / 60 FPS); a lower saved preference still wins.
-  useEffect(() => { if (!mine) return; setF((f) => ({ ...f, quality: touched.current.quality ? f.quality : Math.min([1080, 720, 480].find((q) => q <= mine.maxQuality) ?? 480, pref.current ?? 1080), fps: touched.current.fps ? f.fps : (mine.maxFps >= 60 ? 60 : 30) })); }, [mine?.maxQuality, mine?.maxFps]);
+  useEffect(() => { if (!mine) return; setF((f) => ({ ...f, quality: touched.current.quality ? f.quality : Math.min([1080, 720, 480].find((q) => q <= mine.maxQuality) ?? 480, pref.current ?? 1080), fps: touched.current.fps ? f.fps : bestFps(mine.maxFps) })); }, [mine?.maxQuality, mine?.maxFps]);
   useEffect(() => {
     // Defaults come from the user's saved preferences, capped by what the operator allows.
     Promise.all([api<any>('/config'), api<any>('/me/preferences').catch(() => null)]).then(([c, p]) => {
